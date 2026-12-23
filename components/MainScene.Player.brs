@@ -610,6 +610,18 @@ sub zap(delta as Integer)
         return
     end if
 
+    if m.directPlayItem <> invalid
+        dpUrl = valueOrEmpty(m.directPlayItem.url)
+        for dIdx = 0 to count - 1
+            cNode = container.getChild(dIdx)
+            if cNode <> invalid and cNode.url = dpUrl
+                m.currentItem = dIdx
+                exit for
+            end if
+        end for
+        m.directPlayItem = invalid
+    end if
+
     m.currentItem = (m.currentItem + delta + count) MOD count
     if m.view = "browse"
         activeBrowseList().jumpToItem = m.currentItem
