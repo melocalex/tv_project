@@ -722,5 +722,70 @@
     <!-- Por ultimo: por cima de tudo quando aberto. -->
     <PhotoMode id="photoMode" visible="false" />
     <AmbientMode id="ambientMode" visible="false" />
+
+    <!-- Abertura animada em 60fps na GPU da Roku (roda em paralelo com a carga). -->
+    <Group id="introOverlay" visible="true" opacity="1.0">
+      <Rectangle width="1280" height="720" color="0x000000FF" />
+      <Poster id="introAurora"
+              uri="pkg:/images/intro_aurora.png"
+              width="1280"
+              height="720"
+              loadWidth="1280"
+              loadHeight="720"
+              scaleRotateCenter="[640,360]"
+              scale="[1.14,1.14]"
+              opacity="0.0" />
+      <Poster id="introEmblem"
+              uri="pkg:/images/intro_emblem.png"
+              translation="[480,122]"
+              width="320"
+              height="320"
+              loadWidth="320"
+              loadHeight="320"
+              scaleRotateCenter="[160,160]"
+              scale="[0.72,0.72]"
+              opacity="0.0" />
+      <Poster id="introWordmark"
+              uri="pkg:/images/intro_wordmark.png"
+              translation="[380,476]"
+              width="520"
+              height="120"
+              loadWidth="520"
+              loadHeight="120"
+              opacity="0.0" />
+      <Label id="introTagline"
+             translation="[0,572]"
+             width="1280"
+             height="30"
+             horizAlign="center"
+             font="font:SmallestBoldSystemFont"
+             color="0xD1D1D6FF"
+             text="FREE   ·   OPEN SOURCE   ·   TV"
+             opacity="0.0" />
+    </Group>
+    <ParallelAnimation id="introEnterAnim">
+      <Animation duration="1.15" easeFunction="outCubic">
+        <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="introAurora.opacity" />
+        <Vector2DFieldInterpolator key="[0.0, 1.0]" keyValue="[[1.14,1.14], [1.0,1.0]]" fieldToInterp="introAurora.scale" />
+      </Animation>
+      <Animation duration="0.85" easeFunction="outCubic">
+        <FloatFieldInterpolator key="[0.0, 0.35, 1.0]" keyValue="[0.0, 1.0, 1.0]" fieldToInterp="introEmblem.opacity" />
+        <Vector2DFieldInterpolator key="[0.0, 0.72, 1.0]" keyValue="[[0.72,0.72], [1.05,1.05], [1.0,1.0]]" fieldToInterp="introEmblem.scale" />
+      </Animation>
+      <Animation duration="0.95" delay="0.22" easeFunction="outCubic">
+        <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="introWordmark.opacity" />
+        <Vector2DFieldInterpolator key="[0.0, 1.0]" keyValue="[[380,476], [380,444]]" fieldToInterp="introWordmark.translation" />
+      </Animation>
+      <Animation duration="0.7" delay="0.52" easeFunction="outQuad">
+        <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 0.92]" fieldToInterp="introTagline.opacity" />
+      </Animation>
+    </ParallelAnimation>
+    <ParallelAnimation id="introExitAnim">
+      <Animation duration="0.45" easeFunction="inOutQuad">
+        <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[1.0, 0.0]" fieldToInterp="introOverlay.opacity" />
+        <Vector2DFieldInterpolator key="[0.0, 1.0]" keyValue="[[1.0,1.0], [1.08,1.08]]" fieldToInterp="introEmblem.scale" />
+      </Animation>
+    </ParallelAnimation>
+    <Timer id="introHoldTimer" duration="1.85" repeat="false" />
   </children>
 </component>

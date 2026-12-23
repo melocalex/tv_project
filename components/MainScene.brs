@@ -80,6 +80,16 @@ sub init()
     m.aboutOss = m.top.findNode("aboutOss")
     m.aboutLegal = m.top.findNode("aboutLegal")
     m.aboutHint = m.top.findNode("aboutHint")
+    m.introOverlay = m.top.findNode("introOverlay")
+    m.introAurora = m.top.findNode("introAurora")
+    m.introEmblem = m.top.findNode("introEmblem")
+    m.introWordmark = m.top.findNode("introWordmark")
+    m.introEnterAnim = m.top.findNode("introEnterAnim")
+    m.introExitAnim = m.top.findNode("introExitAnim")
+    m.introExitAnim.observeField("state", "onIntroExitState")
+    m.introHoldTimer = m.top.findNode("introHoldTimer")
+    m.introHoldTimer.observeField("fire", "onIntroHoldDone")
+    m.introDone = false
     m.channelList = m.top.findNode("channelList")
     m.posterGrid = m.top.findNode("posterGrid")
     m.previewPanel = m.top.findNode("previewPanel")
@@ -287,7 +297,39 @@ sub init()
 
     m.hintLabel.text = gridHint()
     m.top.setFocus(true)
+    startIntroSplash()
     loadPlaylist()
+end sub
+
+sub startIntroSplash()
+    if m.introOverlay = invalid then return
+    m.introDone = false
+    m.introOverlay.visible = true
+    m.introOverlay.opacity = 1.0
+    m.introEnterAnim.control = "start"
+    m.introHoldTimer.control = "start"
+end sub
+
+sub onIntroHoldDone()
+    if m.introDone = true then return
+    m.introExitAnim.control = "start"
+end sub
+
+sub onIntroExitState(event as Object)
+    if event.getData() = "stopped" then finishIntroSplash()
+end sub
+
+sub finishIntroSplash()
+    if m.introDone = true then return
+    m.introDone = true
+    m.introHoldTimer.control = "stop"
+    m.introEnterAnim.control = "stop"
+    m.introExitAnim.control = "stop"
+    m.introOverlay.visible = false
+    ' Libera as texturas da abertura da RAM assim que o app abre.
+    m.introAurora.uri = ""
+    m.introEmblem.uri = ""
+    m.introWordmark.uri = ""
 end sub
 
 ' As tres secoes de topo. A classificacao de cada grupo acontece no parse,
@@ -5240,6 +5282,11 @@ end function
 
 function onKeyEvent(key as String, press as Boolean) as Boolean
     if not press then return false
+
+    if m.introOverlay <> invalid and m.introOverlay.visible
+        finishIntroSplash()
+        return true
+    end if
 
     ' So a tela cheia captura as teclas: na previa o video esta visivel, mas o
     ' foco e da lista.
