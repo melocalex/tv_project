@@ -243,6 +243,13 @@ sub Main()
     setPreferredAudioLang("")
     resetCategoryOrder("series")
 
+    ' 26. Apelidos personalizados (nome, numero, capa)
+    setItemAlias("xt:s1:filmes:555", "Barraca 2 (Fix)", "10", "http://img/2.jpg")
+    al = itemAliasFor("xt:s1:filmes:555")
+    assertTrue(al <> invalid and al.name = "Barraca 2 (Fix)" and al.num = "10", "setItemAlias/itemAliasFor")
+    setItemAlias("xt:s1:filmes:555", "", "", "")
+    assertTrue(itemAliasFor("xt:s1:filmes:555") = invalid, "remove itemAlias")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

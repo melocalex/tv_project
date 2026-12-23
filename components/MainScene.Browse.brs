@@ -997,6 +997,9 @@ sub openCategoryOptions()
             buttons.Push(label)
             m.categoryActions.Push("sort:" + option)
         end for
+    else
+        buttons.Push(loc("opt_jump_num"))
+        m.categoryActions.Push("jumpNum")
     end if
 
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
@@ -1038,6 +1041,65 @@ function availableSortModes() as Object
     modes.Push("aleatorio")
     return modes
 end function
+
+sub openRenameItemDialog()
+    item = currentNode()
+    if item = invalid then return
+    m.renameTarget = item
+    kd = CreateObject("roSGNode", "StandardKeyboardDialog")
+    kd.title = loc("opt_rename_prompt")
+    kd.text = item.title
+    kd.buttons = ["OK", "Cancel"]
+    kd.observeField("buttonSelected", "onRenameItemDone")
+    m.fieldDialog = kd
+    m.top.dialog = kd
+end sub
+
+sub onRenameItemDone(event as Object)
+    choice = event.getData()
+    val = m.fieldDialog.text.Trim()
+    closeDialog()
+    if choice = 0 and m.renameTarget <> invalid
+        key = favoriteKey(buildStoreEntry(m.renameTarget))
+        setItemAlias(key, val, valueOrEmpty(m.renameTarget.channelNumber), "")
+        if val <> "" then m.renameTarget.title = val
+        updateListPoster()
+        updatePreview()
+    end if
+    activeBrowseList().setFocus(true)
+end sub
+
+sub openJumpNumberDialog()
+    kd = CreateObject("roSGNode", "StandardKeyboardDialog")
+    kd.title = loc("opt_jump_num_prompt")
+    kd.buttons = ["OK", "Cancel"]
+    kd.observeField("buttonSelected", "onJumpNumberDone")
+    m.fieldDialog = kd
+    m.top.dialog = kd
+end sub
+
+sub onJumpNumberDone(event as Object)
+    choice = event.getData()
+    numStr = m.fieldDialog.text.Trim()
+    closeDialog()
+    if choice = 0 and numStr <> ""
+        list = activeBrowseList()
+        if list <> invalid and list.content <> invalid
+            for idx = 0 to list.content.getChildCount() - 1
+                node = list.content.getChild(idx)
+                if node <> invalid and valueOrEmpty(node.channelNumber) = numStr
+                    m.currentItem = idx
+                    list.jumpToItem = idx
+                    list.setFocus(true)
+                    updateCount()
+                    updatePreview()
+                    return
+                end if
+            end for
+        end if
+    end if
+    activeBrowseList().setFocus(true)
+end sub
 
 sub openSortDialog()
     section = activeSectionKey()
@@ -1301,6 +1363,9 @@ sub openItemOptions()
     if isWatchlisted(buildStoreEntry(item)) then buttons.Push(loc("wl_rem")) else buttons.Push(loc("wl_add"))
     m.categoryActions.Push("watchlist")
 
+    buttons.Push(loc("opt_rename"))
+    m.categoryActions.Push("renameItem")
+
     buttons.Push(loc("opt_surprise"))
     m.categoryActions.Push("surprise")
 
@@ -1337,12 +1402,16 @@ sub onCategoryOption(event as Object)
         wlItem = currentNode()
         if wlItem <> invalid then toggleWatchlist(buildStoreEntry(wlItem))
         activeBrowseList().setFocus(true)
+    else if action = "renameItem"
+        openRenameItemDialog()
     else if action = "surprise"
         pickRandomTitle(true)
     else if action = "toggleView"
         toggleViewMode()
     else if action = "filter"
         openFilterDialog()
+    else if action = "jumpNum"
+        openJumpNumberDialog()
     else if action = "letter"
         openLetterPicker("nav")
     else if action = "titleLetter"

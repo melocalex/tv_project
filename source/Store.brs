@@ -769,6 +769,44 @@ function importBackupJson(raw as String) as Boolean
     return true
 end function
 
+' Apelidos personalizados de canal/filme (nome, numero e capa).
+function itemAliasesMap() as Object
+    raw = storeRead("aliases")
+    if raw = "" then return {}
+    parsed = ParseJson(raw)
+    if parsed = invalid or type(parsed) <> "roAssociativeArray" then return {}
+    return parsed
+end function
+
+function itemAliasFor(key as String) as Dynamic
+    if key = "" then return invalid
+    return itemAliasesMap()[key]
+end function
+
+sub setItemAlias(key as String, name as String, number as String, poster as String)
+    if key = "" then return
+    all = itemAliasesMap()
+    if name = "" and number = "" and poster = ""
+        all.Delete(key)
+    else
+        rec = {}
+        if name <> "" then rec.name = name
+        if number <> "" then rec.num = number
+        if poster <> "" then rec.poster = poster
+        all[key] = rec
+    end if
+    ' Cap de 40 apelidos para manter folga dentro dos 16 KB do registry.
+    keys = all.Keys()
+    while keys.Count() > 40
+        all.Delete(keys.Shift())
+    end while
+    if all.Count() = 0
+        storeDelete("aliases")
+    else
+        storeWrite("aliases", FormatJson(all))
+    end if
+end sub
+
 function preferredAudioLang() as String
     return prefRead("audioLang", "")
 end function

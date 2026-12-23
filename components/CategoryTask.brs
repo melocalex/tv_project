@@ -123,6 +123,7 @@ sub loadCategory(source as Object, config as Object)
     ' logo; o resto vem em lotes maiores por tras. Cada lote completo vira um
     ' filho do outbox e chunkCount sobe.
     favSet = favoritesSet()
+    aliases = itemAliasesMap()
     progress = {}
     if kind = "filmes" then progress = progressMap()
     outbox = CreateObject("roSGNode", "ContentNode")
@@ -137,6 +138,15 @@ sub loadCategory(source as Object, config as Object)
     count = 0
     firstMs = 0
     for each entry in entries
+        if aliases.Count() > 0
+            aKey = xtreamFavoriteKey(source.id, kind, valueTextOf(entry.id))
+            al = aliases[aKey]
+            if al <> invalid
+                if al.name <> invalid and al.name <> "" then entry.name = al.name
+                if al.num <> invalid and al.num <> "" then entry.channelNumber = al.num
+                if al.poster <> invalid and al.poster <> "" then entry.logo = al.poster
+            end if
+        end if
         item = appendChannel(holder, entry, favSet, config.defaultStreamFormat, kind, source.id)
         if progress.Count() > 0
             amount = progress[mediaKey(entry.url)]
