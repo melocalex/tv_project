@@ -1,0 +1,11 @@
+{
+  "extends": "./bsconfig.json",
+  "stagingDir": "dist/test-staging",
+  "createPackage": false,
+  "copyToStaging": true,
+  "files": [
+    "source/**/*.bs",
+    "!source/main.bs",
+    { "src": "tests/test_core.bs", "dest": "source/test_core.bs" }
+  ]
+}

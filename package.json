@@ -1,0 +1,15 @@
+{
+  "name": "libretv-roku",
+  "version": "1.0.1",
+  "private": true,
+  "description": "LibreTV Roku app built with BrighterScript",
+  "scripts": {
+    "build": "bsc --project bsconfig.json",
+    "check": "bsc --project bsconfig.json --createPackage false --copyToStaging false",
+    "test": "./tests/run.sh",
+    "package": "./scripts/package.sh"
+  },
+  "devDependencies": {
+    "brighterscript": "0.73.8"
+  }
+}

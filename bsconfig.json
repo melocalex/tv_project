@@ -1,0 +1,22 @@
+{
+  "rootDir": ".",
+  "stagingDir": "dist/staging",
+  "createPackage": false,
+  "copyToStaging": true,
+  "autoImportComponentScript": true,
+  "sourceMap": false,
+  "retainStagingDir": true,
+  "files": [
+    "manifest",
+    "source/**/*",
+    "components/**/*",
+    "images/**/*",
+    "content/**/*",
+    "playlists/demo.m3u",
+    "!**/.*"
+  ],
+  "diagnosticFilters": [],
+  "plugins": [
+    "./tools/bsc-plugin-libretv-guard.js"
+  ]
+}

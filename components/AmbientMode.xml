@@ -13,7 +13,6 @@
     <field id="handleKeys" type="boolean" value="true" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/components/AmbientMode.brs" />
 
   <children>
     <!-- Sem rede e sem cache: degrade, nunca tela preta nem erro. -->

@@ -8,7 +8,6 @@
     <field id="gridHasFocus" type="boolean" value="false" onChange="paint" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/components/LetterItem.brs" />
 
   <children>
     <Group id="frame" scaleRotateCenter="[32,32]">

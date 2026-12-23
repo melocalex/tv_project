@@ -1,6 +1,6 @@
 # LibreTV: rules for coding agents
 
-LibreTV is a free, bring-your-own-playlist M3U/Xtream player for Roku, written in BrightScript and SceneGraph.
+LibreTV is a free, bring-your-own-playlist M3U/Xtream player for Roku, written in BrighterScript (`.bs`, compiled to BrightScript `.brs`) and SceneGraph.
 Goal: pass Roku Streaming Store certification and run well on most Roku TVs, including 512 MB models.
 
 Roku facts below were checked on 2026-12-23. Roku changes its rules, so read the source again before relying on a number or date.
@@ -11,7 +11,8 @@ Roku facts below were checked on 2026-12-23. Roku changes its rules, so read the
 - Only one agent edits `components/MainScene.*` at a time.
 - Keep changes small. Do not mix moving code with changing behavior.
 - Refer to functions by name. Line numbers here change often.
-- Run `./tests/run.sh` after each change.
+- Run `./tests/run.sh` (which runs `npx bsc` + `libretv-guard` plugin + `brs-cli` unit tests) after each change.
+- Never edit compiled output under `dist/staging/` or `dist/test-staging/`.
 - Ask before installing on the TV, deploying, pushing or submitting to Roku.
 - The simulator does not prove performance, memory use, video playback or certification. Say what was not tested on a device.
 
@@ -19,16 +20,29 @@ Roku facts below were checked on 2026-12-23. Roku changes its rules, so read the
 
 | Path | Purpose |
 |---|---|
-| `source/main.brs` | Main thread, launch arguments, `roInput` events |
-| `components/MainScene.*` | UI, navigation and playback |
+| `source/main.bs` | Main thread, launch arguments, `roInput` events (global `Main`) |
+| `source/Types.bs` | Shared `LibreTV.Types` enums, interfaces and constants |
+| `source/Models.bs` | Shared `LibreTV.Models` classes and inheritance (`MediaBase`, `LiveChannel`, `VodItem`, `CompanionState`) |
+| `components/MainScene.*` | UI, navigation and playback (`MainScene.bs` + 8 feature modules) |
 | `components/*Task.*` | Network, file and parsing work |
-| `source/I18n.brs` | All UI text in `en`, `pt` and `es` |
-| `source/Store.brs` | Registry: favorites, progress, settings |
-| `source/Net.brs` | Network and file helpers, for Task threads only |
-| `web/pairing-worker/` | Phone pairing and analytics server |
+| `source/I18n.bs` | All UI text in `en`, `pt`, `es`, `fr` and `de` |
+| `source/Store.bs` | Registry: favorites, progress, profiles and settings (`LibreTV.Store`) |
+| `source/Net.bs` | Network and file helpers, for Task threads only (`LibreTV.Net`) |
+| `tools/bsc-plugin-libretv-guard.js` | Custom `bsc` compiler plugin enforcing render-thread isolation (`LTV001`/`LTV002`) |
+| `bsconfig.json` / `bsconfig.test.json` | BrighterScript compiler config (`dist/staging`, `autoImportComponentScript: true`) |
+| `web/pairing-worker/` | Phone pairing, QR PNG, server check, authenticated companion & analytics Worker |
 | `docs/ROKU_STORE_CHECKLIST.md` | Submission checklist |
 
-## BrightScript rules
+## BrighterScript rules
+
+- Write all app and test code in `.bs`. BrighterScript compiles to BrightScript (`.brs`); it is not TypeScript or VB.NET — do not invent syntax or APIs.
+- Put shared functions, classes, enums, interfaces and constants in `namespace LibreTV.<Module>`.
+- Use `import "pkg:/source/<File>.bs"` in `.bs` files; do not add manual `<script>` tags to component `.xml` files (`bsc` generates them automatically during build).
+- Type all function parameters and return values. Check for `invalid` before using node or API results.
+- Never import `Net.bs` in `MainScene*.bs` or any render-safe `source/` module. `roUrlTransfer` and `roFileSystem` do not work on the render thread — `tools/bsc-plugin-libretv-guard.js` fails `npx bsc` with `LTV001`/`LTV002` if violated.
+- Unsure about syntax? Check `https://github.com/rokucommunity/brighterscript/tree/master/docs` and `https://developer.roku.com/docs`.
+
+## BrightScript & SceneGraph runtime rules
 
 - Never load `Net.brs` in `MainScene.xml`. `roUrlTransfer` and `roFileSystem` do not work on the render thread.
 - Keep render-thread work under 16 ms per frame. Do network, file and large parsing work in a Task.
@@ -39,7 +53,7 @@ Roku facts below were checked on 2026-12-23. Roku changes its rules, so read the
 - Set `loadWidth` and `loadHeight` on remote artwork. Texture memory depends on pixel size, not file size.
 - Treat `cachefs:/` as temporary: the OS can delete it at any time.
 - Keep registry data under 16 KB, the project's limit. Roku's documented maximum is 32 KB compressed, shared by all apps under one developer ID.
-- Put every visible string in `source/I18n.brs`, in all three languages.
+- Put every visible string in `source/I18n.bs`, in all five languages (`en`, `pt`, `es`, `fr`, `de`).
 
 ## Roku certification rules that affect this app
 
@@ -106,9 +120,10 @@ Do not guess. Record Roku's answer in `docs/ROKU_STORE_CHECKLIST.md`.
 ## Commands
 
 ```bash
-./tests/run.sh             # static check and unit tests
-./scripts/simulator.sh     # browser simulator
-./scripts/package.sh       # writes dist/LibreTV.zip
+npx bsc --project bsconfig.json   # compile .bs -> dist/staging + run libretv-guard plugin
+./tests/run.sh                    # compile, plugin check, and brs-cli unit tests
+./scripts/simulator.sh            # browser simulator (packages from dist/staging)
+./scripts/package.sh              # compiles and writes dist/LibreTV.zip
 ```
 
 `scripts/install.sh` and `scripts/package-beta.sh` control a real TV. Ask first.

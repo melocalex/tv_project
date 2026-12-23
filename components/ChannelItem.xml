@@ -22,8 +22,6 @@
     <field id="gridHasFocus" type="boolean" value="false" onChange="onFocusChanged" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/components/ChannelItem.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Text.brs" />
 
   <children>
     <!-- Escala em volta do centro do poster: sombra, brilho e capa crescem

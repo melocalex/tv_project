@@ -1,14 +1,32 @@
 #!/usr/bin/env bash
-# Roda checagem estatica (brighterscript) + testes unitarios BrightScript (brs-cli).
+# Compila BrighterScript (.bs -> dist/staging & dist/test-staging) e roda testes unitarios (brs-cli).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-echo "=== 1. BrighterScript (checagem estatica) ==="
-npx -y brighterscript@0.73.8 --root-dir . --create-package false --copy-to-staging false
+echo "=== 1. BrighterScript (checagem estatica + plugin libretv-guard) ==="
+rm -rf dist/staging dist/test-staging
+npx bsc --project bsconfig.json
 
-echo "=== 2. Testes unitarios BrightScript (brs-cli) ==="
-out="$(npx -y -p brs-node@2.6.2 brs-cli source/Store.brs source/M3U.brs source/Text.brs source/Xmltv.brs source/I18n.brs tests/test_core.brs 2>&1)"
+if grep -qi "net\.brs" dist/staging/components/MainScene.xml; then
+  echo "ERRO: Net.brs foi injetado em MainScene.xml!" >&2
+  exit 1
+fi
+
+echo "=== 2. Compilando testes BrighterScript ==="
+npx bsc --project bsconfig.test.json
+
+echo "=== 3. Testes unitarios (brs-cli) ==="
+out="$(npx -y -p brs-node@2.6.2 brs-cli \
+  dist/test-staging/source/bslib.brs \
+  dist/test-staging/source/Types.brs \
+  dist/test-staging/source/Models.brs \
+  dist/test-staging/source/Text.brs \
+  dist/test-staging/source/Store.brs \
+  dist/test-staging/source/M3U.brs \
+  dist/test-staging/source/Xmltv.brs \
+  dist/test-staging/source/I18n.brs \
+  dist/test-staging/source/test_core.brs 2>&1)"
 echo "$out"
 if echo "$out" | grep -q "FAIL:"; then
   exit 1

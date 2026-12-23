@@ -15,10 +15,4 @@
     <field id="reload" type="boolean" value="false" alwaysNotify="true" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/components/EpgTask.brs" />
-  <script type="text/brightscript" uri="pkg:/source/M3U.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Store.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Settings.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Xtream.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Net.brs" />
 </component>

@@ -8,7 +8,6 @@
     <field id="listHasFocus" type="boolean" value="false" onChange="paint" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/components/SettingsItem.brs" />
 
   <children>
     <Group id="frame" scaleRotateCenter="[360,36]">

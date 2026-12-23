@@ -1,0 +1,95 @@
+' Models.bs
+' Classes e heranca BrighterScript usando template strings, operador ternario
+' e null coalescing (??). Compilam para BrightScript puro sem custo de Task.
+
+import "pkg:/source/Types.bs"
+
+namespace LibreTV.Models
+
+    class MediaBase
+        title as String
+        section as String
+        sourceId as String
+        logo as String
+        group as String
+
+        sub new(title as String, section as String, sourceId = "" as String, logo = "" as String, group = "" as String)
+            m.title = title ?? ""
+            m.section = section ?? LibreTV.Types.SectionKind.movies
+            m.sourceId = sourceId ?? ""
+            m.logo = logo ?? ""
+            m.group = group ?? ""
+        end sub
+
+        function badgeText() as String
+            return m.group <> "" ? m.group : m.section
+        end function
+
+        function displaySummary() as String
+            return `${m.title} · ${m.badgeText()}`
+        end function
+    end class
+
+    class LiveChannel extends MediaBase
+        channelNumber as String
+        epgId as String
+        nowText as String
+
+        sub new(title as String, sourceId = "" as String, channelNumber = "" as String, logo = "" as String, group = "" as String)
+            super(title, LibreTV.Types.SectionKind.live, sourceId, logo, group)
+            m.channelNumber = channelNumber ?? ""
+            m.epgId = ""
+            m.nowText = ""
+        end sub
+
+        override function badgeText() as String
+            return m.channelNumber <> "" ? `#${m.channelNumber}` : super.badgeText()
+        end function
+
+        override function displaySummary() as String
+            base = `${m.badgeText()} ${m.title}`
+            return m.nowText <> "" ? `${base} — ${m.nowText}` : base
+        end function
+    end class
+
+    class VodItem extends MediaBase
+        yearText as String
+        ratingText as String
+        durationText as String
+
+        sub new(title as String, section = "filmes" as String, sourceId = "" as String, yearText = "" as String, ratingText = "" as String)
+            super(title, section, sourceId)
+            m.yearText = yearText ?? ""
+            m.ratingText = ratingText ?? ""
+            m.durationText = ""
+        end sub
+
+        override function badgeText() as String
+            yearPart = m.yearText <> "" ? m.yearText : ""
+            ratingPart = m.ratingText <> "" ? `★ ${m.ratingText}` : ""
+            if yearPart <> "" and ratingPart <> "" then return `${yearPart} · ${ratingPart}`
+            return yearPart <> "" ? yearPart : (ratingPart <> "" ? ratingPart : super.badgeText())
+        end function
+    end class
+
+    class CompanionState
+        code as String
+        active as Boolean
+        deviceName as String
+
+        sub new(code = "" as String, deviceName = "Roku TV" as String)
+            m.code = code ?? ""
+            m.active = (code ?? "") <> ""
+            m.deviceName = deviceName ?? "Roku TV"
+        end sub
+
+        function formattedCode() as String
+            return m.code.Len() = 6 ? `${m.code.Left(3)}-${m.code.Mid(3)}` : m.code
+        end function
+
+        function statusLabel() as String
+            return m.active ? `${m.deviceName} (${m.formattedCode()})` : "Disconnected"
+        end function
+    end class
+
+end namespace

@@ -9,6 +9,4 @@
     <field id="status" type="string" value="" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/components/PhotoTask.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Net.brs" />
 </component>

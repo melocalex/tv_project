@@ -11,8 +11,6 @@
     <field id="closed" type="boolean" value="false" alwaysNotify="true" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/components/PhotoMode.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Store.brs" />
 
   <children>
     <Rectangle width="1280" height="720" color="0x000000FF" />

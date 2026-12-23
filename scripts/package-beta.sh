@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Empacota e assina o canal Beta (SEM config/playlist.json, zero segredos).
+# Compila BrighterScript e assina o canal Beta (SEM config/playlist.json, zero segredos).
 #
 #   ./scripts/package-beta.sh
 #
@@ -11,6 +11,7 @@ cd "$(dirname "$0")/.."
 ROKU_IP="${ROKU_IP:-192.168.1.50}"
 BETA_ZIP="dist/LibreTV-store.zip"
 BETA_PKG="dist/LibreTV-store.pkg"
+STAGING="dist/staging"
 BACKUP="$HOME/Library/Application Support/LibreTV/LibreTV-store.pkg"
 
 active="$(curl -s -m 4 "http://$ROKU_IP:8060/query/active-app" || true)"
@@ -21,17 +22,24 @@ esac
 
 mkdir -p dist "$(dirname "$BACKUP")"
 rm -f "$BETA_ZIP" "$BETA_PKG"
+rm -rf "$STAGING"
 
 python3 tools/gen_images.py images >/dev/null
+npx bsc --project bsconfig.json
 
-zip -q -r "$BETA_ZIP" \
+if grep -qi "net\.brs" "$STAGING/components/MainScene.xml"; then
+  echo "ERRO: Net.brs detectado em $STAGING/components/MainScene.xml!" >&2
+  exit 1
+fi
+
+( cd "$STAGING" && zip -q -r "$OLDPWD/$BETA_ZIP" \
   manifest \
   source \
   components \
   images \
   content \
   playlists/demo.m3u \
-  -x '*.DS_Store' '__MACOSX/*' 'config/playlist.json'
+  -x '*.DS_Store' '__MACOSX/*' 'config/playlist.json' )
 
 zip_entries="$(unzip -Z1 "$BETA_ZIP")"
 if printf '%s\n' "$zip_entries" | grep -qiE "playlist\.json|amostra\.m3u"; then

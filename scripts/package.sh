@@ -1,23 +1,31 @@
 #!/usr/bin/env bash
-# Empacota o canal LibreTV (sem credenciais ou segredos).
+# Compila BrighterScript (.bs -> .brs em dist/staging) e empacota o canal LibreTV (sem credenciais).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 OUT="dist/LibreTV.zip"
+STAGING="dist/staging"
 mkdir -p dist
 rm -f "$OUT"
+rm -rf "$STAGING"
 
 python3 tools/gen_images.py images >/dev/null
+npx bsc --project bsconfig.json
 
-zip -q -r "$OUT" \
+if grep -qi "net\.brs" "$STAGING/components/MainScene.xml"; then
+  echo "ERRO: Net.brs detectado em $STAGING/components/MainScene.xml!" >&2
+  exit 1
+fi
+
+( cd "$STAGING" && zip -q -r "$OLDPWD/$OUT" \
   manifest \
   source \
   components \
   images \
   content \
   playlists/demo.m3u \
-  -x '*.DS_Store' '__MACOSX/*' 'config/playlist.json'
+  -x '*.DS_Store' '__MACOSX/*' 'config/playlist.json' )
 
 zip_entries="$(unzip -Z1 "$OUT")"
 if printf '%s\n' "$zip_entries" | grep -qiE "playlist\.json|amostra\.m3u"; then

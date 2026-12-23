@@ -8,5 +8,4 @@
     <field id="bucket" type="string" value="" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/components/AnalyticsTask.brs" />
 </component>
