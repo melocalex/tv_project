@@ -698,6 +698,7 @@ sub openPhonePairing()
     m.pairReturnToWelcome = m.welcomePanel.visible
     m.pairActiveCode = generatePairCode()
     m.pairPolls = 0
+    m.pairBusy = false
     srv = defaultPairServer()
 
     m.pairTitle.text = loc("pair_title")
@@ -714,6 +715,7 @@ end sub
 sub closePhonePairing()
     m.pairTimer.control = "stop"
     m.pairTask = invalid
+    m.pairBusy = false
     m.pairActiveCode = ""
     m.pairPanel.visible = false
     if m.pairReturnToWelcome = true
@@ -752,12 +754,15 @@ end sub
 
 sub onPairTimer()
     if not m.pairPanel.visible or m.pairActiveCode = "" then return
+    ' Uma requisicao por vez para nao perder resposta tardia (servidor apaga na 1a leitura).
+    if m.pairBusy = true then return
     m.pairPolls = m.pairPolls + 1
     if m.pairPolls > 100
         closePhonePairing()
         return
     end if
 
+    m.pairBusy = true
     task = CreateObject("roSGNode", "PairingTask")
     task.server = defaultPairServer()
     task.code = m.pairActiveCode
@@ -768,9 +773,11 @@ end sub
 
 sub onPairStatus(event as Object)
     status = event.getData()
-    if status = "" or not m.pairPanel.visible then return
+    if status = "" then return
     task = event.getRoSGNode()
-    if not task.isSameNode(m.pairTask) then return
+    if m.pairTask <> invalid and not task.isSameNode(m.pairTask) then return
+    m.pairBusy = false
+    if not m.pairPanel.visible then return
 
     if status = "paired" and task.payload <> invalid
         m.pairTimer.control = "stop"
