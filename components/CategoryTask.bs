@@ -68,7 +68,14 @@ end sub
 ' nome da fatia no mesmo diretorio do indice. O nome vem pronto, e e usado
 ' literal: a regra de traducao do tvg-id e do agregador, nao daqui.
 sub loadEpgIndex(config as Object)
-    response = LibreTV.Net.fetchUrl(m.top.epgUrl, config.headers, config.timeoutSeconds)
+    maxBytes = 4194304
+    epgTimeout = (config?.timeoutSeconds ?? 10)
+    if epgTimeout <= 0 or epgTimeout > 12 then epgTimeout = 12
+    response = fetchEpgWithLimit(m.top.epgUrl, config.headers, epgTimeout, maxBytes)
+    if response.reason = "too_large" or response.reason = "unsupported_format"
+        m.top.status = response.reason
+        return
+    end if
     if response.body = ""
         m.top.status = "vazio"
         return
@@ -96,7 +103,7 @@ sub loadEpgIndex(config as Object)
 
     parsed = ParseJson(response.body)
     if parsed = invalid or parsed.items = invalid
-        m.top.status = "vazio"
+        m.top.status = "unsupported_format"
         return
     end if
 
@@ -110,6 +117,95 @@ sub loadEpgIndex(config as Object)
     m.top.progress = ""
     m.top.status = "ok"
 end sub
+
+' Baixa guia com limite estrito de bytes durante o download (evita estourar 512 MB).
+function fetchEpgWithLimit(url as String, headers as Object, timeoutSeconds as Integer, maxBytes as Integer) as Object
+    result = { body: "", code: 0, reason: "" }
+    clean = LCase(url ?? "")
+    qIdx = clean.Instr("?")
+    if qIdx >= 0 then clean = clean.Left(qIdx)
+    if clean.Right(3) = ".gz" or clean.Right(4) = ".zip" or clean.Right(3) = ".xz"
+        result.reason = "unsupported_format"
+        return result
+    end if
+
+    port = CreateObject("roMessagePort")
+    transfer = CreateObject("roUrlTransfer")
+    transfer.SetMessagePort(port)
+    transfer.SetUrl(url)
+    transfer.SetRequest("GET")
+    transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
+    transfer.InitClientCertificates()
+    transfer.EnableEncodings(true)
+    if headers <> invalid
+        for each name in headers
+            transfer.AddHeader(name, headers[name])
+        end for
+    end if
+
+    tmpPath = "cachefs:/epg-dl-tmp.dat"
+    fs = CreateObject("roFileSystem")
+    useFile = false
+    if fs <> invalid
+        if fs.Exists(tmpPath) then fs.Delete(tmpPath)
+        useFile = transfer.AsyncGetToFile(tmpPath)
+    end if
+    if not useFile
+        if not transfer.AsyncGetToString() then return result
+    end if
+
+    clock = CreateObject("roTimespan")
+    maxMs = timeoutSeconds * 1000
+    while true
+        if useFile and fs <> invalid and fs.Exists(tmpPath)
+            st = fs.Stat(tmpPath)
+            if (st?.size ?? 0) > maxBytes
+                transfer.AsyncCancel()
+                fs.Delete(tmpPath)
+                result.reason = "too_large"
+                return result
+            end if
+        end if
+        if clock.TotalMilliseconds() >= maxMs
+            transfer.AsyncCancel()
+            if useFile and fs <> invalid and fs.Exists(tmpPath) then fs.Delete(tmpPath)
+            result.code = -1
+            return result
+        end if
+        ev = wait(250, port)
+        if type(ev) = "roUrlEvent"
+            result.code = ev.GetResponseCode()
+            if result.code = 200
+                if useFile
+                    hdr = CreateObject("roByteArray")
+                    if hdr <> invalid and hdr.ReadFile(tmpPath, 0, 2) and hdr.Count() >= 2
+                        if hdr[0] = &h1f and hdr[1] = &h8b
+                            if fs.Exists(tmpPath) then fs.Delete(tmpPath)
+                            result.reason = "unsupported_format"
+                            return result
+                        end if
+                    end if
+                    st = fs.Stat(tmpPath)
+                    if (st?.size ?? 0) > maxBytes
+                        if fs.Exists(tmpPath) then fs.Delete(tmpPath)
+                        result.reason = "too_large"
+                        return result
+                    end if
+                    result.body = ReadAsciiFile(tmpPath) ?? ""
+                else
+                    raw = ev.GetString()
+                    if raw.Len() > maxBytes
+                        result.reason = "too_large"
+                        return result
+                    end if
+                    result.body = raw
+                end if
+            end if
+            if useFile and fs <> invalid and fs.Exists(tmpPath) then fs.Delete(tmpPath)
+            return result
+        end if
+    end while
+end function
 
 function baseOf(url as String) as String
     for idx = url.Len() to 1 step -1

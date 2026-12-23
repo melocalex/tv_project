@@ -341,6 +341,9 @@ function settingsEntries() as Object
     entries = [
         { id: "servidores", title: LibreTV.I18n.loc("set_servers"), detail: LibreTV.I18n.loc("set_servers_d") },
         { id: "parear", title: LibreTV.I18n.loc("welcome_pair"), detail: LibreTV.I18n.loc("welcome_pair_d") },
+#if LOCAL_SETUP
+        { id: "localsetup", title: LibreTV.I18n.loc("set_local_setup"), detail: LibreTV.I18n.loc("set_local_setup_d") },
+#end if
         { id: "remoto", title: LibreTV.I18n.loc("set_remote"), detail: remDetail },
         { id: "recarregar", title: LibreTV.I18n.loc("set_reload"), detail: LibreTV.I18n.loc("set_reload_d") },
         { id: "guia", title: LibreTV.I18n.loc("set_guide"), detail: LibreTV.I18n.loc("set_guide_d") }
@@ -372,6 +375,9 @@ function settingsEntries() as Object
     entries.Push({ id: "tmdb", title: LibreTV.I18n.loc("set_tmdb"), detail: tmdbDetail })
 
     entries.Push({ id: "idioma", title: LibreTV.I18n.loc("set_lang"), detail: LibreTV.I18n.loc1("set_lang_d", LibreTV.I18n.langDisplayName(LibreTV.I18n.activeLang())) })
+    ovMargin = LibreTV.Store.overscanMargin()
+    ovDetail = ovMargin = 0 ? LibreTV.I18n.loc("overscan_off") : LibreTV.I18n.loc1("overscan_px", ovMargin.ToStr())
+    entries.Push({ id: "overscan", title: LibreTV.I18n.loc("set_overscan"), detail: ovDetail })
     entries.Push({ id: "perfis", title: LibreTV.I18n.loc("set_profiles"), detail: LibreTV.I18n.loc1("set_profiles_d", LibreTV.Store.activeProfileName()) })
     entries.Push({ id: "fotos", title: LibreTV.I18n.loc("set_photos"), detail: LibreTV.I18n.loc("set_photos_d") })
     entries.Push({ id: "ambiente", title: LibreTV.I18n.loc("set_ambient"), detail: LibreTV.I18n.loc("set_ambient_d") })
@@ -420,6 +426,10 @@ sub activateSettingIndex(idx as Integer)
         openServers()
     else if action = "parear"
         openPhonePairing()
+#if LOCAL_SETUP
+    else if action = "localsetup"
+        openLocalSetup()
+#end if
     else if action = "remoto"
         togglePhoneRemote(idx)
     else if action = "recarregar"
@@ -447,6 +457,8 @@ sub activateSettingIndex(idx as Integer)
         openTmdbDialog()
     else if action = "idioma"
         openLanguagePicker(false)
+    else if action = "overscan"
+        openOverscanDialog(idx)
     else if action = "perfis"
         openProfilesDialog()
     else if action = "fotos"
@@ -463,6 +475,34 @@ sub activateSettingIndex(idx as Integer)
         trackEvent("feature_use", "about")
         openAboutPanel()
     end if
+end sub
+
+sub openOverscanDialog(settingsIdx as Integer)
+    m.overscanChoices = [0, 16, 28, 40]
+    m.overscanSettingsIdx = settingsIdx
+    cur = LibreTV.Store.overscanMargin()
+    buttons = []
+    for each px in m.overscanChoices
+        lbl = px = 0 ? LibreTV.I18n.loc("overscan_off") : LibreTV.I18n.loc1("overscan_px", px.ToStr())
+        if px = cur then lbl = `• ${lbl}`
+        buttons.Push(lbl)
+    end for
+    dialog = CreateObject("roSGNode", "StandardMessageDialog")
+    dialog.title = LibreTV.I18n.loc("set_overscan")
+    dialog.buttons = buttons
+    dialog.observeField("buttonSelected", "onOverscanChosen")
+    m.top.dialog = dialog
+end sub
+
+sub onOverscanChosen(event as Object)
+    choice = event.getData()
+    closeDialog()
+    if m.overscanChoices = invalid or choice < 0 or choice >= m.overscanChoices.Count() then return
+    LibreTV.Store.setOverscanMargin(m.overscanChoices[choice])
+    applyOverscan(m.videoMode = "full")
+    showSettings()
+    if m.overscanSettingsIdx <> invalid then m.settingsList.jumpToItem = m.overscanSettingsIdx
+    m.settingsList.setFocus(true)
 end sub
 
 sub openAutoRefreshDialog()

@@ -346,6 +346,148 @@ sub Main()
     assertEq(epgBad.durationMinutes(), 0, "EpgEntry invalid duration 0")
     assertEq(epgBad.timeRange(), "", "EpgEntry invalid timeRange empty")
 
+    ' 33. Playback.classifyError
+    assertEq(LibreTV.Playback.classifyError("HTTP 403 Forbidden"), "refused", "classifyError 403 refused")
+    assertEq(LibreTV.Playback.classifyError("401 Unauthorized"), "refused", "classifyError 401 refused")
+    assertEq(LibreTV.Playback.classifyError("HTTP 404 Not Found"), "not_found", "classifyError 404 not_found")
+    assertEq(LibreTV.Playback.classifyError("Network connection timeout"), "timeout", "classifyError timeout")
+    assertEq(LibreTV.Playback.classifyError("Unsupported video codec"), "format", "classifyError format")
+    assertEq(LibreTV.Playback.classifyError("Something weird"), "unknown", "classifyError unknown")
+    assertEq(LibreTV.Playback.classifyError(""), "unknown", "classifyError empty")
+    assertEq(LibreTV.Playback.errorI18nKey("404 not found"), "err_play_not_found", "errorI18nKey 404")
+
+    ' 34. Playback.streamAttempts (live Xtream, VOD, uppercase, query, sem extensao)
+    aXt = LibreTV.Playback.streamAttempts("http://h/live/u/p/42.m3u8?token=abc", "hls", true)
+    assertTrue(aXt.Count() >= 2 and aXt.Count() <= 4, "streamAttempts xtream live count")
+    assertEq(aXt[0].url, "http://h/live/u/p/42.m3u8?token=abc", "streamAttempts xtream primary url")
+    assertEq(aXt[0].streamFormat, "hls", "streamAttempts xtream primary fmt")
+    assertEq(aXt[1].url, "http://h/live/u/p/42.ts?token=abc", "streamAttempts xtream swaps to .ts preserving query")
+    assertEq(aXt[1].streamFormat, "ts", "streamAttempts xtream .ts fmt")
+
+    aXtTs = LibreTV.Playback.streamAttempts("http://h/live/u/p/99.TS", "ts", true)
+    assertEq(aXtTs[1].url, "http://h/live/u/p/99.m3u8", "streamAttempts uppercase .TS swaps to .m3u8")
+    assertEq(aXtTs[1].streamFormat, "hls", "streamAttempts uppercase .TS fallback hls")
+
+    aMpd = LibreTV.Playback.streamAttempts("http://h/ch/stream.mpd", "dash", true)
+    assertEq(aMpd[0].streamFormat, "dash", "streamAttempts .mpd primary")
+    assertEq(aMpd[1].url, "http://h/ch/stream.mpd", "streamAttempts non-xtream keeps url")
+    assertEq(aMpd[1].streamFormat, "hls", "streamAttempts .mpd fallback hls")
+
+    aMp4 = LibreTV.Playback.streamAttempts("http://h/movie/u/p/7.MP4?k=1", "mp4", false)
+    assertEq(aMp4[0].streamFormat, "mp4", "streamAttempts .MP4 primary")
+    assertEq(aMp4[1].url, "http://h/movie/u/p/7.MP4?k=1", "streamAttempts vod keeps url")
+    assertEq(aMp4[1].streamFormat, "mkv", "streamAttempts .MP4 fallback mkv")
+
+    aMkv = LibreTV.Playback.streamAttempts("http://h/movie/u/p/8.mkv", "", false)
+    assertEq(aMkv[0].streamFormat, "mkv", "streamAttempts .mkv inferred")
+    assertEq(aMkv[1].streamFormat, "mp4", "streamAttempts .mkv fallback mp4")
+
+    aNoExt = LibreTV.Playback.streamAttempts("http://h/stream/channel/uuid", "", true)
+    assertEq(aNoExt[0].streamFormat, "hls", "streamAttempts no ext live primary hls")
+    assertEq(aNoExt[1].url, "http://h/stream/channel/uuid", "streamAttempts no ext keeps url")
+    assertEq(aNoExt[1].streamFormat, "ts", "streamAttempts no ext live fallback ts")
+
+    ' 35. Playback stall/debounce/retry-reset helpers
+    assertTrue(LibreTV.Playback.shouldCountFailure(0, 100), "shouldCountFailure first failure")
+    assertTrue(not LibreTV.Playback.shouldCountFailure(100, 102), "shouldCountFailure dedup within 3s")
+    assertTrue(LibreTV.Playback.shouldCountFailure(100, 103), "shouldCountFailure counts at 3s")
+    assertTrue(not LibreTV.Playback.shouldResetRetries(100, 219), "shouldResetRetries false before 120s")
+    assertTrue(LibreTV.Playback.shouldResetRetries(100, 220), "shouldResetRetries true at 120s")
+    assertTrue(not LibreTV.Playback.shouldResetRetries(0, 500), "shouldResetRetries false when inactive")
+
+    ' 36. M3U header url-tvg / x-tvg-url
+    assertEq(LibreTV.M3U.parseHeaderTvgUrl("#EXTM3U url-tvg=" + chr(34) + "https://epg.example/guide.xml" + chr(34)), "https://epg.example/guide.xml", "url-tvg double quotes")
+    assertEq(LibreTV.M3U.parseHeaderTvgUrl("#EXTM3U x-tvg-url='http://epg.example/a.xml'"), "http://epg.example/a.xml", "x-tvg-url single quotes")
+    assertEq(LibreTV.M3U.parseHeaderTvgUrl("#EXTM3U url-tvg=" + chr(34) + "ftp://bad/a, https://ok1.example/e.xml;https://ok2.example/e.xml" + chr(34)), "https://ok1.example/e.xml", "url-tvg skips invalid and picks first valid")
+    assertEq(LibreTV.M3U.parseHeaderTvgUrl("#EXTM3U x-tvg-url='https://space1.example/g.xml https://space2.example/g.xml'"), "https://space1.example/g.xml", "x-tvg-url space separated")
+    assertEq(LibreTV.M3U.parseHeaderTvgUrl("#EXTM3U"), "", "no tvg url")
+    assertEq(LibreTV.M3U.parseHeaderTvgUrl("#EXTM3U url-tvg='javascript:alert(1),not-a-url'"), "", "invalid tvg urls")
+    pWithTvg = LibreTV.M3U.parseM3U("#EXTM3U x-tvg-url='https://guide.example/tv.xml'" + chr(10) + "#EXTINF:-1,Ch1" + chr(10) + "http://h/live/1.m3u8")
+    assertEq(pWithTvg.epgUrl, "https://guide.example/tv.xml", "parseM3U extracts header epgUrl")
+
+    ' 37. M3U catch-up (shift, append, default, flussonic, placeholders, expired, Xtream)
+    cuNow% = 1700200000
+    cuStart% = 1700196400
+    cuEnd% = 1700198200
+    assertEq(LibreTV.M3U.m3uCatchupUrl("http://h/ch.m3u8", "shift", "", 3, cuStart%, cuEnd%, cuNow%), "http://h/ch.m3u8?utc=1700196400&lutc=1700200000", "catchup shift")
+    assertEq(LibreTV.M3U.m3uCatchupUrl("http://h/ch.m3u8", "append", "?s={utc}&e={utcend}&d={duration}&n={lutc}&o={offset}", 3, cuStart%, cuEnd%, cuNow%), "http://h/ch.m3u8?s=1700196400&e=1700198200&d=1800&n=1700200000&o=3600", "catchup append placeholders")
+    tplAll = "http://arch/p?a=${start}&b={start}&c=${end}&d={end}&e=${duration}&f=${now}&g={now}&h=${timestamp}&i={timestamp}&j=${offset}&t={Y}{m}{d}{H}{M}{S}"
+    filledAll = LibreTV.M3U.fillCatchupTemplate(tplAll, 1700000000, 1700001800, 1700003600)
+    assertTrue(filledAll.Instr("{") < 0 and filledAll.Instr("$") < 0, "catchup replaces all placeholders")
+    assertEq(LibreTV.M3U.m3uCatchupUrl("http://h/ch.m3u8", "default", "http://arch/${start}-${end}.m3u8", 2, cuStart%, cuEnd%, cuNow%), "http://arch/1700196400-1700198200.m3u8", "catchup default")
+    assertEq(LibreTV.M3U.m3uCatchupUrl("http://h/live/ch1.m3u8?t=1", "flussonic", "", 0, cuStart%, cuEnd%, cuNow%), "http://h/live/ch1-1700196400-1800.m3u8?t=1", "catchup flussonic m3u8 + default 3 days")
+    assertEq(LibreTV.M3U.m3uCatchupUrl("http://h/live/ch1/mpegts", "flussonic", "", 3, cuStart%, cuEnd%, cuNow%), "http://h/live/ch1/timeshift_abs-1700196400.ts", "catchup flussonic mpegts")
+    assertEq(LibreTV.M3U.m3uCatchupUrl("http://h/ch.m3u8", "shift", "", 2, cuNow% - 3 * 86400, cuNow% - 3 * 86400 + 1800, cuNow%), "", "catchup expired programme returns empty")
+    q = chr(34)
+    pCu = LibreTV.M3U.parseM3U(`#EXTM3U catchup=${q}shift${q} catchup-days=${q}5${q}${chr(10)}#EXTINF:-1 tvg-rec=${q}7${q} catchup-type=${q}flussonic${q},News${chr(10)}http://h/n.m3u8`)
+    assertTrue(pCu.groups["Sem grupo"][0].tvArchive = true and pCu.groups["Sem grupo"][0].catchupType = "flussonic" and pCu.groups["Sem grupo"][0].tvArchiveDuration = 7, "parseM3U channel catchup overrides header")
+    xtCu = LibreTV.Store.xtreamCatchupUrl("xs1", "10", 1700000000, 60, [{ id: "xs1", mode: "xtream", host: "http://x.example:8080", user: "u", pass: "p" }])
+    assertTrue(xtCu.Instr("/timeshift/u/p/60/") >= 0 and xtCu.Right(8) = "/10.m3u8", "xtreamCatchupUrl unchanged")
+
+    ' 38. Busca de programas no EPG carregado (acentos, status, controle parental, limite)
+    eNow% = 1700200000
+    epgFixtures = [
+        { title: "FÚTEBOL AO VIVO", channelGroup: "Esportes", startAt: eNow% - 600, endAt: eNow% + 3000 },
+        { title: "Resumo Futebol", channelGroup: "Esportes", startAt: eNow% - 7200, endAt: eNow% - 3600 },
+        { title: "Debate Futebol", channelGroup: "Esportes", startAt: eNow% + 3600, endAt: eNow% + 7200 },
+        { title: "Futebol Adulto XXX", channelGroup: "Adulto +18", startAt: eNow% - 100, endAt: eNow% + 1000 }
+    ]
+    lockedHits = LibreTV.Xmltv.searchLoadedProgrammes(epgFixtures, "futebol", eNow%, ["adulto", "+18"], false, 100)
+    assertEq(lockedHits.Count(), 3, "searchLoadedProgrammes blocks locked adult group")
+    assertEq(lockedHits[0].status, "live", "searchLoadedProgrammes live status")
+    assertEq(lockedHits[1].status, "past", "searchLoadedProgrammes past status")
+    assertEq(lockedHits[2].status, "upcoming", "searchLoadedProgrammes upcoming status")
+    unlockedHits = LibreTV.Xmltv.searchLoadedProgrammes(epgFixtures, "futebol", eNow%, ["adulto", "+18"], true, 100)
+    assertEq(unlockedHits.Count(), 4, "searchLoadedProgrammes allows unlocked adult group")
+    cappedHits = LibreTV.Xmltv.searchLoadedProgrammes(epgFixtures, "futebol", eNow%, ["adulto"], true, 2)
+    assertEq(cappedHits.Count(), 2, "searchLoadedProgrammes enforces limit")
+
+    ' 39. LocalSetup parsing, size limits, code TTL & lockout, safe upload path
+    crlf = chr(13) + chr(10)
+    okHead = LibreTV.LocalSetup.parseHttpRequestHead(`POST /api/upload HTTP/1.1${crlf}Content-Length: 2048${crlf}X-Setup-Code: 123456`)
+    assertTrue(okHead.ok and okHead.method = "POST" and okHead.path = "/api/upload" and okHead.hasValidLength and okHead.contentLength = 2048, "LocalSetup parseHttpRequestHead valid")
+    assertEq(okHead.headers["x-setup-code"], "123456", "LocalSetup header lowercase")
+    badPath = LibreTV.LocalSetup.parseHttpRequestHead(`GET /../secret HTTP/1.1${crlf}Host: tv`)
+    assertTrue(not badPath.ok and badPath.reason = "bad_path", "LocalSetup blocks path traversal")
+    badReq = LibreTV.LocalSetup.parseHttpRequestHead("INVALID")
+    assertTrue(not badReq.ok, "LocalSetup rejects malformed request line")
+    badLenHead = LibreTV.LocalSetup.parseHttpRequestHead(`POST /api/setup HTTP/1.1${crlf}Content-Length: abc`)
+    assertTrue(badLenHead.ok and not badLenHead.hasValidLength, "LocalSetup rejects non-numeric Content-Length")
+
+    assertEq(LibreTV.LocalSetup.validateContentLength("POST", "/api/setup", false, -1).httpCode, 411, "LocalSetup rejects missing Content-Length")
+    assertEq(LibreTV.LocalSetup.validateContentLength("POST", "/api/setup", true, 16385).httpCode, 413, "LocalSetup rejects form > 16 KB")
+    assertTrue(LibreTV.LocalSetup.validateContentLength("POST", "/api/setup", true, 16384).ok, "LocalSetup accepts form at 16 KB")
+    assertEq(LibreTV.LocalSetup.validateContentLength("POST", "/api/upload", true, 104857601).httpCode, 413, "LocalSetup rejects file > 100 MB")
+    assertTrue(LibreTV.LocalSetup.validateContentLength("POST", "/api/upload", true, 104857600).ok, "LocalSetup accepts file at 100 MB")
+
+    cWrong4 = LibreTV.LocalSetup.checkSetupCode("000000", "654321", 1000, 1010, 3)
+    assertTrue(not cWrong4.ok and not cWrong4.closeServer and cWrong4.wrongAttempts = 4 and cWrong4.httpCode = 401, "LocalSetup 4th wrong attempt stays open")
+    cWrong5 = LibreTV.LocalSetup.checkSetupCode("000000", "654321", 1000, 1010, 4)
+    assertTrue(not cWrong5.ok and cWrong5.closeServer and cWrong5.wrongAttempts = 5 and cWrong5.httpCode = 429, "LocalSetup 5th wrong attempt closes server")
+    cExp = LibreTV.LocalSetup.checkSetupCode("654321", "654321", 1000, 1301, 0)
+    assertTrue(not cExp.ok and cExp.closeServer and cExp.httpCode = 410, "LocalSetup expired code rejected")
+    cOk = LibreTV.LocalSetup.checkSetupCode("654321", "654321", 1000, 1299, 2)
+    assertTrue(cOk.ok and cOk.wrongAttempts = 0, "LocalSetup valid code accepted")
+
+    assertTrue(LibreTV.LocalSetup.isAllowedUploadExt("my.M3U8"), "LocalSetup allows .m3u8")
+    assertTrue(LibreTV.LocalSetup.isAllowedUploadExt("list.m3u"), "LocalSetup allows .m3u")
+    assertTrue(not LibreTV.LocalSetup.isAllowedUploadExt("evil.sh"), "LocalSetup rejects non-m3u")
+    assertEq(LibreTV.LocalSetup.chooseUploadPath("../../pwn_1"), "cachefs:/local-upload-pwn_1.m3u", "LocalSetup safe upload path")
+    parsedForm = LibreTV.LocalSetup.parseSetupForm(`{"mode":"m3u","name":"Home","url":"http://example.com/list.m3u"}`)
+    assertTrue(parsedForm.ok and parsedForm.mode = "m3u" and parsedForm.url = "http://example.com/list.m3u", "LocalSetup parseSetupForm m3u")
+    assertTrue(not LibreTV.LocalSetup.parseSetupForm(`{"mode":"m3u","url":"javascript:alert(1)"}`).ok, "LocalSetup rejects non-http URL")
+
+    ' 40. Overscan setting & previous guide day helper
+    LibreTV.Store.setOverscanMargin(0)
+    assertEq(LibreTV.Store.overscanMargin(), 0, "overscan default 0")
+    LibreTV.Store.setOverscanMargin(28)
+    assertEq(LibreTV.Store.overscanMargin(), 28, "overscan saves valid 28")
+    LibreTV.Store.setOverscanMargin(99)
+    assertEq(LibreTV.Store.overscanMargin(), 0, "overscan rejects invalid margin")
+    assertTrue(not LibreTV.Xmltv.hasPrevGuideDayData(false, [{ startAt: 900 }], 1000), "hasPrevGuideDayData hidden without archive")
+    assertTrue(not LibreTV.Xmltv.hasPrevGuideDayData(true, [{ startAt: 1000 }], 1000), "hasPrevGuideDayData hidden without older data")
+    assertTrue(LibreTV.Xmltv.hasPrevGuideDayData(true, [{ startAt: 900 }], 1000), "hasPrevGuideDayData shown with archive and older data")
+
     print `TESTES BRS: ${m.passed.ToStr()} ok, ${m.failed.ToStr()} falhas`
     if m.failed > 0 then stop
 end sub

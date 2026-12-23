@@ -698,6 +698,20 @@ namespace LibreTV.Store
         prefWrite("refreshHours", hours <= 0 ? "" : hours.ToStr())
     end sub
 
+    function overscanMargin() as Integer
+        raw = prefRead("overscan", "0").ToInt()
+        if raw = 16 or raw = 28 or raw = 40 then return raw
+        return 0
+    end function
+
+    sub setOverscanMargin(px as Integer)
+        if px = 16 or px = 28 or px = 40
+            prefWrite("overscan", px.ToStr())
+        else
+            prefWrite("overscan", "")
+        end if
+    end sub
+
     ' Remove URLs (que podem conter credenciais em listas M3U ou legadas) do backup.
     function sanitizeEntriesForBackup(list as Object) as Object
         out = []

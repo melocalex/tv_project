@@ -25,6 +25,8 @@ out="$(npx -y -p brs-node@2.6.2 brs-cli \
   dist/test-staging/source/Store.brs \
   dist/test-staging/source/M3U.brs \
   dist/test-staging/source/Xmltv.brs \
+  dist/test-staging/source/Playback.brs \
+  dist/test-staging/source/LocalSetup.brs \
   dist/test-staging/source/I18n.brs \
   dist/test-staging/source/test_core.brs 2>&1)"
 echo "$out"

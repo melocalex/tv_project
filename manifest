@@ -6,6 +6,7 @@ build_version=00001
 ui_resolutions=hd
 supports_input_launch=1
 rsg_version=1.3
+bs_const=LOCAL_SETUP=false
 
 mm_icon_focus_fhd=pkg:/images/mm_icon_focus_fhd.png
 mm_icon_focus_hd=pkg:/images/mm_icon_focus_hd.png

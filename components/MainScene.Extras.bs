@@ -729,6 +729,12 @@ sub closePhonePairing()
     m.pairBusy = false
     m.pairActiveCode = ""
     m.pairModeRemote = false
+#if LOCAL_SETUP
+    if m.localSetupTask <> invalid
+        m.localSetupTask.stop = true
+        m.localSetupTask = invalid
+    end if
+#end if
     m.pairPanel.visible = false
     if m.pairReturnToWelcome = true
         m.welcomeList.setFocus(true)
@@ -857,6 +863,63 @@ function tvDeviceName() as String
     end if
     return "Roku TV"
 end function
+
+#if LOCAL_SETUP
+sub openLocalSetup()
+    stopPreview()
+    m.pairTimer.control = "stop"
+    m.pairTask = invalid
+    m.pairModeRemote = false
+    m.pairActiveCode = ""
+    if m.localSetupTask <> invalid then m.localSetupTask.stop = true
+    task = CreateObject("roSGNode", "LocalSetupTask")
+    task.observeField("status", "onLocalSetupStatus")
+    m.localSetupTask = task
+    m.pairTitle.text = LibreTV.I18n.loc("local_setup_title")
+    m.pairStep.text = LibreTV.I18n.loc1("local_setup_step", "http://<tv-ip>:8090/")
+    m.pairCode.text = "------"
+    m.pairStatus.text = LibreTV.I18n.loc("local_setup_status")
+    m.pairHint.text = LibreTV.I18n.loc("about_hint")
+    if m.pairQr <> invalid then m.pairQr.uri = ""
+    if m.pairQrCaption <> invalid then m.pairQrCaption.text = ""
+    m.pairPanel.visible = true
+    m.top.setFocus(true)
+    task.control = "RUN"
+end sub
+
+sub onLocalSetupStatus(event as Object)
+    status = event.getData()
+    task = event.getRoSGNode()
+    if m.localSetupTask = invalid or not task.isSameNode(m.localSetupTask) then return
+    if status = "listening"
+        m.pairStep.text = LibreTV.I18n.loc1("local_setup_step", task.address)
+        c = task.code ?? ""
+        if c.Len() = 6 then m.pairCode.text = `${c.Left(3)}   ${c.Mid(3)}`
+        m.pairStatus.text = LibreTV.I18n.loc("local_setup_status")
+    else if status = "received"
+        payload = task.payload
+        if payload <> invalid
+            src = LibreTV.Settings.newSource(payload?.name ?? "", payload?.mode = "xtream" ? "xtream" : "m3u")
+            if payload.mode = "xtream"
+                src.host = payload?.host ?? ""
+                src.user = payload?.user ?? ""
+                src.pass = payload?.pass ?? ""
+            else
+                src.url = payload?.url ?? ""
+                src.epgUrl = payload?.epgUrl ?? ""
+            end if
+            if src.name = "" then src.name = LibreTV.Settings.sourceLabel(src)
+            LibreTV.Settings.upsertSource(src)
+            closePhonePairing()
+            loadPlaylist(true)
+        end if
+    else if status = "error"
+        m.pairStatus.text = LibreTV.I18n.loc("local_setup_error")
+    else if status = "expired" or status = "locked" or status = "closed"
+        m.pairStatus.text = LibreTV.I18n.loc("local_setup_closed")
+    end if
+end sub
+#end if
 
 sub togglePhoneRemote(settingsIdx as Integer)
     if m.remoteActive = true
