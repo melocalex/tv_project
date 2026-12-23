@@ -120,4 +120,16 @@ namespace LibreTV.Playback
         return out
     end function
 
+    ' Evita contar "error" e "finished" em sequencia (< 3 s) como duas falhas.
+    function shouldCountFailure(lastFailureSec as Integer, nowSec as Integer) as Boolean
+        if lastFailureSec <= 0 then return true
+        return (nowSec - lastFailureSec) >= 3
+    end function
+
+    ' So zera o contador de tentativas apos 2 minutos (120 s) de reproducao continua.
+    function shouldResetRetries(playingSinceSec as Integer, nowSec as Integer) as Boolean
+        if playingSinceSec <= 0 then return false
+        return (nowSec - playingSinceSec) >= 120
+    end function
+
 end namespace

@@ -387,6 +387,14 @@ sub Main()
     assertEq(aNoExt[1].url, "http://h/stream/channel/uuid", "streamAttempts no ext keeps url")
     assertEq(aNoExt[1].streamFormat, "ts", "streamAttempts no ext live fallback ts")
 
+    ' 35. Playback stall/debounce/retry-reset helpers
+    assertTrue(LibreTV.Playback.shouldCountFailure(0, 100), "shouldCountFailure first failure")
+    assertTrue(not LibreTV.Playback.shouldCountFailure(100, 102), "shouldCountFailure dedup within 3s")
+    assertTrue(LibreTV.Playback.shouldCountFailure(100, 103), "shouldCountFailure counts at 3s")
+    assertTrue(not LibreTV.Playback.shouldResetRetries(100, 219), "shouldResetRetries false before 120s")
+    assertTrue(LibreTV.Playback.shouldResetRetries(100, 220), "shouldResetRetries true at 120s")
+    assertTrue(not LibreTV.Playback.shouldResetRetries(0, 500), "shouldResetRetries false when inactive")
+
     print `TESTES BRS: ${m.passed.ToStr()} ok, ${m.failed.ToStr()} falhas`
     if m.failed > 0 then stop
 end sub

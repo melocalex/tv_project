@@ -89,6 +89,8 @@ sub init()
     m.groupList = m.top.findNode("groupList")
     m.overlayTimer = m.top.findNode("overlayTimer")
     m.retryTimer = m.top.findNode("retryTimer")
+    m.stallTimer = m.top.findNode("stallTimer")
+    m.stablePlayTimer = m.top.findNode("stablePlayTimer")
     m.sleepTimer = m.top.findNode("sleepTimer")
     m.sleepTimer.observeField("fire", "onSleepTimer")
     m.sleepMinutes = 0
@@ -374,6 +376,8 @@ sub init()
     m.video.observeField("state", "onVideoState")
     m.overlayTimer.observeField("fire", "onOverlayTimer")
     m.retryTimer.observeField("fire", "onRetryTimer")
+    m.stallTimer.observeField("fire", "onStallTimer")
+    m.stablePlayTimer.observeField("fire", "onStablePlayTimer")
 
     m.playlistContent = invalid
     m.searchActive = false

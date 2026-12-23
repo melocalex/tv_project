@@ -19,6 +19,10 @@ sub playCurrent(fresh as Boolean, startAt = -1 as Integer)
     end if
 
     if fresh
+        stopLiveWatchTimers()
+        m.liveHasPlayed = false
+        m.playingSinceSec = 0
+        m.lastFailureSec = 0
         m.retries = 0
         m.attemptIndex = 0
         m.maxAttempts = 4
@@ -522,6 +526,7 @@ end function
 ' previa: e o comportamento de TV, e evita reabrir a stream ao voltar.
 sub exitFullScreen()
     m.retryTimer.control = "stop"
+    stopLiveWatchTimers()
     m.hintLabel.text = gridHint()
     saveNowProgress()
 
@@ -547,6 +552,7 @@ sub stopPlayback()
     m.nowItem = invalid
     hideOverlay()
     m.retryTimer.control = "stop"
+    stopLiveWatchTimers()
     m.previewTimer.control = "stop"
     m.video.control = "stop"
     m.video.content = invalid
@@ -742,8 +748,25 @@ sub onVideoState(event as Object)
 
     if state = "buffering"
         showOverlay(LibreTV.I18n.loc("ui_loading_short"), false)
+        if isLivePlayback() and m.liveHasPlayed = true and m.stallTimer <> invalid
+            m.stallTimer.control = "stop"
+            m.stallTimer.control = "start"
+        end if
+        if m.stablePlayTimer <> invalid then m.stablePlayTimer.control = "stop"
+    else if state = "paused"
+        stopLiveWatchTimers()
     else if state = "playing"
-        m.retries = 0
+        if m.stallTimer <> invalid then m.stallTimer.control = "stop"
+        if isLivePlayback()
+            m.liveHasPlayed = true
+            m.playingSinceSec = CreateObject("roDateTime").AsSeconds()
+            if m.stablePlayTimer <> invalid
+                m.stablePlayTimer.control = "stop"
+                m.stablePlayTimer.control = "start"
+            end if
+        else
+            m.retries = 0
+        end if
         playItem = currentNode()
         if playItem <> invalid and (m.activeStreamFormat ?? "") <> ""
             m.sessionFormats = m.sessionFormats ?? {}
@@ -755,12 +778,22 @@ sub onVideoState(event as Object)
         if not isLivePlayback() then note = LibreTV.I18n.loc("player_vod_hint")
         showOverlay(note, false)
     else if state = "error"
-        scheduleRetry(videoErrorText())
+        stopLiveWatchTimers()
+        nowSec = CreateObject("roDateTime").AsSeconds()
+        if LibreTV.Playback.shouldCountFailure(m.lastFailureSec ?? 0, nowSec)
+            m.lastFailureSec = nowSec
+            scheduleRetry(videoErrorText())
+        end if
     else if state = "finished"
+        stopLiveWatchTimers()
         ' Em HLS ao vivo a duracao e 0, entao "finished" ali quer dizer que a
         ' transmissao caiu, nao que o conteudo acabou.
         if m.video.duration = 0
-            scheduleRetry(LibreTV.I18n.loc("err_stream_dropped"))
+            nowSec = CreateObject("roDateTime").AsSeconds()
+            if LibreTV.Playback.shouldCountFailure(m.lastFailureSec ?? 0, nowSec)
+                m.lastFailureSec = nowSec
+                scheduleRetry(LibreTV.I18n.loc("err_stream_dropped"))
+            end if
         else
             ' Filme ou episodio ate o fim: visto, e sai do "Continuar".
             if m.nowItem <> invalid
@@ -860,6 +893,27 @@ function trySiblingBackupChannel(item as Dynamic) as Boolean
     end for
     return false
 end function
+
+sub stopLiveWatchTimers()
+    if m.stallTimer <> invalid then m.stallTimer.control = "stop"
+    if m.stablePlayTimer <> invalid then m.stablePlayTimer.control = "stop"
+end sub
+
+sub onStallTimer()
+    if m.videoMode <> "full" or not isLivePlayback() or m.liveHasPlayed <> true then return
+    if m.video.state <> "buffering" then return
+    stopLiveWatchTimers()
+    m.lastFailureSec = CreateObject("roDateTime").AsSeconds()
+    scheduleRetry(LibreTV.I18n.loc("err_stream_stalled"))
+end sub
+
+sub onStablePlayTimer()
+    if m.videoMode <> "full" or not isLivePlayback() or m.video.state <> "playing" then return
+    nowSec = CreateObject("roDateTime").AsSeconds()
+    if LibreTV.Playback.shouldResetRetries(m.playingSinceSec ?? 0, nowSec)
+        m.retries = 0
+    end if
+end sub
 
 sub onRetryTimer()
     resumeAt = -1

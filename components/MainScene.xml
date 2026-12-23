@@ -629,6 +629,8 @@
 
     <Timer id="overlayTimer" duration="5" repeat="false" />
     <Timer id="retryTimer" duration="3" repeat="false" />
+    <Timer id="stallTimer" duration="25" repeat="false" />
+    <Timer id="stablePlayTimer" duration="120" repeat="false" />
     <Timer id="sleepTimer" duration="60" repeat="true" />
 
     <!-- Tela escura (modo radio / noite): cobre o video com preto puro e move
