@@ -8,6 +8,7 @@
   </interface>
 
   <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
+  <script type="text/brightscript" uri="pkg:/components/MainScene.Search.brs" />
   <script type="text/brightscript" uri="pkg:/components/MainScene.Epg.brs" />
   <script type="text/brightscript" uri="pkg:/components/MainScene.Servers.brs" />
   <script type="text/brightscript" uri="pkg:/source/M3U.brs" />
