@@ -3680,7 +3680,6 @@ end sub
 ' tambem precisam da memoria.
 sub openPhotos()
     stopPreview()
-    keepAwake(true)
     m.photoMode.visible = true
     m.photoMode.active = true
     m.photoMode.setFocus(true)
@@ -3689,7 +3688,6 @@ end sub
 sub onPhotosClosed()
     m.photoMode.active = false
     m.photoMode.visible = false
-    keepAwake(false)
     backToSettings("fotos")
 end sub
 
@@ -3697,7 +3695,6 @@ end sub
 ' esperar a TV ficar ociosa.
 sub openAmbient()
     stopPreview()
-    keepAwake(true)
     m.ambientMode.visible = true
     m.ambientMode.active = true
     m.ambientMode.setFocus(true)
@@ -3706,35 +3703,7 @@ end sub
 sub onAmbientClosed()
     m.ambientMode.active = false
     m.ambientMode.visible = false
-    keepAwake(false)
     backToSettings("ambiente")
-end sub
-
-' A Roku liga o descanso de tela por ociosidade sempre que nao ha video
-' tocando, e nao da API para um canal desligar isso. Com Fotos ou Ambiente
-' abertos, toca em loop um video preto de 2 s (2,4 KB, do pacote, sem rede),
-' invisivel e mudo: a Roku ve reproducao e nao entra no descanso, e a foto,
-' o relogio e as frases continuam por cima trocando normalmente. Contra marca
-' na tela, o bloco do relogio ja troca de canto a cada frase.
-sub keepAwake(on as Boolean)
-    if not on
-        if m.videoMode <> "awake" then return
-        m.video.control = "stop"
-        m.video.content = invalid
-        m.video.loop = false
-        m.videoMode = "off"
-        return
-    end if
-
-    content = CreateObject("roSGNode", "ContentNode")
-    content.url = "pkg:/content/acordado.mp4"
-    content.streamFormat = "mp4"
-    m.videoMode = "awake"
-    m.video.visible = false
-    m.video.mute = true
-    m.video.loop = true
-    m.video.content = content
-    m.video.control = "play"
 end sub
 
 ' -------------------------------------------------------- conteudo adulto
