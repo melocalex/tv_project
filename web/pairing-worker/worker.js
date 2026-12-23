@@ -1,5 +1,5 @@
 /**
- * LibreTV Companion Worker — Pairing, QR PNG, Server Check & Phone Remote
+ * OpenSofa Companion Worker — Pairing, QR PNG, Server Check & Phone Remote
  * (Cloudflare Workers — free tier: 100k req/day).
  *
  * Privacy model:
@@ -1042,9 +1042,9 @@ const HTML_PAGE = `<!doctype html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <meta name="theme-color" content="#08090e" />
-<meta name="description" content="LibreTV mobile companion: pair IPTV playlists, switch profiles, browse movies & live TV, and control your Roku TV." />
+<meta name="description" content="OpenSofa mobile companion: pair IPTV playlists, switch profiles, browse movies & live TV, and control your Roku TV." />
 <link rel="icon" type="image/jpeg" href="/logo.jpg" />
-<title>LibreTV</title>
+<title>OpenSofa</title>
 <style>
   :root {
     color-scheme: dark;
@@ -1527,8 +1527,8 @@ const HTML_PAGE = `<!doctype html>
   <!-- Desktop sidebar -->
   <aside class="aside">
     <div class="brand">
-      <img src="/logo.jpg" alt="LibreTV" width="26" height="26" />
-      <span class="bname">LibreTV</span>
+      <img src="/logo.jpg" alt="OpenSofa" width="26" height="26" />
+      <span class="bname">OpenSofa</span>
     </div>
     <ol class="aside-steps" id="asideSteps">
       <li data-step="1"><b>1</b><span id="tAside1"></span></li>
@@ -1545,8 +1545,8 @@ const HTML_PAGE = `<!doctype html>
   <div class="main-col">
     <header class="topbar">
       <div class="brand">
-        <img src="/logo.jpg" alt="LibreTV" width="26" height="26" />
-        <h1>LibreTV</h1>
+        <img src="/logo.jpg" alt="OpenSofa" width="26" height="26" />
+        <h1>OpenSofa</h1>
       </div>
       <button type="button" class="lang-btn" id="btnLang" aria-haspopup="dialog" aria-label="Change language">
         <span id="curFlag"></span>
@@ -1916,7 +1916,7 @@ const T = {
     savedBadge: "Conexão salva neste navegador", forget: "Esquecer conexão",
     useSaved: "Usar salva", editSaved: "Editar",
     st1: "Código", st2: "Tipo", st3: "Enviar",
-    s1Title: "Código da TV", s1Desc: "Em LibreTV: Configurações → Parear pelo Celular.", s1Hint: "6 letras ou números",
+    s1Title: "Código da TV", s1Desc: "Em OpenSofa: Configurações → Parear pelo Celular.", s1Hint: "6 letras ou números",
     paste: "Colar", scanQr: "Escanear QR Code da TV", qrModal: "Aponte para o QR Code na TV", close: "Fechar",
     s2Title: "Tipo de lista", s2Desc: "Selecione o formato do seu provedor.",
     xtDesc: "Categorias, capas, séries e catch-up", m3uDesc: "Link único .m3u ou .m3u8",
@@ -1958,7 +1958,7 @@ const T = {
     savedBadge: "Conexión guardada en este navegador", forget: "Olvidar conexión",
     useSaved: "Usar guardada", editSaved: "Editar",
     st1: "Código", st2: "Tipo", st3: "Enviar",
-    s1Title: "Código de la TV", s1Desc: "En LibreTV: Ajustes → Vincular con Celular.", s1Hint: "6 letras o números",
+    s1Title: "Código de la TV", s1Desc: "En OpenSofa: Ajustes → Vincular con Celular.", s1Hint: "6 letras o números",
     paste: "Pegar", scanQr: "Escanear QR de la TV", qrModal: "Apunta al QR en la TV", close: "Cerrar",
     s2Title: "Tipo de lista", s2Desc: "Elige el formato de tu proveedor.",
     xtDesc: "Categorías, portadas, series y catch-up", m3uDesc: "Enlace único .m3u o .m3u8",
@@ -2000,7 +2000,7 @@ const T = {
     savedBadge: "Saved connection in this browser", forget: "Forget connection",
     useSaved: "Use saved", editSaved: "Edit",
     st1: "Code", st2: "Type", st3: "Send",
-    s1Title: "Enter TV code", s1Desc: "In LibreTV: Settings → Pair from Phone.", s1Hint: "6 letters or numbers",
+    s1Title: "Enter TV code", s1Desc: "In OpenSofa: Settings → Pair from Phone.", s1Hint: "6 letters or numbers",
     paste: "Paste", scanQr: "Scan QR code on TV", qrModal: "Point camera at the QR code on TV", close: "Close",
     s2Title: "Playlist type", s2Desc: "Select the format from your provider.",
     xtDesc: "Categories, posters, series & catch-up", m3uDesc: "Single .m3u or .m3u8 link",
@@ -2042,7 +2042,7 @@ const T = {
     savedBadge: "Connexion enregistrée dans ce navigateur", forget: "Oublier",
     useSaved: "Utiliser", editSaved: "Modifier",
     st1: "Code", st2: "Type", st3: "Envoyer",
-    s1Title: "Code de la TV", s1Desc: "Dans LibreTV : Réglages → Associer par téléphone.", s1Hint: "6 lettres ou chiffres",
+    s1Title: "Code de la TV", s1Desc: "Dans OpenSofa : Réglages → Associer par téléphone.", s1Hint: "6 lettres ou chiffres",
     paste: "Coller", scanQr: "Scanner le QR Code TV", qrModal: "Visez le QR Code sur la TV", close: "Fermer",
     s2Title: "Type de liste", s2Desc: "Choisissez le format de votre fournisseur.",
     xtDesc: "Catégories, affiches, séries et catch-up", m3uDesc: "Lien unique .m3u ou .m3u8",
@@ -2084,7 +2084,7 @@ const T = {
     savedBadge: "Verbindung in diesem Browser gespeichert", forget: "Vergessen",
     useSaved: "Nutzen", editSaved: "Bearbeiten",
     st1: "Code", st2: "Typ", st3: "Senden",
-    s1Title: "TV-Code eingeben", s1Desc: "In LibreTV: Einstellungen → Mit Handy koppeln.", s1Hint: "6 Buchstaben oder Zahlen",
+    s1Title: "TV-Code eingeben", s1Desc: "In OpenSofa: Einstellungen → Mit Handy koppeln.", s1Hint: "6 Buchstaben oder Zahlen",
     paste: "Einfügen", scanQr: "TV-QR-Code scannen", qrModal: "Kamera auf den QR-Code richten", close: "Schließen",
     s2Title: "Playlist-Typ", s2Desc: "Wähle das Format deines Anbieters.",
     xtDesc: "Kategorien, Cover, Serien & Catch-up", m3uDesc: "Einzelner .m3u oder .m3u8 Link",

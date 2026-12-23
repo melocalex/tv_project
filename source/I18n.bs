@@ -3,7 +3,7 @@ import "pkg:/source/Store.bs"
 namespace LibreTV.I18n
 
     ' I18n.brs
-    ' Localizacao do LibreTV em 5 idiomas: Portugues (BR), Espanhol, Ingles, Frances e Alemao.
+    ' Localizacao do OpenSofa em 5 idiomas: Portugues (BR), Espanhol, Ingles, Frances e Alemao.
     ' Detecta automaticamente o idioma da TV Roku e permite trocar nos Ajustes.
 
     function detectSystemLang() as String
@@ -128,7 +128,7 @@ namespace LibreTV.I18n
             set_analytics: "Estatísticas anônimas",
             set_analytics_on: "Ligado — envia apenas contagens anônimas (nunca suas listas ou títulos)",
             set_analytics_off: "Desligado — nenhuma telemetria é enviada",
-            set_about: "Sobre o LibreTV",
+            set_about: "Sobre o OpenSofa",
             set_about_d: "Gratuito, código aberto, dedicatória e aviso legal",
 
             par_title: "Controle Parental",
@@ -144,15 +144,15 @@ namespace LibreTV.I18n
             par_kw_title: "Palavras filtradas (separadas por vírgula)",
             par_kw_saved: "Filtro atualizado. Recarregando categorias...",
 
-            welcome_title: "Bem-vindo ao LibreTV",
+            welcome_title: "Bem-vindo ao OpenSofa",
             welcome_body: "Um player gratuito, rápido e sem anúncios para suas listas M3U e servidores Xtream.",
-            welcome_disclaimer: "Aviso: o LibreTV é apenas um player de mídia. Ele não fornece, vende nem hospeda canais, filmes ou listas de TV.",
+            welcome_disclaimer: "Aviso: o OpenSofa é apenas um player de mídia. Ele não fornece, vende nem hospeda canais, filmes ou listas de TV.",
             welcome_add: "+ Adicionar Lista / Servidor",
             welcome_pair: "Parear pelo Celular (código)",
             welcome_pair_d: "Cole sua lista M3U ou Xtream pelo celular, sem digitar no controle",
             welcome_demo: "Testar com vídeo público",
             welcome_lang: "Idioma: Português (BR)",
-            welcome_about: "Sobre o LibreTV",
+            welcome_about: "Sobre o OpenSofa",
 
             wiz_epg: "URL do guia EPG index.json (opcional — OK para pular)",
             load_title: "Carregando lista",
@@ -311,11 +311,11 @@ namespace LibreTV.I18n
             ui_remote_on: "Controle pelo celular ativo: %1",
             ui_remote_off: "Controle pelo celular desligado",
 
-            about_title: "Sobre o LibreTV",
-            about_mission: "O LibreTV existe para dar às pessoas a chance de assistir seus canais e listas favoritas de graça — sem anúncios, sem mensalidade e sem rastreamento.",
+            about_title: "Sobre o OpenSofa",
+            about_mission: "O OpenSofa existe para dar às pessoas a chance de assistir seus canais e listas favoritas de graça — sem anúncios, sem mensalidade e sem rastreamento.",
             about_dedication: "Sinto falta da minha avó.  ·  Jesus Cristo é o Senhor.",
             about_oss: "Projeto de código aberto (MIT). Quer ajudar a melhorar ou traduzir? Participe no GitHub: github.com/melocalex/tv_project",
-            about_legal: "Aviso legal: este aplicativo é somente um player de mídia (BYOC). O LibreTV não fornece, hospeda nem distribui nenhum conteúdo de TV ou VOD.",
+            about_legal: "Aviso legal: este aplicativo é somente um player de mídia (BYOC). O OpenSofa não fornece, hospeda nem distribui nenhum conteúdo de TV ou VOD.",
             about_hint: "Pressione Voltar para fechar",
 
             opt_dim: "Tela escura (só áudio)",
@@ -428,7 +428,7 @@ namespace LibreTV.I18n
             set_analytics: "Estadísticas anónimas",
             set_analytics_on: "Encendido — solo conteos anónimos (nunca tus listas ni títulos)",
             set_analytics_off: "Apagado — no se envía ninguna telemetría",
-            set_about: "Acerca de LibreTV",
+            set_about: "Acerca de OpenSofa",
             set_about_d: "Gratis, código abierto, dedicatoria y aviso legal",
 
             par_title: "Control Parental",
@@ -444,15 +444,15 @@ namespace LibreTV.I18n
             par_kw_title: "Palabras filtradas (separadas por coma)",
             par_kw_saved: "Filtro actualizado. Recargando categorías...",
 
-            welcome_title: "Bienvenido a LibreTV",
+            welcome_title: "Bienvenido a OpenSofa",
             welcome_body: "Un reproductor gratuito, rápido y sin anuncios para tus listas M3U y servidores Xtream.",
-            welcome_disclaimer: "Aviso: LibreTV es solo un reproductor multimedia. No proporciona, vende ni aloja canales, películas ni listas.",
+            welcome_disclaimer: "Aviso: OpenSofa es solo un reproductor multimedia. No proporciona, vende ni aloja canales, películas ni listas.",
             welcome_add: "+ Agregar Lista / Servidor",
             welcome_pair: "Vincular con Celular (código)",
             welcome_pair_d: "Pega tu lista M3U o Xtream desde el celular, sin escribir con el control",
             welcome_demo: "Probar con video público",
             welcome_lang: "Idioma: Español",
-            welcome_about: "Acerca de LibreTV",
+            welcome_about: "Acerca de OpenSofa",
 
             wiz_epg: "URL de guía EPG index.json (opcional — OK para omitir)",
             load_title: "Cargando lista",
@@ -611,11 +611,11 @@ namespace LibreTV.I18n
             ui_remote_on: "Control por celular activo: %1",
             ui_remote_off: "Control por celular apagado",
 
-            about_title: "Acerca de LibreTV",
-            about_mission: "LibreTV existe para dar a las personas la oportunidad de ver sus canales y listas favoritas gratis — sin anuncios, sin suscripciones y sin rastreo.",
+            about_title: "Acerca de OpenSofa",
+            about_mission: "OpenSofa existe para dar a las personas la oportunidad de ver sus canales y listas favoritas gratis — sin anuncios, sin suscripciones y sin rastreo.",
             about_dedication: "Extraño a mi abuela.  ·  Jesucristo es el Señor.",
             about_oss: "Proyecto de código abierto (MIT). ¿Quieres ayudar a mejorarlo? Participa en GitHub: github.com/melocalex/tv_project",
-            about_legal: "Aviso legal: esta aplicación es solo un reproductor multimedia (BYOC). LibreTV no proporciona, aloja ni distribuye contenido.",
+            about_legal: "Aviso legal: esta aplicación es solo un reproductor multimedia (BYOC). OpenSofa no proporciona, aloja ni distribuye contenido.",
             about_hint: "Pulsa Atrás para cerrar",
 
             opt_dim: "Pantalla oscura (solo audio)",
@@ -728,7 +728,7 @@ namespace LibreTV.I18n
             set_analytics: "Anonymous Analytics",
             set_analytics_on: "On — aggregate counts only (never your playlists, URLs, or titles)",
             set_analytics_off: "Off — zero telemetry sent",
-            set_about: "About LibreTV",
+            set_about: "About OpenSofa",
             set_about_d: "Free, open source, dedication & legal notice",
 
             par_title: "Parental Control",
@@ -744,15 +744,15 @@ namespace LibreTV.I18n
             par_kw_title: "Filtered keywords (comma-separated)",
             par_kw_saved: "Filter updated. Reloading categories...",
 
-            welcome_title: "Welcome to LibreTV",
+            welcome_title: "Welcome to OpenSofa",
             welcome_body: "A free, fast, ad-free media player for your own M3U playlists and Xtream servers.",
-            welcome_disclaimer: "Notice: LibreTV is a media player only. It does not provide, sell, or host any TV channels, movies, or playlists.",
+            welcome_disclaimer: "Notice: OpenSofa is a media player only. It does not provide, sell, or host any TV channels, movies, or playlists.",
             welcome_add: "+ Add Playlist / Server",
             welcome_pair: "Pair from Phone (code)",
             welcome_pair_d: "Paste your M3U or Xtream from your phone — no remote typing",
             welcome_demo: "Try Public Demo Stream",
             welcome_lang: "Language: English",
-            welcome_about: "About LibreTV",
+            welcome_about: "About OpenSofa",
 
             wiz_epg: "EPG index.json URL (optional — OK to skip)",
             load_title: "Loading playlist",
@@ -911,11 +911,11 @@ namespace LibreTV.I18n
             ui_remote_on: "Phone remote active: %1",
             ui_remote_off: "Phone remote turned off",
 
-            about_title: "About LibreTV",
-            about_mission: "LibreTV exists to give people a chance to watch their favorite playlists and channels for free — no ads, no paywalls, no tracking.",
+            about_title: "About OpenSofa",
+            about_mission: "OpenSofa exists to give people a chance to watch their favorite playlists and channels for free — no ads, no paywalls, no tracking.",
             about_dedication: "I miss my grandma.  ·  Jesus Christ is the Lord.",
             about_oss: "Open source (MIT). Want to help build or translate it? Join us on GitHub: github.com/melocalex/tv_project",
-            about_legal: "Legal notice: this app is a Bring-Your-Own-Content (BYOC) media player only. LibreTV does not provide, host, or distribute any content.",
+            about_legal: "Legal notice: this app is a Bring-Your-Own-Content (BYOC) media player only. OpenSofa does not provide, host, or distribute any content.",
             about_hint: "Press Back to close",
 
             opt_dim: "Screen Off (Audio Only)",
@@ -1028,7 +1028,7 @@ namespace LibreTV.I18n
             set_analytics: "Statistiques anonymes",
             set_analytics_on: "Activées — compteurs agrégés uniquement (jamais vos listes)",
             set_analytics_off: "Désactivées — aucune télémétrie envoyée",
-            set_about: "À propos de LibreTV",
+            set_about: "À propos de OpenSofa",
             set_about_d: "Gratuit, open source, dédicace et mentions légales",
 
             par_title: "Contrôle parental",
@@ -1044,15 +1044,15 @@ namespace LibreTV.I18n
             par_kw_title: "Mots filtrés (séparés par virgule)",
             par_kw_saved: "Filtre mis à jour. Rechargement...",
 
-            welcome_title: "Bienvenue sur LibreTV",
+            welcome_title: "Bienvenue sur OpenSofa",
             welcome_body: "Un lecteur gratuit, rapide et sans pub pour vos propres listes M3U et serveurs Xtream.",
-            welcome_disclaimer: "Avis : LibreTV est uniquement un lecteur multimédia. Il ne fournit, ne vend ni n'héberge aucune chaîne ou vidéo.",
+            welcome_disclaimer: "Avis : OpenSofa est uniquement un lecteur multimédia. Il ne fournit, ne vend ni n'héberge aucune chaîne ou vidéo.",
             welcome_add: "+ Ajouter une liste / serveur",
             welcome_pair: "Associer par téléphone",
             welcome_pair_d: "Envoyez votre liste M3U ou Xtream sans taper à la télécommande",
             welcome_demo: "Essayer le flux démo public",
             welcome_lang: "Langue : Français",
-            welcome_about: "À propos de LibreTV",
+            welcome_about: "À propos de OpenSofa",
 
             wiz_epg: "URL EPG index.json (optionnel — OK pour passer)",
             load_title: "Chargement de la liste",
@@ -1211,11 +1211,11 @@ namespace LibreTV.I18n
             ui_remote_on: "Télécommande active : %1",
             ui_remote_off: "Télécommande désactivée",
 
-            about_title: "À propos de LibreTV",
-            about_mission: "LibreTV existe pour permettre à chacun de regarder ses listes et chaînes gratuitement — sans pub, sans abonnement et sans pistage.",
+            about_title: "À propos de OpenSofa",
+            about_mission: "OpenSofa existe pour permettre à chacun de regarder ses listes et chaînes gratuitement — sans pub, sans abonnement et sans pistage.",
             about_dedication: "Tu me manques, mamie.  ·  Jésus-Christ est le Seigneur.",
             about_oss: "Open source (MIT). Envie de contribuer ou traduire ? Rejoignez-nous sur GitHub : github.com/melocalex/tv_project",
-            about_legal: "Mentions légales : cette application est uniquement un lecteur BYOC. LibreTV ne fournit, n'héberge ni ne distribue aucun contenu.",
+            about_legal: "Mentions légales : cette application est uniquement un lecteur BYOC. OpenSofa ne fournit, n'héberge ni ne distribue aucun contenu.",
             about_hint: "Appuyez sur Retour pour fermer",
 
             opt_dim: "Écran sombre (audio seul)",
@@ -1328,7 +1328,7 @@ namespace LibreTV.I18n
             set_analytics: "Anonyme Statistiken",
             set_analytics_on: "Ein — nur anonyme Zähler (niemals Playlists oder URLs)",
             set_analytics_off: "Aus — keine Telemetrie",
-            set_about: "Über LibreTV",
+            set_about: "Über OpenSofa",
             set_about_d: "Kostenlos, Open Source, Widmung & Rechtliches",
 
             par_title: "Jugendschutz",
@@ -1344,15 +1344,15 @@ namespace LibreTV.I18n
             par_kw_title: "Filterbegriffe (kommagetrennt)",
             par_kw_saved: "Filter aktualisiert. Lade neu...",
 
-            welcome_title: "Willkommen bei LibreTV",
+            welcome_title: "Willkommen bei OpenSofa",
             welcome_body: "Ein kostenloser, schneller, werbefreier Player für deine eigenen M3U-Playlists und Xtream-Server.",
-            welcome_disclaimer: "Hinweis: LibreTV ist nur ein Mediaplayer. Es stellt keine Sender, Filme oder Playlists bereit.",
+            welcome_disclaimer: "Hinweis: OpenSofa ist nur ein Mediaplayer. Es stellt keine Sender, Filme oder Playlists bereit.",
             welcome_add: "+ Playlist / Server hinzufügen",
             welcome_pair: "Mit Handy koppeln",
             welcome_pair_d: "M3U oder Xtream bequem vom Smartphone senden",
             welcome_demo: "Öffentlichen Demo-Stream testen",
             welcome_lang: "Sprache: Deutsch",
-            welcome_about: "Über LibreTV",
+            welcome_about: "Über OpenSofa",
 
             wiz_epg: "EPG index.json URL (optional — OK zum Überspringen)",
             load_title: "Playlist wird geladen",
@@ -1511,11 +1511,11 @@ namespace LibreTV.I18n
             ui_remote_on: "Fernbedienung aktiv: %1",
             ui_remote_off: "Fernbedienung ausgeschaltet",
 
-            about_title: "Über LibreTV",
-            about_mission: "LibreTV gibt Menschen die Möglichkeit, ihre eigenen Listen und Sender kostenlos anzusehen — ohne Werbung, ohne Abo, ohne Tracking.",
+            about_title: "Über OpenSofa",
+            about_mission: "OpenSofa gibt Menschen die Möglichkeit, ihre eigenen Listen und Sender kostenlos anzusehen — ohne Werbung, ohne Abo, ohne Tracking.",
             about_dedication: "Ich vermisse meine Oma.  ·  Jesus Christus ist der Herr.",
             about_oss: "Open Source (MIT). Mitwirken oder übersetzen? GitHub: github.com/melocalex/tv_project",
-            about_legal: "Rechtlicher Hinweis: Diese App ist nur ein BYOC-Mediaplayer. LibreTV stellt keine Inhalte bereit, hostet oder verbreitet sie.",
+            about_legal: "Rechtlicher Hinweis: Diese App ist nur ein BYOC-Mediaplayer. OpenSofa stellt keine Inhalte bereit, hostet oder verbreitet sie.",
             about_hint: "Zurück drücken zum Schließen",
 
             opt_dim: "Bildschirm aus (nur Audio)",

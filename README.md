@@ -1,16 +1,16 @@
-# LibreTV
+# OpenSofa
 
 **A free, open-source, ad-free M3U & Xtream Codes media player for Roku TVs.**
 
 Built in BrighterScript + SceneGraph — engineered to run smoothly even on entry-level 512 MB Roku TVs with large playlists, in **English, Português (Brasil), Español, Français, and Deutsch**.
 
-> **Disclaimer (BYOC):** LibreTV is a media player only. It does **not** provide, host, sell, or distribute any TV channels, movies, series, or IPTV subscriptions. Users supply their own legal M3U/M3U8 playlists or Xtream Codes credentials.
+> **Disclaimer (BYOC):** OpenSofa is a media player only. It does **not** provide, host, sell, or distribute any TV channels, movies, series, or IPTV subscriptions. Users supply their own legal M3U/M3U8 playlists or Xtream Codes credentials.
 
 ---
 
-## Why LibreTV Exists
+## Why OpenSofa Exists
 
-Most Roku IPTV players charge \$10–\$20, track device MAC addresses through closed servers, and lag on large catalogs. LibreTV exists to give everyone a fast, clean, living-room-grade player completely **free**, **open source (MIT)**, and **private** (zero ads, zero API keys, and optional opt-in anonymous counters that default to **off**).
+Most Roku IPTV players charge \$10–\$20, track device MAC addresses through closed servers, and lag on large catalogs. OpenSofa exists to give everyone a fast, clean, living-room-grade player completely **free**, **open source (MIT)**, and **private** (zero ads, zero API keys, and optional opt-in anonymous counters that default to **off**).
 
 ## Features
 
@@ -60,7 +60,7 @@ npx wrangler deploy
 
 ## Contributing
 
-LibreTV is open source and welcomes contributors — translations, BrightScript improvements, Roku hardware testing, and UI polish. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+OpenSofa is open source and welcomes contributors — translations, BrightScript improvements, Roku hardware testing, and UI polish. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## License
 

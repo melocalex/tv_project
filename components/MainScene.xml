@@ -845,7 +845,7 @@
     <Timer id="remoteTimer" duration="1.8" repeat="true" />
     <Timer id="remoteSessionTimer" duration="180" repeat="true" />
 
-    <!-- Sobre o LibreTV (ultimo item de Ajustes): missao, dedicatoria e codigo aberto -->
+    <!-- Sobre o OpenSofa (ultimo item de Ajustes): missao, dedicatoria e codigo aberto -->
     <Group id="aboutPanel" visible="false">
       <Rectangle width="1280" height="720" color="0x000000EB" />
       <Rectangle translation="[168,84]" width="944" height="552" color="0x121214F8" />
