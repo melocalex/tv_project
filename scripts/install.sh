@@ -7,15 +7,15 @@
 # A senha e a que a TV pediu ao ligar o Modo Desenvolvedor, nao a da conta Roku.
 # Fica no Keychain do Mac (./scripts/vigia-tv.sh senha), nunca em arquivo.
 #
-# Cada instalacao guarda o zip em ~/Library/Application Support/MeloPlayer:
+# Cada instalacao guarda o zip em ~/Library/Application Support/OpenSofa:
 # e ele que o vigia (scripts/vigia-tv.sh) reinstala quando a TV perde o canal.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 ROKU_IP="${ROKU_IP:-192.168.1.50}"
-ZIP="${ZIP:-dist/LibreTV.zip}"
-GUARDADO="$HOME/Library/Application Support/LibreTV/LibreTV.zip"
+ZIP="${ZIP:-dist/OpenSofa.zip}"
+GUARDADO="$HOME/Library/Application Support/OpenSofa/OpenSofa.zip"
 
 if [ -z "${ROKU_DEV_PASSWORD:-}" ]; then
   ROKU_DEV_PASSWORD="$(security find-generic-password -s meloplayer-tv -a rokudev -w 2>/dev/null || true)"

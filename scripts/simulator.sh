@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Roda o MeloPlayer no Mac, sem TV, usando o brs-engine (simulador de Roku da
+# Roda o OpenSofa no Mac, sem TV, usando o brs-engine (simulador de Roku da
 # comunidade) com a extensao SceneGraph.
 #
 #   ./scripts/simulator.sh          sobe e imprime a URL
@@ -41,7 +41,7 @@ cp "$SIM/index.html" "$SIM/public/index.html"
 ./scripts/package.sh >/dev/null
 
 # Copia para o simulador com os hosts Xtream trocados pelo proxy local.
-UPSTREAMS="$(python3 -I "$SIM/make_sim_zip.py" dist/LibreTV.zip "$SIM/public/MeloPlayer.zip" "$PORT")"
+UPSTREAMS="$(python3 -I "$SIM/make_sim_zip.py" dist/OpenSofa.zip "$SIM/public/MeloPlayer.zip" "$PORT")"
 
 pkill -f "simulator/serve.py" 2>/dev/null || true
 MELO_UPSTREAMS="$UPSTREAMS" python3 -I "$SIM/serve.py" "$PORT" &
