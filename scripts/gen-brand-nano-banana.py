@@ -33,10 +33,11 @@ PROMPTS = [
             ("mm_icon_focus_sd.png", 214, 144),
         ],
         (
-            "Flagship Apple TV / macOS Liquid Glass app icon tile for 'LibreTV'. "
-            "4:3 ratio, deep obsidian graphite gradient background, centered sculptural dark smoked glass squircle "
-            "with brushed silver rim and glowing warm amber-gold (#F5B342) play prism inside, clean crisp white SF-Pro "
-            "wordmark 'LibreTV' centered underneath, generous safe margins, minimalist luxury, zero watermarks."
+            "Flagship Apple TV style app icon tile for a free open-source TV app called 'LibreTV'. "
+            "4:3 ratio, deep electric midnight-blue to violet-black background. Centered: a joyful smiling stylized Tux penguin mascot "
+            "inside a glowing neon cyan-to-violet rounded squircle glass frame, with a luminous electric cyan-to-purple orbital broadcast ring "
+            "wrapping dynamically around the penguin and a glowing cyan-to-magenta rounded play triangle on its white belly. "
+            "Clean crisp white & cyan SF-Pro typography 'LibreTV' below with generous safe margins, vivid OLED colors, ultra sharp, zero watermarks."
         ),
     ),
     (
@@ -48,9 +49,10 @@ PROMPTS = [
             ("splash_sd.png", 720, 480),
         ],
         (
-            "Cinematic Apple TV+ style 16:9 opening splash screen for 'LibreTV'. Pure cinema black outer edges "
-            "with a soft obsidian-amber center light bloom, centered sculptural dark glass squircle emblem with "
-            "glowing warm amber play prism and crisp white 'LibreTV' wordmark below, generous negative space, ultra clean."
+            "Cinematic Apple TV+ style 16:9 widescreen opening splash screen for 'LibreTV'. "
+            "Deep midnight black outer edges exploding into vivid electric cyan, royal blue, and neon violet-magenta aurora light ribbons in the center. "
+            "Centered: the joyful smiling Tux penguin mascot inside a glowing cyan-to-purple glass squircle with a luminous orbital broadcast ring "
+            "and cyan-to-violet play button on his belly, with crisp glowing 'LibreTV' wordmark and 'FREE · OPEN SOURCE · TV' cleanly below, ultra vivid."
         ),
     ),
 ]
