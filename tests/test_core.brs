@@ -158,6 +158,12 @@ sub Main()
     legacyUrl = "http://h/live/u1/p1/77.m3u8"
     assertEq(resolveFavoriteUrl({ url: legacyUrl }, fakeSrc), legacyUrl, "resolveFavoriteUrl preserva legado")
 
+    ' 15. streamFormatFor detecta formatos suportados e nao suportados
+    assertEq(streamFormatFor("http://x/a.m4v"), "mp4", "streamFormatFor m4v")
+    assertEq(streamFormatFor("http://x/a.mp3"), "mp3", "streamFormatFor mp3")
+    assertEq(streamFormatFor("http://x/a.avi"), "unsupported", "streamFormatFor avi")
+    assertEq(streamFormatFor("http://x/a.wmv?k=1"), "unsupported", "streamFormatFor wmv")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

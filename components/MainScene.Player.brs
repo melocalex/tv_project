@@ -3,6 +3,11 @@
 sub playCurrent(fresh as Boolean, startAt = -1 as Integer)
     item = currentNode()
     if item = invalid then return
+    if item.streamFormat = "unsupported"
+        m.hintLabel.text = loc("err_unsupported_fmt")
+        showSimpleMessage(titleCase(item.title), loc("err_unsupported_fmt"))
+        return
+    end if
 
     if fresh
         m.retries = 0

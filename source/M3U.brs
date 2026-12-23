@@ -112,9 +112,11 @@ function streamFormatFor(url as String, fallback = "hls" as String) as String
 
     if clean.Instr(".m3u8") >= 0 then return "hls"
     if clean.Instr(".mpd") >= 0 then return "dash"
-    if clean.Instr(".mp4") >= 0 then return "mp4"
+    if clean.Instr(".ism") >= 0 then return "ism"
+    if clean.Instr(".mp4") >= 0 or clean.Instr(".mov") >= 0 or clean.Instr(".m4v") >= 0 then return "mp4"
     if clean.Instr(".mkv") >= 0 then return "mkv"
-    if clean.Instr(".mov") >= 0 then return "mp4"
+    if clean.Instr(".mp3") >= 0 then return "mp3"
+    if clean.Right(4) = ".avi" or clean.Right(4) = ".wmv" or clean.Right(4) = ".flv" or clean.Right(5) = ".rmvb" or clean.Right(4) = ".vob" or clean.Right(5) = ".divx" then return "unsupported"
     if clean.Instr(".ts") >= 0 then return "ts"
     return fallback
 end function
