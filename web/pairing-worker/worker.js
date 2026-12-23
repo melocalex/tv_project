@@ -78,6 +78,18 @@ export default {
       });
     }
 
+    if ((url.pathname === "/logo.jpg" || url.pathname === "/favicon.ico") && isRead) {
+      const bin = Uint8Array.from(atob(LOGO_JPG_B64), (c) => c.charCodeAt(0));
+      return new Response(request.method === "HEAD" ? null : bin, {
+        headers: {
+          ...BASE_SECURITY_HEADERS,
+          "Content-Type": "image/jpeg",
+          "Content-Length": String(bin.byteLength),
+          "Cache-Control": "public, max-age=86400",
+        },
+      });
+    }
+
     if (url.pathname === "/api/health" && isRead) {
       return json({ ok: true, service: "libretv-pair" }, 200, cors);
     }
@@ -856,7 +868,7 @@ const HTML_PAGE = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <meta name="theme-color" content="#08090d" />
 <meta name="description" content="LibreTV companion app: pair playlists, test servers, and cast movies to your Roku TV." />
-<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="icon" type="image/jpeg" href="/logo.jpg" />
 <title>LibreTV</title>
 <style>
   :root {
@@ -938,7 +950,7 @@ const HTML_PAGE = `<!doctype html>
     margin-bottom: 12px;
   }
   .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .brand svg { width: 32px; height: 32px; flex: 0 0 32px; }
+  .brand img { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 9px; display: block; object-fit: cover; }
   .brand-name { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; margin: 0; line-height: 1.1; }
   .langs { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
   .langs button {
@@ -1250,14 +1262,7 @@ const HTML_PAGE = `<!doctype html>
 <div class="layout">
   <aside class="aside">
     <div class="brand" style="margin-bottom:14px">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">
-        <defs><linearGradient id="gA" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22d3ee"/><stop offset="55%" stop-color="#3b82f6"/><stop offset="100%" stop-color="#9333ea"/></linearGradient></defs>
-        <rect width="64" height="64" rx="14" fill="#0b0d14" stroke="#252938" stroke-width="2"/>
-        <path d="M32 13c-8 0-13 6-14 16-1 8-4 14-5 19 0 2 1 3 3 3h32c2 0 3-1 3-3-1-5-4-11-5-19-1-10-6-16-14-16z" fill="#f4f6fb"/>
-        <path d="M32 13c-8 0-13 6-14 16l3 2c1-9 5-14 11-14s10 5 11 14l3-2c-1-10-6-16-14-16z" fill="#0b0d14"/>
-        <circle cx="27" cy="24" r="2.2" fill="#0b0d14"/><circle cx="37" cy="24" r="2.2" fill="#0b0d14"/>
-        <path d="M29 28h6l-3 4z" fill="#f5b342"/><path d="M27 36l12 6-12 6z" fill="url(#gA)"/>
-      </svg>
+      <img src="/logo.jpg" alt="LibreTV" width="34" height="34" />
       <span class="brand-name">LibreTV</span>
     </div>
     <p class="aside-title" id="tAsideTitle"></p>
@@ -1275,14 +1280,7 @@ const HTML_PAGE = `<!doctype html>
   <main class="shell">
     <header class="topbar">
       <div class="brand">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">
-          <defs><linearGradient id="gM" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22d3ee"/><stop offset="55%" stop-color="#3b82f6"/><stop offset="100%" stop-color="#9333ea"/></linearGradient></defs>
-          <rect width="64" height="64" rx="14" fill="#0b0d14" stroke="#252938" stroke-width="2"/>
-          <path d="M32 13c-8 0-13 6-14 16-1 8-4 14-5 19 0 2 1 3 3 3h32c2 0 3-1 3-3-1-5-4-11-5-19-1-10-6-16-14-16z" fill="#f4f6fb"/>
-          <path d="M32 13c-8 0-13 6-14 16l3 2c1-9 5-14 11-14s10 5 11 14l3-2c-1-10-6-16-14-16z" fill="#0b0d14"/>
-          <circle cx="27" cy="24" r="2.2" fill="#0b0d14"/><circle cx="37" cy="24" r="2.2" fill="#0b0d14"/>
-          <path d="M29 28h6l-3 4z" fill="#f5b342"/><path d="M27 36l12 6-12 6z" fill="url(#gM)"/>
-        </svg>
+        <img src="/logo.jpg" alt="LibreTV" width="34" height="34" />
         <h1 class="brand-name">LibreTV</h1>
       </div>
       <div class="langs" role="group" aria-label="Language">
@@ -2217,3 +2215,5 @@ sessionTimer = setInterval(() => { if (nav === "remote" && activeCode()) pollSes
 </script>
 </body>
 </html>`;
+
+const LOGO_JPG_B64 = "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";
