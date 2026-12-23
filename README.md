@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
+  <a href="../../releases"><b>Download</b></a> &nbsp;·&nbsp;
   <a href="#install-in-3-steps"><b>Install guide</b></a>
 </p>
 
@@ -53,7 +53,7 @@
 Sideloading uses Roku's official [Developer Mode setup](https://developer.roku.com/dev/docs/developer-setup) and takes about 10 minutes on your home Wi-Fi.
 
 1. **Turn on Developer Mode on your Roku:** With the remote, press `Home` × 3, `Up` × 2, `Right`, `Left`, `Right`, `Left`, `Right`. Write down the IP address shown on screen, enable the Development Application Installer, accept the Developer Tools Agreement, and create a **case-sensitive** developer password (your TV will reboot).
-2. **Download `OpenSofa.zip`:** Go to [**Releases → Latest**](../../releases/latest) and download `OpenSofa.zip`. **Do not unzip it.**
+2. **Download `OpenSofa.zip`:** Go to [**Releases**](../../releases) and download `OpenSofa.zip`. **Do not unzip it.**
 3. **Upload and install:** On a computer on the same Wi-Fi, open `http://<tv-ip>` in your browser, sign in with username `rokudev` and the password from step 1, upload `OpenSofa.zip`, and click **Install**.
 
 Good to know before you install:
@@ -80,7 +80,7 @@ OpenSofa is designed for current Roku OS devices (targeting `rsg_version=1.3` an
 By default, your TV connects only to the IPTV/M3U server you configure (plus NASA/Wikimedia only if you open Photos/Ambient, or TMDB only if you add your own token). Anonymous aggregate analytics are **off by default** (opt-in in Settings). If you choose to use **Phone Pairing**, the playlist payload you submit is held temporarily in Cloudflare KV for up to **5 minutes** and deleted immediately on first read. See [`docs/PRIVACY_POLICY.md`](docs/PRIVACY_POLICY.md).
 
 **How do I update or remove it?**  
-To **update**, download the newest `OpenSofa.zip` from [Releases](../../releases/latest) and upload it at `http://<tv-ip>` (deleting the old build first if it has the same version number). To **remove** it, press `*` on the OpenSofa icon on your Roku Home screen and choose **Remove channel** (or click **Delete** in the `http://<tv-ip>` installer page).
+To **update**, download the newest `OpenSofa.zip` from [Releases](../../releases) and upload it at `http://<tv-ip>` (deleting the old build first if it has the same version number). To **remove** it, press `*` on the OpenSofa icon on your Roku Home screen and choose **Remove channel** (or click **Delete** in the `http://<tv-ip>` installer page).
 
 ---
 

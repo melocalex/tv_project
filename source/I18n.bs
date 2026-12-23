@@ -92,7 +92,7 @@ namespace LibreTV.I18n
             tab_settings: "Ajustes",
 
             hint_tabs: "Esquerda/Direita: abas  ·  Baixo: entrar  ·  Voltar: sair",
-            hint_player_live: "Cima/Baixo: zapeia  ·  Direita: tela escura e timer  ·  Replay: anterior  ·  Voltar: sair",
+            hint_player_live: "Cima/Baixo: zapeia  ·  Direita: tela escura e timer  ·  Voltar: sair",
             hint_player_vod: "Cima: título e tempo  ·  Baixo: áudio, legenda e timer  ·  Voltar: sair",
             hint_home: "OK abre  ·  * favorita  ·  Voltar: abas",
             hint_categories: "OK abre  ·  Play: letras  ·  << >> pula letra  ·  * fixar e ordem  ·  Voltar: abas",
@@ -392,7 +392,7 @@ namespace LibreTV.I18n
             tab_settings: "Ajustes",
 
             hint_tabs: "Izquierda/Derecha: pestañas  ·  Abajo: entrar  ·  Atrás: salir",
-            hint_player_live: "Arriba/Abajo: cambiar canal  ·  Derecha: pantalla oscura y temporizador  ·  Replay: anterior  ·  Atrás: salir",
+            hint_player_live: "Arriba/Abajo: cambiar canal  ·  Derecha: pantalla oscura y temporizador  ·  Atrás: salir",
             hint_player_vod: "Arriba: título y tiempo  ·  Abajo: audio, subtítulos y temporizador  ·  Atrás: salir",
             hint_home: "OK abre  ·  * favorito  ·  Atrás: pestañas",
             hint_categories: "OK abre  ·  Play: letras  ·  << >> salta letra  ·  * fijar y orden  ·  Atrás: pestañas",
@@ -692,7 +692,7 @@ namespace LibreTV.I18n
             tab_settings: "Settings",
 
             hint_tabs: "Left/Right: switch tab  ·  Down: enter  ·  Back: exit",
-            hint_player_live: "Up/Down: channel zap  ·  Right: screen dimmer & timer  ·  Replay: previous  ·  Back: exit",
+            hint_player_live: "Up/Down: channel zap  ·  Right: screen dimmer & timer  ·  Back: exit",
             hint_player_vod: "Up: title & time  ·  Down: audio, subtitles & timer  ·  Back: exit",
             hint_home: "OK opens  ·  * favorite  ·  Back: tabs",
             hint_categories: "OK opens  ·  Play: letters  ·  << >> jump letter  ·  * pin & sort  ·  Back: tabs",
@@ -992,7 +992,7 @@ namespace LibreTV.I18n
             tab_settings: "Réglages",
 
             hint_tabs: "Gauche/Droite : onglets  ·  Bas : entrer  ·  Retour : quitter",
-            hint_player_live: "Haut/Bas : zapper  ·  Droite : écran sombre et minuterie  ·  Replay : précédent  ·  Retour : quitter",
+            hint_player_live: "Haut/Bas : zapper  ·  Droite : écran sombre et minuterie  ·  Retour : quitter",
             hint_player_vod: "Haut : titre et durée  ·  Bas : audio, sous-titres et minuterie  ·  Retour : quitter",
             hint_home: "OK ouvre  ·  * favori  ·  Retour : onglets",
             hint_categories: "OK ouvre  ·  Play : lettres  ·  << >> sauter lettre  ·  * épingler et trier  ·  Retour : onglets",
@@ -1292,7 +1292,7 @@ namespace LibreTV.I18n
             tab_settings: "Optionen",
 
             hint_tabs: "Links/Rechts: Tabs  ·  Runter: öffnen  ·  Zurück: beenden",
-            hint_player_live: "Hoch/Runter: Sender wechseln  ·  Rechts: Dimmer & Timer  ·  Replay: vorheriger  ·  Zurück: beenden",
+            hint_player_live: "Hoch/Runter: Sender wechseln  ·  Rechts: Dimmer & Timer  ·  Zurück: beenden",
             hint_player_vod: "Hoch: Titel & Zeit  ·  Runter: Audio, Untertitel & Timer  ·  Zurück: beenden",
             hint_home: "OK öffnet  ·  * Favorit  ·  Zurück: Tabs",
             hint_categories: "OK öffnet  ·  Play: Buchstaben  ·  << >> springen  ·  * anpinnen & sortieren  ·  Zurück: Tabs",

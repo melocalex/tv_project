@@ -331,7 +331,7 @@ sub init()
     ' PlaylistTask le e entrega pronto em uiConfig; ate la, invalid.
     m.config = invalid
 
-    ' Dialogos nativos (teclado, confirmacoes) com a paleta do MeloPlayer em
+    ' Dialogos nativos (teclado, confirmacoes) com a paleta do OpenSofa em
     ' vez do tema do sistema. O teclado continua o da Roku: e ele que aceita
     ' digitacao pelo app Roku do celular, muito mais rapida que o controle.
     m.top.palette = dialogPalette()
@@ -1240,7 +1240,7 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         else if key = "right" and isLivePlayback()
             openPlayerOptions()
             return true
-        else if key = "instantreplay"
+        else if key = "replay"
             if not isLivePlayback()
                 targetPos = m.video.position - 15
                 if targetPos < 0 then targetPos = 0
@@ -1411,7 +1411,7 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
     if key = "options"
         toggleFavoriteForCurrent()
         return true
-    else if key = "instantreplay"
+    else if key = "replay"
         loadPlaylist(true)
         return true
     else if key = "play"

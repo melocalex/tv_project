@@ -1,5 +1,5 @@
 #EXTM3U
-# Lista de validacao do MeloPlayer. So streams publicos de teste dos proprios
+# Lista de validacao do OpenSofa. So streams publicos de teste dos proprios
 # provedores, para provar que o canal instala, lista e toca. Os nomes de grupo
 # abaixo tambem exercitam a classificacao em Canais / Filmes / Series.
 # Troque por config/playlist.json assim que tiver a sua lista.

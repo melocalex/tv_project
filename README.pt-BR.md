@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><b>Baixar</b></a> &nbsp;·&nbsp;
+  <a href="../../releases"><b>Baixar</b></a> &nbsp;·&nbsp;
   <a href="#instalar-em-3-passos"><b>Guia de instalação</b></a>
 </p>
 
@@ -53,7 +53,7 @@
 Para rodar IPTV na Roku TV hoje, o OpenSofa usa o [Modo Desenvolvedor oficial da Roku](https://developer.roku.com/dev/docs/developer-setup). Leva cerca de 10 minutos no mesmo Wi-Fi.
 
 1. **Ative o Modo Desenvolvedor na Roku:** no controle remoto, aperte `Home` × 3, `Cima` × 2, `Direita`, `Esquerda`, `Direita`, `Esquerda`, `Direita`. Anote o endereço IP que aparece na tela, ative o instalador de desenvolvimento, aceite o termo e crie uma senha **que diferencia maiúsculas de minúsculas** (a TV vai reiniciar).
-2. **Baixe o `OpenSofa.zip`:** abra [**Releases → Latest**](../../releases/latest) e baixe o arquivo `OpenSofa.zip`. **Não descompacte.**
+2. **Baixe o `OpenSofa.zip`:** abra [**Releases**](../../releases) e baixe o arquivo `OpenSofa.zip`. **Não descompacte.**
 3. **Envie e instale:** em um computador no mesmo Wi-Fi, abra `http://<ip-da-tv>` no navegador, entre com o usuário `rokudev` e a senha do passo 1, envie `OpenSofa.zip` e clique em **Install**.
 
 Fique ligado nesses detalhes antes de instalar:
@@ -80,7 +80,7 @@ Ele foi feito para Roku OS atual (com `rsg_version=1.3` e interface 720p pensada
 Por padrão, a TV fala só com o servidor da sua lista (mais NASA/Wikimedia se você abrir Fotos/Modo Ambiente, ou TMDB se você colocar seu próprio token). Contadores anônimos ficam **desligados por padrão** (opt-in em Ajustes). Se você usar o **Pareamento pelo Celular**, os dados enviados ficam guardados temporariamente no Cloudflare KV por até **5 minutos** e são apagados imediatamente na primeira leitura. Veja [`docs/PRIVACY_POLICY.md`](docs/PRIVACY_POLICY.md).
 
 **Como atualizar ou remover?**  
-Para **atualizar**, baixe o `OpenSofa.zip` mais novo em [Releases](../../releases/latest) e envie novamente em `http://<ip-da-tv>` (apague o antigo se a versão for igual). Para **remover**, aperte `*` em cima do ícone do OpenSofa na tela inicial da Roku e escolha **Remover canal** (ou clique em **Delete** na página `http://<ip-da-tv>`).
+Para **atualizar**, baixe o `OpenSofa.zip` mais novo em [Releases](../../releases) e envie novamente em `http://<ip-da-tv>` (apague o antigo se a versão for igual). Para **remover**, aperte `*` em cima do ícone do OpenSofa na tela inicial da Roku e escolha **Remover canal** (ou clique em **Delete** na página `http://<ip-da-tv>`).
 
 ---
 
