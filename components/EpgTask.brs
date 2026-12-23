@@ -16,7 +16,7 @@ sub serve()
         msg = wait(0, port)
         if type(msg) = "roSGNodeEvent"
             if msg.getField() = "reload" then loadSetup()
-            if msg.getField() = "request" then answer(msg.getData())
+            if msg.getField() = "request" then answer(msg.getData(), port)
         end if
     end while
 end sub
@@ -29,22 +29,48 @@ sub loadSetup()
     end for
 end sub
 
-' Um canal por vez, na ordem pedida: a tela pede so os visiveis, uns 12.
-sub answer(request as Object)
+' Envia em pequenos lotes com timeout curto e cancela se chegar pedido mais novo.
+sub answer(request as Object, port as Object)
     source = m.sources[request.sourceId]
+    epgCfg = {}
+    for each k in m.config
+        epgCfg[k] = m.config[k]
+    end for
+    if epgCfg.timeoutSeconds = invalid or epgCfg.timeoutSeconds > 5 then epgCfg.timeoutSeconds = 5
+
     out = {}
-    for each entry in request.keys
+    sent = 0
+    total = request.keys.Count()
+    for idx = 0 to total - 1
+        entry = request.keys[idx]
         outKey = entry.cacheKey
         if outKey = invalid or outKey = "" then outKey = entry.key
         if entry.slice <> invalid and entry.slice <> ""
-            out[outKey] = epgSliceListings(entry.slice, m.config)
+            out[outKey] = epgSliceListings(entry.slice, epgCfg)
         else if source <> invalid and source.mode = "xtream"
-            out[outKey] = xtreamShortEpg(source, entry.key, m.config, request.limit)
+            out[outKey] = xtreamShortEpg(source, entry.key, epgCfg, request.limit)
         else
             out[outKey] = []
         end if
+        sent = sent + 1
+
+        pending = port.GetMessage()
+        if pending <> invalid and type(pending) = "roSGNodeEvent"
+            if pending.getField() = "request"
+                m.top.reply = { id: request.id, limit: request.limit, sourceId: request.sourceId, data: out, done: true }
+                answer(pending.getData(), port)
+                return
+            else if pending.getField() = "reload"
+                loadSetup()
+            end if
+        end if
+
+        if sent MOD 3 = 0 and idx < total - 1
+            m.top.reply = { id: request.id, limit: request.limit, sourceId: request.sourceId, data: out, done: false }
+            out = {}
+        end if
     end for
-    m.top.reply = { id: request.id, limit: request.limit, sourceId: request.sourceId, data: out }
+    m.top.reply = { id: request.id, limit: request.limit, sourceId: request.sourceId, data: out, done: true }
 end sub
 
 ' Fatia de um canal: s/e em epoch UTC, t titulo, d descricao.

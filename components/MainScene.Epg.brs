@@ -271,7 +271,8 @@ sub onEpgReply(event as Object)
     reply = event.getData()
     ' Resposta de um lote de antes de uma recarga: descarta.
     if reply = invalid or reply.id <> m.nowSeq then return
-    m.nowBusy = false
+    isDone = (reply.done <> false)
+    if isDone then m.nowBusy = false
 
     now = CreateObject("roDateTime").AsSeconds()
     batch = reply.data
@@ -295,7 +296,7 @@ sub onEpgReply(event as Object)
     end if
 
     job = m.nowJob
-    m.nowJobKeys = invalid
+    if isDone then m.nowJobKeys = invalid
     applyNow(job.content, job.first, job.last)
     if m.guide <> invalid and job.content.isSameNode(m.guideRow) then fillGuide(job.first, job.last)
 
@@ -310,6 +311,8 @@ sub onEpgReply(event as Object)
             m.epgAwaitKey = ""
         end if
     end if
+
+    if not isDone then return
 
     if m.nowPending <> invalid
         pending = m.nowPending
