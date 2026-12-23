@@ -1,0 +1,61 @@
+name: Feature request / Sugerir recurso
+description: Suggest an improvement for OpenSofa (EN / PT-BR)
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **PRIVACY WARNING / AVISO DE PRIVACIDADE**
+        > **Do NOT paste playlist URLs, usernames, passwords, or requests for TV channels / IPTV subscriptions.**
+        > **NÃO cole links de listas, usuários, senhas ou pedidos de canais / assinaturas IPTV.**
+
+  - type: input
+    id: tv_model
+    attributes:
+      label: TV / Roku device model · Modelo da TV ou Roku
+      placeholder: "e.g. Roku Express, TCL Roku TV"
+    validations:
+      required: false
+
+  - type: input
+    id: roku_os
+    attributes:
+      label: Roku OS version · Versão do Roku OS
+      placeholder: "e.g. 15.1.0"
+    validations:
+      required: false
+
+  - type: input
+    id: app_version
+    attributes:
+      label: OpenSofa version · Versão do OpenSofa
+      value: "1.0.0-beta.1"
+    validations:
+      required: false
+
+  - type: dropdown
+    id: source_type
+    attributes:
+      label: Playlist source type · Tipo de lista
+      options:
+        - M3U / M3U8 URL
+        - Xtream Codes
+        - Both / N/A
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What would you like to add? · O que você gostaria de adicionar?
+      description: Describe the feature and the problem it solves on the sofa. · Descreva a ideia e o problema que ela resolve.
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Steps or examples · Passos ou exemplos
+    validations:
+      required: false
