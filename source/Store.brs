@@ -218,13 +218,20 @@ end function
 
 ' entry: { key, url, name, logo, section, group, streamFormat, position, duration, seriesId, season, episode }
 sub saveProgress(entry as Object)
+    if entry = invalid or entry.key = invalid or entry.key = "" then return
     list = progressList()
+    prevPos = 0
+    foundIdx = -1
     for index = 0 to list.Count() - 1
         if list[index].key = entry.key
-            list.Delete(index)
+            foundIdx = index
+            if list[index].position <> invalid then prevPos = list[index].position
             exit for
         end if
     end for
+    ' Nunca sobrescreve progresso salvo positivo com zero.
+    if (entry.position = invalid or entry.position <= 0) and prevPos > 0 then return
+    if foundIdx >= 0 then list.Delete(foundIdx)
     list.Unshift(compactEntry(entry))
     while list.Count() > 15
         list.Pop()

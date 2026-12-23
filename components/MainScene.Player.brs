@@ -41,6 +41,9 @@ sub playCurrent(fresh as Boolean, startAt = -1 as Integer)
     content.streamFormat = item.streamFormat
     ' Retomar: a Roku comeca do segundo pedido, sem tocar o inicio antes.
     if startAt > 0 then content.PlayStart = startAt
+    if fresh
+        if startAt > 0 then m.lastGoodPos = startAt else m.lastGoodPos = 0
+    end if
 
     placeVideo("full")
     m.video.content = content
@@ -73,6 +76,7 @@ sub saveNowProgress()
     position = m.video.position
     duration = m.video.duration
     if duration <= 0 or position < 30 then return
+    m.lastGoodPos = Int(position)
 
     key = mediaKey(item.url)
     if position / duration > 0.95
@@ -711,13 +715,16 @@ sub scheduleRetry(reason as String)
     m.retries = m.retries + 1
     showOverlay(reason + "  ·  reconectando " + Str(m.retries).Trim() + "/" + Str(m.maxRetries).Trim(), true)
 
+    if not isLivePlayback() and m.video.position > 0 then m.lastGoodPos = Int(m.video.position)
     m.video.control = "stop"
     m.retryTimer.control = "stop"
     m.retryTimer.control = "start"
 end sub
 
 sub onRetryTimer()
-    playCurrent(false)
+    resumeAt = -1
+    if not isLivePlayback() and m.lastGoodPos <> invalid and m.lastGoodPos > 0 then resumeAt = m.lastGoodPos
+    playCurrent(false, resumeAt)
 end sub
 
 ' Volta para o canal anterior, como o botao de canal anterior de TV.

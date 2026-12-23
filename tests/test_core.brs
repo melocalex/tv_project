@@ -131,6 +131,14 @@ sub Main()
     setAnalyticsEnabled(false)
     assertTrue(not analyticsEnabled(), "analytics desliga")
 
+    ' 12. saveProgress nunca sobrescreve posicao valida com zero
+    saveProgress({ key: "mov-99", url: "http://x/movie/99.mp4", name: "Test", position: 420, duration: 3600 })
+    saveProgress({ key: "mov-99", url: "http://x/movie/99.mp4", name: "Test", position: 0, duration: 3600 })
+    savedP = progressFor("mov-99")
+    assertTrue(savedP <> invalid, "saveProgress manteve mov-99")
+    assertEq(savedP.position, 420, "saveProgress nao sobrescreve com 0")
+    clearProgress("mov-99")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub
