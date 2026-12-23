@@ -1,6 +1,6 @@
-# LibreTV: rules for coding agents
+# OpenSofa: rules for coding agents
 
-LibreTV is a free, bring-your-own-playlist M3U/Xtream player for Roku, written in BrighterScript (`.bs`, compiled to BrightScript `.brs`) and SceneGraph.
+OpenSofa is a free, bring-your-own-playlist M3U/Xtream player for Roku, written in BrighterScript (`.bs`, compiled to BrightScript `.brs`) and SceneGraph.
 Goal: pass Roku Streaming Store certification and run well on most Roku TVs, including 512 MB models.
 
 Roku facts below were checked on 2026-12-23. Roku changes its rules, so read the source again before relying on a number or date.

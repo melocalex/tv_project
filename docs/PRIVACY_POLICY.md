@@ -1,12 +1,12 @@
-# LibreTV Privacy Policy
+# OpenSofa Privacy Policy
 
 *Last updated: December 2026*
 
-LibreTV is a free, open-source media player for Roku devices.
+OpenSofa is a free, open-source media player for Roku devices.
 
 ## Data We Collect
 
-**No personal data collected by default.** LibreTV does not collect, sell, or share your name, email, device serial number, or viewing history.
+**No personal data collected by default.** OpenSofa does not collect, sell, or share your name, email, device serial number, or viewing history.
 
 ### Optional Opt-In Anonymous Aggregate Counters
 
@@ -25,11 +25,11 @@ If you choose to use the optional 6-digit Phone Pairing page to send a playlist 
 
 ## Optional Local Phone Setup (Sideloaded Builds)
 
-When compiled with `LOCAL_SETUP=true` (disabled in store builds by default), LibreTV can run a temporary **plain HTTP** server on your TV (port 8090) only while the Local Setup screen is open. Nothing is sent to an external server. Because local HTTP is unencrypted, use it **only on a trusted home network**. Uploaded `.m3u`/`.m3u8` files are stored in temporary `cachefs:/` storage and may be deleted by Roku OS at any time.
+When compiled with `LOCAL_SETUP=true` (disabled in store builds by default), OpenSofa can run a temporary **plain HTTP** server on your TV (port 8090) only while the Local Setup screen is open. Nothing is sent to an external server. Because local HTTP is unencrypted, use it **only on a trusted home network**. Uploaded `.m3u`/`.m3u8` files are stored in temporary `cachefs:/` storage and may be deleted by Roku OS at any time.
 
 ## Third-Party Services
 
-- **Your IPTV / M3U provider:** LibreTV connects directly from your TV to the playlist or server URL you enter.
+- **Your IPTV / M3U provider:** OpenSofa connects directly from your TV to the playlist or server URL you enter.
 - **TMDB (Optional):** Only used if you enter your own TMDB API read token in Settings.
 - **NASA Images API & Wikimedia Commons (Optional):** Used only if you open Photos or Ambient Mode; no personal data is sent.
 

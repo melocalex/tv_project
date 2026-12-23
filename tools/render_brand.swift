@@ -171,12 +171,12 @@ func drawWordmark(_ ctx: CGContext, width: CGFloat, centerY: CGFloat, fontSize: 
     NSGraphicsContext.current = nsCtx
 
     let attr = NSMutableAttributedString()
-    attr.append(NSAttributedString(string: "Libre", attributes: [
+    attr.append(NSAttributedString(string: "Open", attributes: [
         .font: NSFont.systemFont(ofSize: fontSize, weight: .heavy),
         .foregroundColor: NSColor(calibratedWhite: 1.0, alpha: 1.0),
         .kern: -fontSize * 0.03,
     ]))
-    attr.append(NSAttributedString(string: "TV", attributes: [
+    attr.append(NSAttributedString(string: "Sofa", attributes: [
         .font: NSFont.systemFont(ofSize: fontSize, weight: .bold),
         .foregroundColor: NSColor(calibratedRed: 0.18, green: 0.88, blue: 1.0, alpha: 1.0),
         .kern: -fontSize * 0.015,
@@ -385,8 +385,9 @@ func makeTuxBlinkVariant(_ tux: CGImage, eyes: [EyeBox], mode: String) -> CGImag
 }
 
 let outDir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "images"
-let masterPath = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "assets/brand/tux_master.png"
-let previewStripPath = CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : ""
+let masterPath = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "assets/brand/opensofa_master.png"
+let noBlink = CommandLine.arguments.contains("--no-blink")
+let previewStripPath = (CommandLine.arguments.count > 3 && CommandLine.arguments[3] != "--no-blink") ? CommandLine.arguments[3] : ""
 
 guard let nsImg = NSImage(contentsOfFile: masterPath),
       let tux = nsImg.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
@@ -439,9 +440,14 @@ drawTuxEmblem(eCtx, tux: tux, center: CGPoint(x: 160, y: 160), size: 248)
 let emblemOpen = eCtx.makeImage()!
 try savePNG(emblemOpen, to: "\(outDir)/intro_emblem.png")
 
-let eyes = detectEyeBoxes(tux)
-print("detected \(eyes.count) eyes: \(eyes)")
-if eyes.count == 2 {
+let eyes = noBlink ? [] : detectEyeBoxes(tux)
+print("detected \(eyes.count) eyes (noBlink=\(noBlink)): \(eyes)")
+if noBlink {
+    let blank = makeCtx(1, 1)
+    try savePNG(blank.makeImage()!, to: "\(outDir)/intro_eyes_half.png")
+    try savePNG(blank.makeImage()!, to: "\(outDir)/intro_eyes_closed.png")
+    print("rendered transparent blink patches for OpenSofa")
+} else if eyes.count == 2 {
     let cropRect = CGRect(x: 122, y: 92, width: 88, height: 30)
     let tuxHalf = makeTuxBlinkVariant(tux, eyes: eyes, mode: "half")
     let hCtx = makeCtx(320, 320)

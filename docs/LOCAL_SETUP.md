@@ -1,6 +1,6 @@
 # Local Phone Setup (LAN HTTP)
 
-LibreTV includes an **optional, compile-gated** local setup server so users can configure an M3U URL, Xtream account, or upload a single `.m3u`/`.m3u8` file directly from a phone on the same Wi-Fi network without sending credentials through the Cloudflare Worker.
+OpenSofa includes an **optional, compile-gated** local setup server so users can configure an M3U URL, Xtream account, or upload a single `.m3u`/`.m3u8` file directly from a phone on the same Wi-Fi network without sending credentials through the Cloudflare Worker.
 
 ## Feature Flag (Store Builds)
 
@@ -32,7 +32,7 @@ bs_const=LOCAL_SETUP=false
 - **Expiration:** The code expires after **5 minutes (300 seconds)** and the server stops.
 - **Size limits:** Forms are capped at **16 KB**; uploaded files are capped at **100 MB**. Requests without a valid `Content-Length` header are rejected (`411 Length Required`).
 - **Safe filenames:** Client filenames are never used on disk. Partial uploads are deleted on error, cancellation, or size mismatch.
-- **No persistence across OS eviction:** Uploaded files live in `cachefs:/`, which Roku OS may clear at any time to reclaim space. If the file disappears, LibreTV asks you to upload it again.
+- **No persistence across OS eviction:** Uploaded files live in `cachefs:/`, which Roku OS may clear at any time to reclaim space. If the file disappears, OpenSofa asks you to upload it again.
 - **Not verified on real Roku hardware yet:** `roStreamSocket` inbound accept, chunked `roByteArray` file appends, and large 100 MB uploads must be tested on physical devices before enabling by default.
 
 ## Open Certification Question

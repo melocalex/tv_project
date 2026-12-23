@@ -751,14 +751,14 @@
                 loadWidth="320"
                 loadHeight="320" />
         <Poster id="welcomeEyesHalf"
-                translation="[122,92]"
+                translation="[116,84]"
                 width="88"
                 height="30"
                 loadWidth="88"
                 loadHeight="30"
                 visible="false" />
         <Poster id="welcomeEyesClosed"
-                translation="[122,92]"
+                translation="[116,84]"
                 width="88"
                 height="30"
                 loadWidth="88"
@@ -845,7 +845,7 @@
     <Timer id="remoteTimer" duration="1.8" repeat="true" />
     <Timer id="remoteSessionTimer" duration="180" repeat="true" />
 
-    <!-- Sobre o LibreTV (ultimo item de Ajustes): missao, dedicatoria e codigo aberto -->
+    <!-- Sobre o OpenSofa (ultimo item de Ajustes): missao, dedicatoria e codigo aberto -->
     <Group id="aboutPanel" visible="false">
       <Rectangle width="1280" height="720" color="0x000000EB" />
       <Rectangle translation="[168,84]" width="944" height="552" color="0x121214F8" />
@@ -962,7 +962,7 @@
                 loadHeight="320" />
         <Poster id="introEyesHalf"
                 uri="pkg:/images/intro_eyes_half.png"
-                translation="[122,92]"
+                translation="[116,84]"
                 width="88"
                 height="30"
                 loadWidth="88"
@@ -970,7 +970,7 @@
                 visible="false" />
         <Poster id="introEyesClosed"
                 uri="pkg:/images/intro_eyes_closed.png"
-                translation="[122,92]"
+                translation="[116,84]"
                 width="88"
                 height="30"
                 loadWidth="88"
