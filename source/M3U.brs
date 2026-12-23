@@ -4,7 +4,7 @@
 ' MainScene (montagem das linhas de Favoritos e Recentes).
 
 ' Resultado: { groupOrder: [nomes], groups: { nome: [canais] }, total: n }
-function parseM3U(text as String) as Object
+function parseM3U(text as String, progressNode = invalid as Dynamic) as Object
     quote = chr(34)
     attrPattern = "([a-zA-Z0-9_\-]+)\s*=\s*" + quote + "([^" + quote + "]*)" + quote
     reAttr = CreateObject("roRegex", attrPattern, "")
@@ -12,9 +12,13 @@ function parseM3U(text as String) as Object
     result = { groupOrder: [], groups: {}, total: 0 }
     pending = invalid
     extGroup = ""
+    lines = text.Replace(chr(13), chr(10)).Split(chr(10))
+    lineTotal = lines.Count()
+    lineIdx = 0
 
     ' CR vira LF: CRLF produz uma linha vazia, que o laco ignora.
-    for each rawLine in text.Replace(chr(13), chr(10)).Split(chr(10))
+    for each rawLine in lines
+        lineIdx = lineIdx + 1
         line = rawLine.Trim()
         if line <> ""
             if line.Left(8) = "#EXTINF:"
@@ -24,6 +28,11 @@ function parseM3U(text as String) as Object
             else if line.Left(1) <> "#"
                 addChannel(result, pending, extGroup, line)
                 pending = invalid
+                if progressNode <> invalid and (result.total MOD 500) = 0
+                    pct = 20
+                    if lineTotal > 0 then pct = 20 + Int((lineIdx * 30) / lineTotal)
+                    progressNode.progressInfo = { stage: "parse", done: result.total, total: 0, pct: pct, source: "" }
+                end if
             end if
         end if
     end for
@@ -161,7 +170,7 @@ end function
 ' Devolve { roots: { canais, filmes, series }, counts: { secao: {items, groups} } }.
 ' Sao tres arvores independentes porque um no do SceneGraph so tem um pai: nao
 ' da para mostrar a mesma linha em duas secoes.
-function buildSections(parsed as Object, favSet as Object, defaultFormat = "hls" as String) as Object
+function buildSections(parsed as Object, favSet as Object, defaultFormat = "hls" as String, progressNode = invalid as Dynamic) as Object
     roots = {
         canais: CreateObject("roSGNode", "ContentNode"),
         filmes: CreateObject("roSGNode", "ContentNode"),
@@ -172,6 +181,8 @@ function buildSections(parsed as Object, favSet as Object, defaultFormat = "hls"
         filmes: { items: 0, groups: 0 },
         series: { items: 0, groups: 0 }
     }
+    built = 0
+    grandTotal = parsed.total
 
     for each groupName in parsed.groupOrder
         entries = parsed.groups[groupName]
@@ -182,6 +193,12 @@ function buildSections(parsed as Object, favSet as Object, defaultFormat = "hls"
         row.title = groupName
         for each entry in entries
             appendChannel(row, entry, favSet, defaultFormat, key, entry.sourceId)
+            built = built + 1
+            if progressNode <> invalid and (built MOD 250) = 0
+                pct = 55
+                if grandTotal > 0 then pct = 52 + Int((built * 44) / grandTotal)
+                progressNode.progressInfo = { stage: "build", done: built, total: grandTotal, pct: pct, source: "" }
+            end if
         end for
 
         counts[key].items = counts[key].items + entries.Count()

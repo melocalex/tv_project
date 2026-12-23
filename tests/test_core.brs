@@ -89,11 +89,17 @@ sub Main()
     assertEq(activeLang(), "en", "i18n activeLang usa cache sem reler registry")
     setActiveLang("pt")
     assertEq(activeLang(), "pt", "setActiveLang atualiza cache")
-    assertTrue(loc("le_title").Instr("LightEye") >= 0, "i18n PT LightEye")
+    assertTrue(loc("load_title").Len() > 0, "i18n PT load_title")
+    assertTrue(loc("wiz_epg").Instr("EPG") >= 0, "i18n PT wiz_epg")
     setActiveLang("es")
-    assertTrue(loc("le_title").Instr("LightEye") >= 0, "i18n ES LightEye")
+    assertTrue(loc("load_title").Len() > 0, "i18n ES load_title")
     setActiveLang("en")
-    assertTrue(loc("le_title").Instr("LightEye") >= 0, "i18n EN LightEye")
+    assertTrue(loc("load_title").Len() > 0, "i18n EN load_title")
+
+    ' 8. parseM3U basico mantem compatibilidade sem progressNode
+    sample = "#EXTM3U" + chr(10) + "#EXTINF:-1 tvg-id=" + chr(34) + "ch1" + chr(34) + " group-title=" + chr(34) + "News" + chr(34) + ",Demo News" + chr(10) + "http://example.com/live/ch1.m3u8"
+    parsed = parseM3U(sample)
+    assertEq(parsed.total, 1, "parseM3U conta 1 canal")
 
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop

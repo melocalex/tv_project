@@ -65,16 +65,17 @@ sub runLoad()
                 labels.Push(source.name)
             end if
         else
-            m.top.progress = "Baixando " + source.name + "..."
+            m.top.progressInfo = { stage: "download", source: source.name, done: 0, total: 0, pct: -1 }
+            m.top.progress = "Downloading " + source.name + "..."
             result = loadSource(source, config)
             if result.text = ""
                 failures.Push(source.name + ": " + result.error)
             else
                 if result.fromCache then usedCache = true
                 labels.Push(source.name)
-                mergeParsed(merged, parseM3U(result.text), source.id)
-                ' Lista com EPG fatiado (o agregador): a cena busca o indice
-                ' depois, por servidor, para casar tvg-id com a fatia.
+                m.top.progressInfo = { stage: "parse", source: source.name, done: 0, total: 0, pct: 20 }
+                mergeParsed(merged, parseM3U(result.text, m.top), source.id)
+                ' Lista com EPG fatiado (indice JSON opcional do usuario).
                 if source.epgUrl <> invalid and source.epgUrl <> ""
                     epgSources.Push({ sourceId: source.id, epgUrl: source.epgUrl })
                 end if
@@ -83,8 +84,9 @@ sub runLoad()
     end for
 
     if merged.total > 0
-        m.top.progress = "Montando " + Str(merged.total).Trim() + " itens..."
-        appendSections(roots, counts, buildSections(merged, favoritesSet(), config.defaultStreamFormat))
+        m.top.progressInfo = { stage: "build", source: "", done: 0, total: merged.total, pct: 52 }
+        m.top.progress = "Building " + merged.total.ToStr() + " items..."
+        appendSections(roots, counts, buildSections(merged, favoritesSet(), config.defaultStreamFormat, m.top))
     end if
 
     m.top.sourceLabel = joinWith(labels, " + ")
@@ -170,8 +172,11 @@ end function
 ' vazia, e sem ela o usuario nao teria onde parar para disparar a carga.
 function addXtreamCategories(source as Object, config as Object, roots as Object, counts as Object) as Integer
     added = 0
+    stepNum = 0
     for each kind in sectionKinds()
-        m.top.progress = "Categorias de " + source.name + "..."
+        stepNum = stepNum + 1
+        m.top.progressInfo = { stage: "categories", source: source.name, done: stepNum, total: 3, pct: Int((stepNum - 1) * 33) + 10 }
+        m.top.progress = "Categories: " + source.name + "..."
         queued = 0
         for each category in xtreamCategories(source, kind, config)
             ' Canais sao leves e a primeira categoria abre na hora; o que
@@ -332,7 +337,7 @@ function loadSource(source as Object, config as Object) as Object
         end if
     end if
 
-    download = fetchUrl(url, config.headers, config.timeoutSeconds)
+    download = fetchUrlWithTick(url, config.headers, config.timeoutSeconds, source.name)
     if download.body <> ""
         result.text = download.body
         writeCache(source.id, url, download.body)
@@ -365,6 +370,51 @@ function readCache(id as String, url as String, maxAgeMinutes as Integer) as Str
     body = ReadAsciiFile(path)
     if body = invalid then return ""
     return body
+end function
+
+' Download nao-bloqueante que avisa a cada ~1 s na cena enquanto espera
+' servidor lento ou lista grande, mantendo a barra viva.
+function fetchUrlWithTick(url as String, headers as Object, timeoutSeconds as Integer, sourceName as String) as Object
+    result = { body: "", code: 0 }
+    port = CreateObject("roMessagePort")
+    transfer = CreateObject("roUrlTransfer")
+    transfer.SetMessagePort(port)
+    transfer.SetUrl(url)
+    transfer.SetRequest("GET")
+    transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
+    transfer.InitClientCertificates()
+    transfer.EnableEncodings(true)
+
+    if headers <> invalid
+        for each name in headers
+            transfer.AddHeader(name, headers[name])
+        end for
+    end if
+
+    if not transfer.AsyncGetToString() then return result
+
+    clock = CreateObject("roTimespan")
+    lastSec = -1
+    timeoutMs = timeoutSeconds * 1000
+    while true
+        elapsedMs = clock.TotalMilliseconds()
+        if elapsedMs >= timeoutMs
+            transfer.AsyncCancel()
+            result.code = -1
+            return result
+        end if
+        sec = elapsedMs \ 1000
+        if sec <> lastSec
+            lastSec = sec
+            m.top.progressInfo = { stage: "download", source: sourceName, done: sec, total: timeoutSeconds, pct: -1 }
+        end if
+        event = wait(500, port)
+        if type(event) = "roUrlEvent"
+            result.code = event.GetResponseCode()
+            if result.code = 200 then result.body = event.GetString()
+            return result
+        end if
+    end while
 end function
 
 sub writeCache(id as String, url as String, text as String)

@@ -15,6 +15,8 @@
     <field id="sourceLabel" type="string" value="" />
     <!-- Mensagem de andamento, para lista grande nao parecer travada. -->
     <field id="progress" type="string" value="" />
+    <!-- Progresso estruturado: { stage, source, done, total, pct (-1=indeterminado) }. -->
+    <field id="progressInfo" type="assocarray" alwaysNotify="true" />
     <!-- Carregou em parte: diz qual lista falhou, sem bloquear a grade. -->
     <field id="warning" type="string" value="" />
     <!-- Quantas categorias ficam com itens na memoria ao mesmo tempo. -->

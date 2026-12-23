@@ -89,6 +89,18 @@ sub init()
     m.aboutOss = m.top.findNode("aboutOss")
     m.aboutLegal = m.top.findNode("aboutLegal")
     m.aboutHint = m.top.findNode("aboutHint")
+    m.loadingPanel = m.top.findNode("loadingPanel")
+    m.loadingTitle = m.top.findNode("loadingTitle")
+    m.loadingStage = m.top.findNode("loadingStage")
+    m.loadingMeta = m.top.findNode("loadingMeta")
+    m.loadingBarSweep = m.top.findNode("loadingBarSweep")
+    m.loadingBarFill = m.top.findNode("loadingBarFill")
+    m.loadingSweepAnim = m.top.findNode("loadingSweepAnim")
+    m.loadingElapsedTimer = m.top.findNode("loadingElapsedTimer")
+    m.loadingElapsedTimer.observeField("fire", "onLoadingElapsedTick")
+    m.loadingElapsedSec = 0
+    m.loadingPct = -1
+    m.loadingSource = ""
     m.introOverlay = m.top.findNode("introOverlay")
     m.introAurora = m.top.findNode("introAurora")
     m.introEmblemWrap = m.top.findNode("introEmblemWrap")
@@ -447,30 +459,115 @@ end function
 ' ----------------------------------------------------------------- carga
 
 sub loadPlaylist(forceRefresh = false as Boolean)
-    m.statusLabel.text = loc("loading_list")
+    m.statusLabel.text = ""
     m.countLabel.text = ""
     m.rowList.visible = false
     hideWelcome()
     m.searchActive = false
+    showLoadingPanel()
 
     m.task = CreateObject("roSGNode", "PlaylistTask")
     m.task.forceRefresh = forceRefresh
     m.task.observeField("status", "onPlaylistStatus")
     m.task.observeField("progress", "onPlaylistProgress")
+    m.task.observeField("progressInfo", "onPlaylistProgressInfo")
     m.task.observeField("m3uIndexReady", "onM3uIndexReady")
     m.task.control = "RUN"
 end sub
 
-' Lista grande demora. Sem isso a tela fica parada e parece travada.
+sub showLoadingPanel()
+    m.loadingElapsedSec = 0
+    m.loadingPct = -1
+    m.loadingSource = ""
+    m.loadingTitle.text = loc("load_title")
+    m.loadingStage.text = loc("loading_list")
+    m.loadingMeta.text = "0 s  ·  " + loc("load_hint")
+    m.loadingBarFill.visible = false
+    m.loadingBarFill.width = 0
+    m.loadingBarSweep.visible = true
+    m.loadingPanel.visible = true
+    m.loadingSweepAnim.control = "start"
+    m.loadingElapsedTimer.control = "start"
+end sub
+
+sub hideLoadingPanel()
+    m.loadingElapsedTimer.control = "stop"
+    m.loadingSweepAnim.control = "stop"
+    m.loadingPanel.visible = false
+end sub
+
+sub onLoadingElapsedTick()
+    if not m.loadingPanel.visible then return
+    m.loadingElapsedSec = m.loadingElapsedSec + 1
+    if m.loadingPct < 0 and m.loadingSource <> ""
+        if m.loadingElapsedSec >= 4
+            m.loadingStage.text = loc2("load_downloading_slow", m.loadingSource, m.loadingElapsedSec.ToStr())
+        else
+            m.loadingStage.text = loc2("load_downloading", m.loadingSource, m.loadingElapsedSec.ToStr())
+        end if
+    end if
+    m.loadingMeta.text = m.loadingElapsedSec.ToStr() + " s  ·  " + loc("load_hint")
+end sub
+
+' Progresso estruturado da PlaylistTask: etapa, contagem e barra real.
+sub onPlaylistProgressInfo(event as Object)
+    info = event.getData()
+    if info = invalid or not m.loadingPanel.visible then return
+    stage = valueOrEmpty(info.stage)
+    src = valueOrEmpty(info.source)
+    if src <> "" then m.loadingSource = src
+    done = 0
+    if info.done <> invalid then done = info.done
+    total = 0
+    if info.total <> invalid then total = info.total
+    pct = -1
+    if info.pct <> invalid then pct = info.pct
+    m.loadingPct = pct
+
+    if stage = "download"
+        sec = m.loadingElapsedSec
+        if done > sec then sec = done
+        if sec >= 4
+            m.loadingStage.text = loc2("load_downloading_slow", m.loadingSource, sec.ToStr())
+        else
+            m.loadingStage.text = loc2("load_downloading", m.loadingSource, sec.ToStr())
+        end if
+    else if stage = "categories"
+        m.loadingStage.text = loc2("load_categories", m.loadingSource, done.ToStr())
+    else if stage = "parse"
+        m.loadingStage.text = loc1("load_parsing", done.ToStr())
+    else if stage = "build"
+        m.loadingStage.text = loc2("load_building", done.ToStr(), total.ToStr())
+    end if
+
+    if pct >= 0
+        if pct > 100 then pct = 100
+        m.loadingSweepAnim.control = "stop"
+        m.loadingBarSweep.visible = false
+        m.loadingBarFill.visible = true
+        m.loadingBarFill.width = Int((620 * pct) / 100)
+    else
+        m.loadingBarFill.visible = false
+        m.loadingBarSweep.visible = true
+        if m.loadingSweepAnim.state <> "running" then m.loadingSweepAnim.control = "start"
+    end if
+end sub
+
+' Lista grande demora. Mantem texto de fallback mesmo durante recargas.
 sub onPlaylistProgress(event as Object)
-    if m.rowList.visible then return
     text = event.getData()
-    if text <> "" then m.statusLabel.text = text
+    if text = "" then return
+    if m.loadingPanel.visible
+        if m.loadingSource = "" then m.loadingStage.text = text
+    else if not m.rowList.visible
+        m.statusLabel.text = text
+    end if
 end sub
 
 sub onPlaylistStatus(event as Object)
     status = event.getData()
     if status = "" then return
+    hideLoadingPanel()
 
     if status = "onboarding"
         if m.task.uiConfig <> invalid then m.config = m.task.uiConfig
@@ -595,8 +692,6 @@ sub handleDeepLink(args as Object)
         openAboutPanel()
     else if view = "pair"
         openPhonePairing()
-    else if view = "lighteye"
-        openLightEyePicker(m.welcomePanel.visible)
     else if view = "inicio" or view = "canais" or view = "filmes" or view = "series" or view = "musica" or view = "ajustes" or view = "buscar"
         hideWelcome()
         selectTab(view)
@@ -937,7 +1032,6 @@ end sub
 function settingsEntries() as Object
     entries = [
         { id: "servidores", title: loc("set_servers"), detail: loc("set_servers_d") },
-        { id: "lighteye", title: loc("set_lighteye"), detail: loc("set_lighteye_d") },
         { id: "parear", title: loc("welcome_pair"), detail: loc("welcome_pair_d") },
         { id: "recarregar", title: loc("set_reload"), detail: loc("set_reload_d") },
         { id: "guia", title: loc("set_guide"), detail: loc("set_guide_d") }
@@ -994,8 +1088,6 @@ sub onSettingSelected(event as Object)
     action = item.id
     if action = "servidores"
         openServers()
-    else if action = "lighteye"
-        openLightEyePicker(false)
     else if action = "parear"
         openPhonePairing()
     else if action = "recarregar"
@@ -2410,7 +2502,7 @@ sub chooseServerType(choice as Integer)
         m.wizardSteps = ["host", "user", "pass", "name"]
     else if choice = 1
         m.draft.mode = "m3u"
-        m.wizardSteps = ["url", "name"]
+        m.wizardSteps = ["url", "epgUrl", "name"]
     else
         return
     end if
@@ -2425,6 +2517,7 @@ function wizardLabels() as Object
         user: "Usuário",
         pass: "Senha",
         url: "Link da lista M3U",
+        epgUrl: loc("wiz_epg"),
         name: "Nome para este servidor"
     }
 end function
@@ -5832,7 +5925,6 @@ sub showWelcome()
     content = CreateObject("roSGNode", "ContentNode")
     rows = [
         { id: "pair", title: loc("welcome_pair"), desc: loc("welcome_pair_d") },
-        { id: "lighteye", title: loc("welcome_lighteye"), desc: loc("welcome_lighteye_d") },
         { id: "add", title: loc("welcome_add"), desc: "Xtream Codes / M3U / M3U8" },
         { id: "demo", title: loc("welcome_demo"), desc: "Public Domain HLS (Mux Test Stream)" },
         { id: "lang", title: loc("welcome_lang"), desc: "Português (BR) · Español · English" },
@@ -5924,8 +6016,6 @@ sub onWelcomeSelected(event as Object)
     action = item.id
     if action = "pair"
         openPhonePairing()
-    else if action = "lighteye"
-        openLightEyePicker(true)
     else if action = "add"
         hideWelcome()
         openServers()
@@ -5937,65 +6027,6 @@ sub onWelcomeSelected(event as Object)
     else if action = "about"
         openAboutPanel()
     end if
-end sub
-
-' ------------------------------------------------- LightEye (public iptv-org + EPG)
-
-function lightEyeSlices() as Object
-    base = "https://raw.githubusercontent.com/melocalex/lighteye/main/"
-    return [
-        { key: "br", name: "LightEye · BR", label: loc("le_br"), url: base + "playlist-br.m3u" },
-        { key: "pt", name: "LightEye · PT", label: loc("le_pt"), url: base + "playlist-pt.m3u" },
-        { key: "movies", name: "LightEye · Movies", label: loc("le_movies"), url: base + "playlist-movies.m3u" },
-        { key: "series", name: "LightEye · Series", label: loc("le_series"), url: base + "playlist-series.m3u" },
-        { key: "sports", name: "LightEye · Sports", label: loc("le_sports"), url: base + "playlist-sports.m3u" },
-        { key: "full", name: "LightEye · All", label: loc("le_full"), url: base + "playlist.m3u" }
-    ]
-end function
-
-sub openLightEyePicker(fromWelcome as Boolean)
-    m.lightEyeFromWelcome = fromWelcome
-    m.lightEyeChoices = lightEyeSlices()
-    buttons = []
-    for each slice in m.lightEyeChoices
-        buttons.Push(slice.label)
-    end for
-    buttons.Push(loc("le_cancel"))
-
-    dialog = CreateObject("roSGNode", "StandardMessageDialog")
-    dialog.title = loc("le_title")
-    dialog.message = [loc("le_msg")]
-    dialog.buttons = buttons
-    dialog.observeField("buttonSelected", "onLightEyeChosen")
-    m.top.dialog = dialog
-end sub
-
-sub onLightEyeChosen(event as Object)
-    idx = event.getData()
-    closeDialog()
-    if m.lightEyeChoices = invalid or idx < 0 or idx >= m.lightEyeChoices.Count()
-        if m.lightEyeFromWelcome = true
-            m.welcomeList.setFocus(true)
-        else if m.view = "settings"
-            m.settingsList.setFocus(true)
-        end if
-        return
-    end if
-
-    slice = m.lightEyeChoices[idx]
-    src = sourceTemplate()
-    src.id = "lighteye-" + slice.key
-    src.name = slice.name
-    src.mode = "m3u"
-    src.url = slice.url
-    src.epgUrl = "https://raw.githubusercontent.com/melocalex/lighteye/main/docs/epg/index.json"
-    src.enabled = true
-    upsertSource(src)
-
-    trackEvent("feature_use", "lighteye_" + slice.key)
-    hideWelcome()
-    m.serverPanel.visible = false
-    loadPlaylist(true)
 end sub
 
 ' Public-domain Mux test stream for Roku Store QA deep linking & first-run preview.

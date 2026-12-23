@@ -588,26 +588,26 @@
     <Group id="welcomePanel" visible="false">
       <Rectangle width="1280" height="720" color="0x000000FF" />
       <Label id="welcomeTitle"
-             translation="[96,36]"
+             translation="[96,52]"
              width="1088"
-             height="48"
+             height="52"
              font="font:LargeBoldSystemFont"
              color="0xFFFFFFFF" />
       <Label id="welcomeBody"
-             translation="[96,88]"
+             translation="[96,112]"
              width="1020"
-             height="52"
+             height="58"
              wrap="true"
              maxLines="2"
              font="font:MediumSystemFont"
              color="0xE5E5EAFF" />
-      <Rectangle translation="[96,148]" width="1088" height="2" color="0x2C2C2EFF" />
+      <Rectangle translation="[96,184]" width="1088" height="2" color="0x2C2C2EFF" />
       <MarkupList id="welcomeList"
-                  translation="[96,164]"
+                  translation="[96,204]"
                   itemComponentName="SettingsItem"
                   itemSize="[720,72]"
-                  itemSpacing="[0,6]"
-                  numRows="6"
+                  itemSpacing="[0,10]"
+                  numRows="5"
                   vertFocusAnimationStyle="floatingFocus"
                   drawFocusFeedback="false" />
       <!-- Mascote Tux animado a direita (texturas carregadas so enquanto visivel). -->
@@ -751,6 +751,41 @@
     <!-- Por ultimo: por cima de tudo quando aberto. -->
     <PhotoMode id="photoMode" visible="false" />
     <AmbientMode id="ambientMode" visible="false" />
+
+    <!-- Painel de carregamento com barra animada, etapa e tempo decorrido. -->
+    <Group id="loadingPanel" visible="false">
+      <Rectangle width="1280" height="720" color="0x000000D9" />
+      <Rectangle translation="[280,236]" width="720" height="248" color="0x121216F8" />
+      <Poster translation="[272,228]" width="736" height="264" uri="pkg:/images/glass.9.png" />
+      <Label id="loadingTitle"
+             translation="[330,268]"
+             width="620"
+             height="44"
+             font="font:LargeBoldSystemFont"
+             color="0xFFFFFFFF" />
+      <Label id="loadingStage"
+             translation="[330,320]"
+             width="620"
+             height="34"
+             font="font:MediumSystemFont"
+             color="0xE5E5EAFF" />
+      <Rectangle id="loadingBarTrack" translation="[330,372]" width="620" height="10" color="0x24242CFF">
+        <Rectangle id="loadingBarSweep" translation="[0,0]" width="180" height="10" color="0x00D8FFFF" />
+        <Rectangle id="loadingBarFill" translation="[0,0]" width="0" height="10" color="0x38BDF8FF" visible="false" />
+      </Rectangle>
+      <Label id="loadingMeta"
+             translation="[330,404]"
+             width="620"
+             height="48"
+             wrap="true"
+             maxLines="2"
+             font="font:SmallestSystemFont"
+             color="0xAEAEB2FF" />
+    </Group>
+    <Animation id="loadingSweepAnim" duration="1.35" repeat="true" easeFunction="inOutQuad">
+      <Vector2DFieldInterpolator key="[0.0, 0.5, 1.0]" keyValue="[[0,0], [440,0], [0,0]]" fieldToInterp="loadingBarSweep.translation" />
+    </Animation>
+    <Timer id="loadingElapsedTimer" duration="1" repeat="true" />
 
     <!-- Abertura animada em 60fps na GPU da Roku (roda em paralelo com a carga). -->
     <Group id="introOverlay" visible="true" opacity="1.0">
