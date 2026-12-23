@@ -791,52 +791,71 @@
     </Animation>
     <Timer id="welcomeBlinkTimer" duration="2.6" repeat="false" />
 
-    <!-- Pareamento pelo celular (codigo de 6 caracteres) -->
+    <!-- Pareamento pelo celular (codigo de 6 caracteres + QR code PNG) -->
     <Group id="pairPanel" visible="false">
       <Rectangle width="1280" height="720" color="0x000000EB" />
-      <Rectangle translation="[210,106]" width="860" height="508" color="0x121214F8" />
-      <Poster translation="[202,98]" width="876" height="524" uri="pkg:/images/glass.9.png" />
+      <Rectangle translation="[160,106]" width="960" height="508" color="0x11131AF8" />
+      <Poster translation="[152,98]" width="976" height="524" uri="pkg:/images/glass.9.png" />
       <Label id="pairTitle"
-             translation="[250,136]"
-             width="780"
+             translation="[206,136]"
+             width="552"
              height="44"
-             horizAlign="center"
+             horizAlign="left"
              font="font:LargeBoldSystemFont"
              color="0xFFFFFFFF" />
       <Label id="pairStep"
-             translation="[250,194]"
-             width="780"
-             height="72"
-             horizAlign="center"
+             translation="[206,192]"
+             width="552"
+             height="92"
+             horizAlign="left"
              wrap="true"
-             maxLines="3"
+             maxLines="4"
              font="font:MediumSystemFont"
              color="0xE5E5EAFF" />
-      <Rectangle translation="[400,286]" width="480" height="106" color="0x000000CC" />
+      <Rectangle translation="[206,304]" width="520" height="104" color="0x08090DCC" />
       <Label id="pairCode"
-             translation="[400,294]"
-             width="480"
-             height="92"
+             translation="[206,312]"
+             width="520"
+             height="88"
              horizAlign="center"
              vertAlign="center"
              font="font:LargeBoldSystemFont"
-             color="0xF5B342FF" />
+             color="0x38BDF8FF" />
       <Label id="pairStatus"
-             translation="[250,418]"
-             width="780"
-             height="40"
-             horizAlign="center"
+             translation="[206,428]"
+             width="552"
+             height="44"
+             horizAlign="left"
+             wrap="true"
+             maxLines="2"
              font="font:SmallBoldSystemFont"
-             color="0x30D158FF" />
+             color="0x34D399FF" />
+      <Rectangle translation="[804,174]" width="260" height="260" color="0xFFFFFFFF" />
+      <Poster id="pairQr"
+              translation="[816,186]"
+              width="236"
+              height="236"
+              loadDisplayMode="scaleToFit" />
+      <Label id="pairQrCaption"
+             translation="[790,448]"
+             width="288"
+             height="42"
+             horizAlign="center"
+             wrap="true"
+             maxLines="2"
+             font="font:SmallestSystemFont"
+             color="0xCBD2E1FF" />
       <Label id="pairHint"
-             translation="[250,554]"
-             width="780"
+             translation="[206,554]"
+             width="868"
              height="28"
              horizAlign="center"
              font="font:SmallestSystemFont"
-             color="0x8E8E93FF" />
+             color="0x8F96A8FF" />
     </Group>
     <Timer id="pairTimer" duration="3" repeat="true" />
+    <Timer id="remoteTimer" duration="2.5" repeat="true" />
+    <Timer id="remoteSessionTimer" duration="180" repeat="true" />
 
     <!-- Sobre o LibreTV (ultimo item de Ajustes): missao, dedicatoria e codigo aberto -->
     <Group id="aboutPanel" visible="false">

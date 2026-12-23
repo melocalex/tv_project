@@ -328,9 +328,12 @@ end sub
 ' ---------------------------------------------------------------- ajustes
 
 function settingsEntries() as Object
+    remDetail = loc("set_remote_off")
+    if m.remoteActive = true and m.remoteCode <> "" then remDetail = loc1("set_remote_on", m.remoteCode.Left(3) + "-" + m.remoteCode.Mid(3))
     entries = [
         { id: "servidores", title: loc("set_servers"), detail: loc("set_servers_d") },
         { id: "parear", title: loc("welcome_pair"), detail: loc("welcome_pair_d") },
+        { id: "remoto", title: loc("set_remote"), detail: remDetail },
         { id: "recarregar", title: loc("set_reload"), detail: loc("set_reload_d") },
         { id: "guia", title: loc("set_guide"), detail: loc("set_guide_d") }
     ]
@@ -409,6 +412,8 @@ sub activateSettingIndex(idx as Integer)
         openServers()
     else if action = "parear"
         openPhonePairing()
+    else if action = "remoto"
+        togglePhoneRemote(idx)
     else if action = "recarregar"
         loadPlaylist(true)
     else if action = "guia"

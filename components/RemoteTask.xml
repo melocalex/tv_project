@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Phone Remote Task: polls /api/cmd/<code>, posts /api/session/<code>, and
+     uploads metadata-only search results to /api/results/<code> (zero
+     passwords or stream URLs leave the TV). -->
+<component name="RemoteTask" extends="Task">
+  <interface>
+    <field id="mode" type="string" value="poll" />
+    <field id="server" type="string" value="" />
+    <field id="code" type="string" value="" />
+    <field id="bodyJson" type="string" value="" />
+    <field id="status" type="string" value="" alwaysNotify="true" />
+    <field id="payload" type="assocarray" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/source/Net.brs" />
+  <script type="text/brightscript" uri="pkg:/components/RemoteTask.brs" />
+</component>

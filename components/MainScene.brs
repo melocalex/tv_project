@@ -109,11 +109,28 @@ sub init()
     m.pairCode = m.top.findNode("pairCode")
     m.pairStatus = m.top.findNode("pairStatus")
     m.pairHint = m.top.findNode("pairHint")
+    m.pairQr = m.top.findNode("pairQr")
+    m.pairQrCaption = m.top.findNode("pairQrCaption")
     m.pairTimer = m.top.findNode("pairTimer")
     m.pairTimer.observeField("fire", "onPairTimer")
+    m.remoteTimer = m.top.findNode("remoteTimer")
+    m.remoteTimer.observeField("fire", "onRemoteTimer")
+    m.remoteSessionTimer = m.top.findNode("remoteSessionTimer")
+    m.remoteSessionTimer.observeField("fire", "onRemoteSessionTimer")
     m.pairTask = invalid
     m.pairActiveCode = ""
     m.pairPolls = 0
+    m.pairModeRemote = false
+    m.remoteActive = false
+    m.remoteCode = ""
+    m.remoteBusy = false
+    m.remoteIdleTicks = 0
+    m.remoteLastItems = []
+    m.remoteTask = invalid
+    m.remoteSessionTask = invalid
+    m.remoteResultsTask = invalid
+    m.remoteSearchPending = false
+    m.remotePendingQuery = ""
     m.aboutPanel = m.top.findNode("aboutPanel")
     m.aboutTitle = m.top.findNode("aboutTitle")
     m.aboutMission = m.top.findNode("aboutMission")
@@ -829,6 +846,7 @@ sub onMemoryWarning(event as Object)
     end if
     m.loadedRows = keep
     if m.view <> "browse" then m.vodPreviewTimer.control = "stop"
+    if m.remoteActive = true then stopPhoneRemote()
 end sub
 
 ' Entrada direta de ponteiro/mouse via roInputEvent (usada pelo simulador;

@@ -696,6 +696,7 @@ end function
 
 sub openPhonePairing()
     m.pairReturnToWelcome = m.welcomePanel.visible
+    m.pairModeRemote = false
     m.pairActiveCode = generatePairCode()
     m.pairPolls = 0
     m.pairBusy = false
@@ -706,6 +707,8 @@ sub openPhonePairing()
     m.pairCode.text = m.pairActiveCode.Left(3) + "   " + m.pairActiveCode.Mid(3)
     m.pairStatus.text = loc("pair_waiting")
     m.pairHint.text = loc("pair_hint")
+    if m.pairQr <> invalid then m.pairQr.uri = srv + "/api/qr?code=" + m.pairActiveCode
+    if m.pairQrCaption <> invalid then m.pairQrCaption.text = loc("pair_qr_caption")
     m.pairPanel.visible = true
     m.top.setFocus(true)
 
@@ -717,6 +720,7 @@ sub closePhonePairing()
     m.pairTask = invalid
     m.pairBusy = false
     m.pairActiveCode = ""
+    m.pairModeRemote = false
     m.pairPanel.visible = false
     if m.pairReturnToWelcome = true
         m.welcomeList.setFocus(true)
@@ -745,10 +749,11 @@ sub onPairServerDone(event as Object)
     if choice = 0 and val <> ""
         prefWrite("pairServer", val)
         m.pairStep.text = loc1("pair_step", val)
+        if m.pairQr <> invalid and m.pairActiveCode <> "" then m.pairQr.uri = val + "/api/qr?code=" + m.pairActiveCode
     end if
     if m.pairPanel.visible
         m.top.setFocus(true)
-        m.pairTimer.control = "start"
+        if m.pairModeRemote <> true then m.pairTimer.control = "start"
     end if
 end sub
 
@@ -810,6 +815,235 @@ sub onPairStatus(event as Object)
         hideWelcome()
         m.serverPanel.visible = false
         loadPlaylist(true)
+    end if
+end sub
+
+' ------------------------------------------------- Controle pelo Celular (Remote / Cast)
+
+sub togglePhoneRemote(settingsIdx as Integer)
+    if m.remoteActive = true
+        stopPhoneRemote()
+        m.hintLabel.text = loc("ui_remote_off")
+        showSettings()
+        m.settingsList.jumpToItem = settingsIdx
+        m.settingsList.setFocus(true)
+        return
+    end if
+    code = generatePairCode()
+    startPhoneRemote(code)
+    m.pairReturnToWelcome = false
+    m.pairModeRemote = true
+    m.pairActiveCode = code
+    srv = defaultPairServer()
+    m.pairTitle.text = loc("pair_remote_title")
+    m.pairStep.text = loc1("pair_remote_step", srv)
+    m.pairCode.text = code.Left(3) + "   " + code.Mid(3)
+    m.pairStatus.text = loc("pair_remote_status")
+    m.pairHint.text = loc("pair_hint")
+    if m.pairQr <> invalid then m.pairQr.uri = srv + "/api/qr?code=" + code
+    if m.pairQrCaption <> invalid then m.pairQrCaption.text = loc("pair_qr_caption")
+    m.pairPanel.visible = true
+    m.top.setFocus(true)
+end sub
+
+sub startPhoneRemote(code as String)
+    if code = "" then return
+    m.remoteActive = true
+    m.remoteCode = code
+    m.remoteBusy = false
+    m.remoteIdleTicks = 0
+    m.remoteTimer.control = "start"
+    m.remoteSessionTimer.control = "start"
+    postRemoteSession(true)
+    m.hintLabel.text = loc1("ui_remote_on", code.Left(3) + "-" + code.Mid(3))
+end sub
+
+sub stopPhoneRemote()
+    wasCode = m.remoteCode
+    m.remoteActive = false
+    m.remoteBusy = false
+    m.remoteCode = ""
+    m.remoteTask = invalid
+    m.remoteSearchPending = false
+    m.remoteTimer.control = "stop"
+    m.remoteSessionTimer.control = "stop"
+    if wasCode <> ""
+        task = CreateObject("roSGNode", "RemoteTask")
+        task.mode = "session"
+        task.server = defaultPairServer()
+        task.code = wasCode
+        task.bodyJson = FormatJson({ active: false })
+        m.remoteSessionTask = task
+        task.control = "RUN"
+    end if
+end sub
+
+sub postRemoteSession(isActive as Boolean)
+    if m.remoteCode = "" then return
+    counts = { canais: 0, filmes: 0, series: 0 }
+    if m.sectionCounts <> invalid
+        if m.sectionCounts.canais <> invalid then counts.canais = m.sectionCounts.canais.items
+        if m.sectionCounts.filmes <> invalid then counts.filmes = m.sectionCounts.filmes.items
+        if m.sectionCounts.series <> invalid then counts.series = m.sectionCounts.series.items
+    end if
+    task = CreateObject("roSGNode", "RemoteTask")
+    task.mode = "session"
+    task.server = defaultPairServer()
+    task.code = m.remoteCode
+    task.bodyJson = FormatJson({
+        active: isActive,
+        view: m.view,
+        canais: counts.canais,
+        filmes: counts.filmes,
+        series: counts.series
+    })
+    m.remoteSessionTask = task
+    task.control = "RUN"
+end sub
+
+sub onRemoteSessionTimer()
+    if m.remoteActive <> true then return
+    postRemoteSession(true)
+end sub
+
+sub onRemoteTimer()
+    if m.remoteActive <> true or m.remoteCode = "" then return
+    if m.remoteBusy = true then return
+    m.remoteIdleTicks = m.remoteIdleTicks + 1
+    ' Para sozinho apos ~15 min sem comandos (360 x 2.5s) para poupar rede e RAM.
+    if m.remoteIdleTicks > 360
+        stopPhoneRemote()
+        return
+    end if
+    m.remoteBusy = true
+    task = CreateObject("roSGNode", "RemoteTask")
+    task.mode = "poll"
+    task.server = defaultPairServer()
+    task.code = m.remoteCode
+    task.observeField("status", "onRemoteCmdStatus")
+    m.remoteTask = task
+    task.control = "RUN"
+end sub
+
+sub onRemoteCmdStatus(event as Object)
+    status = event.getData()
+    if status = "" then return
+    task = event.getRoSGNode()
+    if m.remoteTask <> invalid and not task.isSameNode(m.remoteTask) then return
+    m.remoteBusy = false
+    if status = "command" and task.payload <> invalid
+        m.remoteIdleTicks = 0
+        handleRemoteCmd(task.payload)
+    end if
+end sub
+
+sub handleRemoteCmd(cmd as Object)
+    action = valueOrEmpty(cmd.action)
+    if action = "key"
+        k = valueOrEmpty(cmd.key)
+        if k = "play_pause" then k = "play"
+        if k = "up" or k = "down" or k = "left" or k = "right" or k = "ok" or k = "back" or k = "play" or k = "replay"
+            onKeyEvent(k, true)
+        end if
+    else if action = "search"
+        q = valueOrEmpty(cmd.query).Trim()
+        if q.Len() < 2 then return
+        m.remotePendingQuery = q
+        if indexTotal() > 0
+            startSearch()
+            m.remoteSearchPending = true
+            m.searchTask.firstKind = "filmes"
+            m.searchTask.query = LCase(q)
+        else
+            publishRemoteResults(q, collectLocalRemoteItems(LCase(q), 20))
+        end if
+    else if action = "play"
+        playRemoteItem(cmd)
+    end if
+end sub
+
+function collectLocalRemoteItems(term as String, cap as Integer) as Object
+    out = []
+    if m.sectionRoots = invalid then return out
+    for each secKey in ["filmes", "series", "canais"]
+        root = m.sectionRoots[secKey]
+        if root <> invalid
+            for r = 0 to root.getChildCount() - 1
+                row = root.getChild(r)
+                if row <> invalid
+                    for i = 0 to row.getChildCount() - 1
+                        item = row.getChild(i)
+                        if item <> invalid and valueOrEmpty(item.title) <> "" and LCase(item.title).Instr(term) >= 0
+                            out.Push(item)
+                            if out.Count() >= cap then return out
+                        end if
+                    end for
+                end if
+            end for
+        end if
+    end for
+    return out
+end function
+
+sub publishRemoteResults(query as String, nodes as Object)
+    m.remoteLastItems = nodes
+    items = []
+    for each node in nodes
+        items.Push({
+            title: valueOrEmpty(node.title),
+            section: sectionOf(node),
+            sourceId: valueOrEmpty(node.sourceId),
+            streamId: valueOrEmpty(node.streamId),
+            seriesId: valueOrEmpty(node.seriesId),
+            poster: posterOf(node),
+            year: valueOrEmpty(node.yearText),
+            rating: valueOrEmpty(node.ratingText),
+            group: groupOf(node)
+        })
+    end for
+    if m.remoteCode = "" then return
+    task = CreateObject("roSGNode", "RemoteTask")
+    task.mode = "results"
+    task.server = defaultPairServer()
+    task.code = m.remoteCode
+    task.bodyJson = FormatJson({ query: query, items: items })
+    m.remoteResultsTask = task
+    task.control = "RUN"
+end sub
+
+sub playRemoteItem(cmd as Object)
+    target = invalid
+    wantStream = valueOrEmpty(cmd.streamId)
+    wantSeries = valueOrEmpty(cmd.seriesId)
+    wantTitle = LCase(valueOrEmpty(cmd.title))
+    if m.remoteLastItems <> invalid
+        for each node in m.remoteLastItems
+            if wantStream <> "" and valueOrEmpty(node.streamId) = wantStream
+                target = node
+                exit for
+            else if wantSeries <> "" and valueOrEmpty(node.seriesId) = wantSeries
+                target = node
+                exit for
+            else if wantTitle <> "" and LCase(valueOrEmpty(node.title)) = wantTitle
+                target = node
+                exit for
+            end if
+        end for
+    end if
+    if target = invalid and wantTitle <> ""
+        found = collectLocalRemoteItems(wantTitle, 1)
+        if found.Count() > 0 then target = found[0]
+    end if
+    if target = invalid then return
+
+    if m.pairPanel.visible then closePhonePairing()
+    hideWelcome()
+    sec = sectionOf(target)
+    if sec = "series" or valueOrEmpty(target.seriesId) <> ""
+        openSeries(target)
+    else if valueOrEmpty(target.url) <> ""
+        m.directPlayItem = target
+        playCurrent(true)
     end if
 end sub
 

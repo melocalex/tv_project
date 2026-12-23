@@ -280,6 +280,28 @@ end sub
 
 sub onSearchResults(event as Object)
     task = event.getRoSGNode()
+    if m.remoteSearchPending = true and task.resultsFor = LCase(valueOrEmpty(m.remotePendingQuery))
+        m.remoteSearchPending = false
+        rRoot = event.getData()
+        rNodes = []
+        if rRoot <> invalid
+            for rr = 0 to rRoot.getChildCount() - 1
+                rRow = rRoot.getChild(rr)
+                if rRow <> invalid
+                    for ri = 0 to rRow.getChildCount() - 1
+                        rItem = rRow.getChild(ri)
+                        if rItem <> invalid and valueOrEmpty(rItem.title) <> ""
+                            rNodes.Push(rItem)
+                            if rNodes.Count() >= 20 then exit for
+                        end if
+                    end for
+                end if
+                if rNodes.Count() >= 20 then exit for
+            end for
+        end if
+        publishRemoteResults(m.remotePendingQuery, rNodes)
+        if m.searchLive <> true then return
+    end if
     ' Resposta de uma tecla que ja ficou para tras, ou de uma busca ja
     ' fechada.
     if m.searchLive <> true or task.resultsFor <> m.searchTerm then return
