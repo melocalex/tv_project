@@ -230,6 +230,19 @@ sub Main()
     assertEq(refreshIntervalHours(), 24, "refresh 24h")
     setRefreshIntervalHours(0)
 
+    ' 25. Backup export/import (sem senhas)
+    setPreferredAudioLang("es")
+    saveCategoryOrder("series", ["Drama", "Comedy"])
+    bak = exportBackupJson()
+    assertTrue(bak.Instr("password") < 0 and bak.Instr("Drama") >= 0, "exportBackupJson limpo e completo")
+    setPreferredAudioLang("")
+    resetCategoryOrder("series")
+    assertTrue(importBackupJson(bak), "importBackupJson ok")
+    assertEq(preferredAudioLang(), "es", "importBackupJson restaura audioLang")
+    assertEq(categoryOrder("series")[0], "Drama", "importBackupJson restaura ordem")
+    setPreferredAudioLang("")
+    resetCategoryOrder("series")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

@@ -721,6 +721,54 @@ sub setRefreshIntervalHours(hours as Integer)
     end if
 end sub
 
+' Exporta/importa preferencias, favoritos, watchlist e organizacao (SEM credenciais).
+function exportBackupJson() as String
+    payload = {
+        version: 1,
+        favorites: favoritesList(),
+        watchlist: watchlistList(),
+        ordCanais: categoryOrder("canais"),
+        ordFilmes: categoryOrder("filmes"),
+        ordSeries: categoryOrder("series"),
+        hidCanais: hiddenCategories("canais"),
+        hidFilmes: hiddenCategories("filmes"),
+        hidSeries: hiddenCategories("series"),
+        pinsCanais: pinnedCategories("canais"),
+        pinsFilmes: pinnedCategories("filmes"),
+        pinsSeries: pinnedCategories("series"),
+        audioLang: preferredAudioLang(),
+        subLang: preferredSubtitleLang(),
+        refreshHours: refreshIntervalHours(),
+        viewFilmes: viewModeFor("filmes"),
+        viewSeries: viewModeFor("series")
+    }
+    return FormatJson(payload)
+end function
+
+function importBackupJson(raw as String) as Boolean
+    if raw = invalid or raw = "" then return false
+    data = ParseJson(raw)
+    if data = invalid or type(data) <> "roAssociativeArray" then return false
+    if data.version = invalid then return false
+    if data.favorites <> invalid and type(data.favorites) = "roArray" then storeWriteTrimmed(profileKey("favorites"), data.favorites)
+    if data.watchlist <> invalid and type(data.watchlist) = "roArray" then storeWriteTrimmed(profileKey("watchlist"), data.watchlist)
+    if data.ordCanais <> invalid and type(data.ordCanais) = "roArray" then saveCategoryOrder("canais", data.ordCanais)
+    if data.ordFilmes <> invalid and type(data.ordFilmes) = "roArray" then saveCategoryOrder("filmes", data.ordFilmes)
+    if data.ordSeries <> invalid and type(data.ordSeries) = "roArray" then saveCategoryOrder("series", data.ordSeries)
+    if data.hidCanais <> invalid and type(data.hidCanais) = "roArray" then storeWriteList("hid-canais", data.hidCanais)
+    if data.hidFilmes <> invalid and type(data.hidFilmes) = "roArray" then storeWriteList("hid-filmes", data.hidFilmes)
+    if data.hidSeries <> invalid and type(data.hidSeries) = "roArray" then storeWriteList("hid-series", data.hidSeries)
+    if data.pinsCanais <> invalid and type(data.pinsCanais) = "roArray" then storeWriteList("pins-canais", data.pinsCanais)
+    if data.pinsFilmes <> invalid and type(data.pinsFilmes) = "roArray" then storeWriteList("pins-filmes", data.pinsFilmes)
+    if data.pinsSeries <> invalid and type(data.pinsSeries) = "roArray" then storeWriteList("pins-series", data.pinsSeries)
+    if data.audioLang <> invalid then setPreferredAudioLang(data.audioLang)
+    if data.subLang <> invalid then setPreferredSubtitleLang(data.subLang)
+    if data.refreshHours <> invalid then setRefreshIntervalHours(data.refreshHours)
+    if data.viewFilmes <> invalid then saveViewMode("filmes", data.viewFilmes)
+    if data.viewSeries <> invalid then saveViewMode("series", data.viewSeries)
+    return true
+end function
+
 function preferredAudioLang() as String
     return prefRead("audioLang", "")
 end function
