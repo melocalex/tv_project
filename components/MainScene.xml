@@ -7,20 +7,6 @@
     <field id="memoryWarning" type="assocarray" onChange="onMemoryWarning" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
-  <script type="text/brightscript" uri="pkg:/components/MainScene.Browse.brs" />
-  <script type="text/brightscript" uri="pkg:/components/MainScene.Nav.brs" />
-  <script type="text/brightscript" uri="pkg:/components/MainScene.Extras.brs" />
-  <script type="text/brightscript" uri="pkg:/components/MainScene.Vod.brs" />
-  <script type="text/brightscript" uri="pkg:/components/MainScene.Player.brs" />
-  <script type="text/brightscript" uri="pkg:/components/MainScene.Search.brs" />
-  <script type="text/brightscript" uri="pkg:/components/MainScene.Epg.brs" />
-  <script type="text/brightscript" uri="pkg:/components/MainScene.Servers.brs" />
-  <script type="text/brightscript" uri="pkg:/source/M3U.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Store.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Text.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Settings.brs" />
-  <script type="text/brightscript" uri="pkg:/source/I18n.brs" />
   <!-- Net.brs NAO entra aqui: ele cria roFileSystem e roUrlTransfer, que a
        Roku so permite na thread principal ou em Task. Anexado na cena, derruba
        o canal no init (EXIT_BRIGHTSCRIPT_CRASH, preso no splash). -->

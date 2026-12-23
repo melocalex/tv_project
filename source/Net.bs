@@ -1,0 +1,128 @@
+import "pkg:/source/Types.bs"
+
+namespace LibreTV.Net
+
+    ' Net.bs
+    ' Rede e ajustes de pacote. Fica separado porque tanto a PlaylistTask quanto a
+    ' CategoryTask precisam, e em SceneGraph cada componente so enxerga os scripts
+    ' que ele mesmo anexa.
+
+    function fileExists(path as String) as Boolean
+        return CreateObject("roFileSystem").Exists(path)
+    end function
+
+    function configFile() as String
+        return "pkg:/config/playlist.json"
+    end function
+
+    function demoFile() as String
+        return "pkg:/playlists/demo.m3u"
+    end function
+
+    ' Ajustes que vem do arquivo do pacote: rede, formato e a semente de servidores.
+    function readConfig() as Object
+        config = { url: "", file: "", headers: {}, cacheMinutes: 120, timeoutSeconds: 20, defaultStreamFormat: LibreTV.Types.StreamKind.hls, sources: [], maxLoadedCategories: 8, maxLoadedItems: LibreTV.Types.MAX_LOADED_ITEMS_DEFAULT, expiryWarnDays: 7, expiryAlertDays: 2, slowLatencyMs: 800, badLatencyMs: 2000, firstBatchItems: 60, batchItems: 300, categoryCacheMinutes: 360, prefetchCategories: 0, adultKeywords: ["adult", "+18", "18+", "xxx", "adulto", "adultos", "porn", "erotic", "erotico"], imageProxy: "", tmdbToken: "", tmdbLanguage: "en-US", tmdbCacheMinutes: 10080, ambientPhraseSeconds: 30, ambientPhotoMinutes: 10, ambientCacheMB: 20, ambientCacheHours: 12, phrasesUrl: "", searchIndexHours: 24 }
+
+        ' Checa antes de ler: ReadAsciiFile num arquivo ausente joga uma linha de
+        ' ERROR no console de depuracao, e config/playlist.json faltar e normal.
+        if fileExists(configFile())
+            raw = ReadAsciiFile(configFile()) ?? ""
+            if raw <> ""
+                parsed = ParseJson(raw)
+                if parsed <> invalid
+                    config.url = parsed?.url ?? config.url
+                    if (parsed?.file ?? "") <> "" then config.file = parsed.file
+                    config.headers = parsed?.headers ?? config.headers
+                    config.cacheMinutes = parsed?.cacheMinutes ?? config.cacheMinutes
+                    config.timeoutSeconds = parsed?.timeoutSeconds ?? config.timeoutSeconds
+                    if (parsed?.defaultStreamFormat ?? "") <> "" then config.defaultStreamFormat = parsed.defaultStreamFormat
+                    if parsed?.sources <> invalid and type(parsed.sources) = "roArray" then config.sources = parsed.sources
+                    if (parsed?.maxLoadedCategories ?? 0) > 0 then config.maxLoadedCategories = parsed.maxLoadedCategories
+                    for each key in ["expiryWarnDays", "expiryAlertDays", "slowLatencyMs", "badLatencyMs", "firstBatchItems", "batchItems", "categoryCacheMinutes", "prefetchCategories", "tmdbToken", "tmdbLanguage", "tmdbCacheMinutes", "ambientPhraseSeconds", "ambientPhotoMinutes", "ambientCacheMB", "ambientCacheHours", "phrasesUrl", "searchIndexHours", "maxLoadedItems"]
+                        if parsed[key] <> invalid then config[key] = parsed[key]
+                    end for
+                    if parsed?.adultKeywords <> invalid and type(parsed.adultKeywords) = "roArray" then config.adultKeywords = parsed.adultKeywords
+                    config.imageProxy = parsed?.imageProxy ?? config.imageProxy
+                end if
+            end if
+        end if
+
+        ' Preferencias salvas no aparelho (sem precisar de arquivo no pacote).
+        regSec = CreateObject("roRegistrySection", "LibreTV")
+        if regSec <> invalid
+            if regSec.Exists("pref-tmdbToken")
+                rval = regSec.Read("pref-tmdbToken") ?? ""
+                if rval <> "" then config.tmdbToken = rval
+            end if
+            langMap = { pt: "pt-BR", es: "es-ES", fr: "fr-FR", de: "de-DE", en: "en-US" }
+            if regSec.Exists("pref-lang")
+                langVal = regSec.Read("pref-lang") ?? ""
+                config.tmdbLanguage = langMap[langVal] ?? config.tmdbLanguage
+            else
+                di = CreateObject("roDeviceInfo")
+                if di <> invalid
+                    sysPrefix = LCase(di.GetCurrentLocale()).Left(2)
+                    config.tmdbLanguage = langMap[sysPrefix] ?? config.tmdbLanguage
+                end if
+            end if
+            if regSec.Exists("pref-adultKeywords")
+                kwRaw = regSec.Read("pref-adultKeywords") ?? ""
+                if kwRaw <> ""
+                    kwList = []
+                    for each part in kwRaw.Split(",")
+                        cpart = LCase(part.Trim())
+                        if cpart <> "" then kwList.Push(cpart)
+                    end for
+                    if kwList.Count() > 0 then config.adultKeywords = kwList
+                end if
+            end if
+        end if
+
+        return config
+    end function
+
+    ' Assincrono de proposito: GetToString() bloqueia para sempre quando o servidor
+    ' aceita a conexao e nao responde, e a tela fica em "Carregando" ate o usuario
+    ' desistir. Devolve LibreTV.Types.UrlResult ({ body, code }), com code 0 para
+    ' falha de conexao e -1 para estouro de tempo.
+    function fetchUrl(url as String, headers as Object, timeoutSeconds as Integer) as LibreTV.Types.UrlResult
+        result = { body: "", code: 0 }
+
+        port = CreateObject("roMessagePort")
+        transfer = CreateObject("roUrlTransfer")
+        transfer.SetMessagePort(port)
+        transfer.SetUrl(url)
+        transfer.SetRequest("GET")
+        ' Sem estas duas linhas todo https falha no Roku.
+        transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
+        transfer.InitClientCertificates()
+        transfer.EnableEncodings(true)
+
+        if headers <> invalid
+            for each name in headers
+                transfer.AddHeader(name, headers[name])
+            end for
+        end if
+
+        if not transfer.AsyncGetToString() then return result
+
+        event = wait(timeoutSeconds * 1000, port)
+        if event = invalid
+            transfer.AsyncCancel()
+            result.code = -1
+            return result
+        end if
+
+        if type(event) = "roUrlEvent"
+            result.code = event.GetResponseCode()
+            if result.code = 200 then result.body = event.GetString()
+        end if
+
+        return result
+    end function
+
+    function downloadErrorText(code as Integer, timeoutSeconds as Integer) as String
+        if code = -1 then return `não respondeu em ${Str(timeoutSeconds).Trim()} s`
+        return code <= 0 ? "não consegui conectar" : `HTTP ${Str(code).Trim()}`
+    end function
+end namespace

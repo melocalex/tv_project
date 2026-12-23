@@ -10,6 +10,4 @@
     <field id="payload" type="assocarray" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/source/Net.brs" />
-  <script type="text/brightscript" uri="pkg:/components/PairingTask.brs" />
 </component>

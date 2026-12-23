@@ -14,8 +14,6 @@
     <field id="listHasFocus" type="boolean" value="false" onChange="onFocusChanged" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/components/ChannelListItem.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Text.brs" />
 
   <children>
     <!-- card e logoBox sao peles 9-patch (cantos arredondados); o frame cresce

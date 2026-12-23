@@ -1,0 +1,351 @@
+import "pkg:/source/Store.bs"
+import "pkg:/source/M3U.bs"
+import "pkg:/source/Text.bs"
+import "pkg:/source/Xmltv.bs"
+import "pkg:/source/I18n.bs"
+import "pkg:/source/Types.bs"
+import "pkg:/source/Models.bs"
+
+' Testes unitarios das funcoes puras em source/ via brs-cli.
+
+sub assertEq(actual as Dynamic, expected as Dynamic, label as String)
+    if actual <> expected
+        print "FAIL: " + label + " (esperado=" + expected.ToStr() + ", veio=" + actual.ToStr() + ")"
+        m.failed = m.failed + 1
+    else
+        m.passed = m.passed + 1
+    end if
+end sub
+
+sub assertTrue(cond as Boolean, label as String)
+    if not cond
+        print "FAIL: " + label
+        m.failed = m.failed + 1
+    else
+        m.passed = m.passed + 1
+    end if
+end sub
+
+sub Main()
+    m.passed = 0
+    m.failed = 0
+
+    ' 1. mediaKey: Xtream mantem id numerico; M3U generico nao colide
+    assertEq(LibreTV.Store.mediaKey("http://host/movie/u/p/12345.mp4"), "12345", "mediaKey Xtream movie")
+    assertEq(LibreTV.Store.mediaKey("http://host/series/u/p/998877.mkv"), "998877", "mediaKey Xtream series")
+    k1 = LibreTV.Store.mediaKey("http://cdn.tv/ch1/playlist.m3u8")
+    k2 = LibreTV.Store.mediaKey("http://cdn.tv/ch2/playlist.m3u8")
+    k3 = LibreTV.Store.mediaKey("http://cdn.tv/ch2/index.m3u8")
+    assertTrue(k1.Left(2) = "u:", "mediaKey playlist.m3u8 usa hash")
+    assertTrue(k1 <> k2, "mediaKey playlist.m3u8 ch1 != ch2")
+    assertTrue(k2 <> k3, "mediaKey playlist.m3u8 != index.m3u8")
+    assertEq(k1, LibreTV.Store.mediaKey("http://cdn.tv/ch1/playlist.m3u8"), "mediaKey hash deterministico")
+
+    ' 2. seriesFavoriteKey e favoriteKey
+    assertEq(LibreTV.Store.seriesFavoriteKey("srv1", "42"), "serie:srv1:42", "seriesFavoriteKey")
+    assertEq(LibreTV.Store.favoriteKey({ url: "", source: "srv1", seriesId: "42" }), "serie:srv1:42", "favoriteKey serie")
+    assertEq(LibreTV.Store.favoriteKey({ url: "http://x/1.ts", source: "srv1" }), "http://x/1.ts", "favoriteKey canal")
+
+    ' 3. compactEntry remove vazios e preserva valores
+    c = LibreTV.Store.compactEntry({ name: "Globo", url: "http://x", logo: "", parentSeriesId: "", position: 120 })
+    assertEq(c.name, "Globo", "compactEntry mantem name")
+    assertEq(c.position, 120, "compactEntry mantem int")
+    assertTrue(not c.DoesExist("logo"), "compactEntry tira string vazia")
+    assertTrue(not c.DoesExist("parentSeriesId"), "compactEntry tira parentSeriesId vazio")
+
+    ' 4. normalizeText e sectionFor
+    assertEq(LibreTV.M3U.normalizeText("SÉRIES AÇÃO"), "series acao", "normalizeText acentos")
+    assertEq(LibreTV.M3U.sectionFor("http://x/live/u/p/1.m3u8", "FILMES"), "canais", "sectionFor /live/ vence grupo")
+    assertEq(LibreTV.M3U.sectionFor("http://x/movie/u/p/1.mp4", "CANAIS"), "filmes", "sectionFor /movie/")
+    assertEq(LibreTV.M3U.sectionFor("http://x/series/u/p/1.mp4", "CANAIS"), "series", "sectionFor /series/")
+
+    ' 5. PIN lockout (3 erros -> 60s)
+    LibreTV.Store.clearPinFailures()
+    assertEq(LibreTV.Store.pinLockRemaining(), 0, "pin sem trava inicial")
+    assertEq(LibreTV.Store.recordPinFailure(), 0, "pin 1o erro sem trava")
+    assertEq(LibreTV.Store.recordPinFailure(), 0, "pin 2o erro sem trava")
+    assertEq(LibreTV.Store.recordPinFailure(), 60, "pin 3o erro trava 60s")
+    assertTrue(LibreTV.Store.pinLockRemaining() > 0, "pinLockRemaining ativo")
+    LibreTV.Store.clearPinFailures()
+    assertEq(LibreTV.Store.pinLockRemaining(), 0, "clearPinFailures limpa trava")
+
+    ' 6. Preferencias e Controle Parental no registry
+    LibreTV.Store.prefWrite("tmdbToken", "tok-test")
+    assertEq(LibreTV.Store.prefRead("tmdbToken"), "tok-test", "prefWrite/prefRead")
+    LibreTV.Store.prefWrite("tmdbToken", "")
+    assertEq(LibreTV.Store.prefRead("tmdbToken", "padrao"), "padrao", "prefWrite vazio apaga")
+
+    LibreTV.Store.saveAdultKeywords("adult, +18, custom")
+    kws = LibreTV.Store.adultKeywordsList()
+    assertEq(kws.Count(), 3, "adultKeywordsList conta 3")
+    assertEq(kws[2], "custom", "adultKeywordsList normaliza")
+    LibreTV.Store.saveAdultKeywords("")
+    assertTrue(LibreTV.Store.adultKeywordsList().Count() >= 5, "adultKeywordsDefault fallback")
+
+    ' 7. Localizacao trilingue (PT-BR, ES, EN)
+    LibreTV.I18n.setActiveLang("pt")
+    assertEq(LibreTV.I18n.loc("tab_movies"), "Filmes", "i18n PT Filmes")
+    assertTrue(LibreTV.I18n.loc("about_dedication").Instr("Jesus Cristo") >= 0, "i18n PT dedicatoria")
+    LibreTV.I18n.setActiveLang("es")
+    assertEq(LibreTV.I18n.loc("tab_movies"), "Películas", "i18n ES Peliculas")
+    assertTrue(LibreTV.I18n.loc("about_dedication").Instr("Jesucristo") >= 0, "i18n ES dedicatoria")
+    LibreTV.I18n.setActiveLang("en")
+    assertEq(LibreTV.I18n.loc("tab_movies"), "Movies", "i18n EN Movies")
+    assertTrue(LibreTV.I18n.loc("about_dedication").Instr("Jesus Christ") >= 0, "i18n EN dedicatoria")
+    assertEq(LibreTV.I18n.activeLang(), "en", "i18n cache mantem EN")
+    LibreTV.Store.storeWrite("pref-lang", "pt")
+    assertEq(LibreTV.I18n.activeLang(), "en", "i18n activeLang usa cache sem reler registry")
+    LibreTV.I18n.setActiveLang("pt")
+    assertEq(LibreTV.I18n.activeLang(), "pt", "setActiveLang atualiza cache")
+    assertTrue(LibreTV.I18n.loc("load_title").Len() > 0, "i18n PT load_title")
+    assertTrue(LibreTV.I18n.loc("wiz_epg").Instr("EPG") >= 0, "i18n PT wiz_epg")
+    LibreTV.I18n.setActiveLang("es")
+    assertTrue(LibreTV.I18n.loc("load_title").Len() > 0, "i18n ES load_title")
+    LibreTV.I18n.setActiveLang("en")
+    assertTrue(LibreTV.I18n.loc("load_title").Len() > 0, "i18n EN load_title")
+
+    ' 8. parseM3U basico mantem compatibilidade sem progressNode
+    sample = "#EXTM3U" + chr(10) + "#EXTINF:-1 tvg-id=" + chr(34) + "ch1" + chr(34) + " group-title=" + chr(34) + "News" + chr(34) + ",Demo News" + chr(10) + "http://example.com/live/ch1.m3u8"
+    parsed = LibreTV.M3U.parseM3U(sample)
+    assertEq(parsed.total, 1, "parseM3U conta 1 canal")
+
+    ' 9. viewModeFor e categoryOrder no registry
+    assertEq(LibreTV.Store.viewModeFor("filmes"), "grid", "viewMode padrao grid")
+    LibreTV.Store.saveViewMode("filmes", "list")
+    assertEq(LibreTV.Store.viewModeFor("filmes"), "list", "saveViewMode list")
+    LibreTV.Store.saveViewMode("filmes", "grid")
+    assertEq(LibreTV.Store.viewModeFor("filmes"), "grid", "saveViewMode volta grid")
+
+    LibreTV.Store.saveCategoryOrder("filmes", ["Z", "A", "B"])
+    ord = LibreTV.Store.categoryOrder("filmes")
+    assertEq(ord.Count(), 3, "categoryOrder salva 3")
+    assertEq(ord[0], "Z", "categoryOrder preserva ordem")
+    LibreTV.Store.resetCategoryOrder("filmes")
+    assertEq(LibreTV.Store.categoryOrder("filmes").Count(), 0, "resetCategoryOrder limpa")
+
+    ' 10. validateDeepLink (livefeed valido; live invalido)
+    dlOk = LibreTV.Store.validateDeepLink({ contentId: "demo", mediaType: "livefeed" })
+    assertTrue(dlOk.ok, "validateDeepLink livefeed valido")
+    dlBad = LibreTV.Store.validateDeepLink({ contentId: "demo", mediaType: "live" })
+    assertTrue(not dlBad.ok, "validateDeepLink rejeita live")
+    dlMiss = LibreTV.Store.validateDeepLink({ contentId: "abc" })
+    assertTrue(not dlMiss.ok, "validateDeepLink exige mediaType")
+
+    ' 11. analytics opt-in (desligado por padrao)
+    LibreTV.Store.prefWrite("analytics", "")
+    assertTrue(not LibreTV.Store.analyticsEnabled(), "analytics desligado por padrao")
+    LibreTV.Store.setAnalyticsEnabled(true)
+    assertTrue(LibreTV.Store.analyticsEnabled(), "analytics liga quando usuario ativa")
+    LibreTV.Store.setAnalyticsEnabled(false)
+    assertTrue(not LibreTV.Store.analyticsEnabled(), "analytics desliga")
+
+    ' 12. saveProgress nunca sobrescreve posicao valida com zero
+    LibreTV.Store.saveProgress({ key: "mov-99", url: "http://x/movie/99.mp4", name: "Test", position: 420, duration: 3600 })
+    LibreTV.Store.saveProgress({ key: "mov-99", url: "http://x/movie/99.mp4", name: "Test", position: 0, duration: 3600 })
+    savedP = LibreTV.Store.progressFor("mov-99")
+    assertTrue(savedP <> invalid, "saveProgress manteve mov-99")
+    assertEq(savedP.position, 420, "saveProgress nao sobrescreve com 0")
+    LibreTV.Store.clearProgress("mov-99")
+
+    ' 13. livePreviewEnabled respeita padrao por modelo e override do usuario
+    LibreTV.Store.prefWrite("livePreview", "")
+    assertTrue(not LibreTV.Store.livePreviewEnabled(false), "livePreview off por padrao em 512 MB")
+    assertTrue(LibreTV.Store.livePreviewEnabled(true), "livePreview on por padrao em >= 1 GB")
+    LibreTV.Store.setLivePreviewEnabled(true)
+    assertTrue(LibreTV.Store.livePreviewEnabled(false), "livePreview override liga")
+    LibreTV.Store.setLivePreviewEnabled(false)
+    assertTrue(not LibreTV.Store.livePreviewEnabled(true), "livePreview override desliga")
+
+    ' 14. Favoritos Xtream sem credenciais + compatibilidade com URL legada
+    assertEq(LibreTV.Store.xtreamFavoriteKey("s1", "filmes", "555"), "xt:s1:filmes:555", "xtreamFavoriteKey")
+    assertEq(LibreTV.Store.favoriteKey({ source: "s1", section: "filmes", streamId: "555" }), "xt:s1:filmes:555", "favoriteKey xtream sem URL")
+    assertEq(LibreTV.Store.urlExtOf("http://h/movie/u/p/555.mp4?t=1"), "mp4", "urlExtOf mp4")
+    fakeSrc = [{ id: "s1", mode: "xtream", host: "http://h/", user: "u1", pass: "p@1" }]
+    resolved = LibreTV.Store.resolveFavoriteUrl({ source: "s1", section: "filmes", streamId: "555", ext: "mp4" }, fakeSrc)
+    assertEq(resolved, "http://h/movie/u1/p%401/555.mp4", "resolveFavoriteUrl sem URL salva")
+    legacyUrl = "http://h/live/u1/p1/77.m3u8"
+    assertEq(LibreTV.Store.resolveFavoriteUrl({ url: legacyUrl }, fakeSrc), legacyUrl, "resolveFavoriteUrl preserva legado")
+
+    ' 15. streamFormatFor detecta formatos suportados e nao suportados
+    assertEq(LibreTV.M3U.streamFormatFor("http://x/a.m4v"), "mp4", "streamFormatFor m4v")
+    assertEq(LibreTV.M3U.streamFormatFor("http://x/a.mp3"), "mp3", "streamFormatFor mp3")
+    assertEq(LibreTV.M3U.streamFormatFor("http://x/a.avi"), "unsupported", "streamFormatFor avi")
+    assertEq(LibreTV.M3U.streamFormatFor("http://x/a.wmv?k=1"), "unsupported", "streamFormatFor wmv")
+
+    ' 16. parseM3U le #EXTVLCOPT http-user-agent e http-referrer
+    m3uOpt = "#EXTM3U" + chr(10) + "#EXTINF:-1 group-title=" + chr(34) + "TV" + chr(34) + ",Test UA" + chr(10) + "#EXTVLCOPT:http-user-agent=LibreTV/1.0" + chr(10) + "#EXTVLCOPT:http-referrer=https://ref.example/" + chr(10) + "http://example.com/live/ua.m3u8"
+    parsedOpt = LibreTV.M3U.parseM3U(m3uOpt)
+    chOpt = parsedOpt.groups["TV"][0]
+    assertEq(chOpt.httpUserAgent, "LibreTV/1.0", "parseM3U http-user-agent")
+    assertEq(chOpt.httpReferrer, "https://ref.example/", "parseM3U http-referrer")
+
+    ' 17. Novas chaves I18n ui_* em PT, ES e EN
+    LibreTV.I18n.setActiveLang("en")
+    assertEq(LibreTV.I18n.loc("ui_guide"), "Guide", "i18n EN ui_guide")
+    assertEq(LibreTV.I18n.loc("ui_servers_title"), "SERVERS", "i18n EN ui_servers_title")
+    LibreTV.I18n.setActiveLang("es")
+    assertEq(LibreTV.I18n.loc("ui_guide"), "Guía", "i18n ES ui_guide")
+    LibreTV.I18n.setActiveLang("pt")
+    assertEq(LibreTV.I18n.loc("ui_guide"), "Guia", "i18n PT ui_guide")
+
+    ' 18. hiddenCategories
+    LibreTV.Store.resetHiddenCategories("canais")
+    assertTrue(LibreTV.Store.toggleHiddenCategory("canais", "ARABIC"), "oculta categoria ARABIC")
+    assertEq(LibreTV.Store.hiddenCategories("canais").Count(), 1, "1 categoria oculta")
+    assertTrue(not LibreTV.Store.toggleHiddenCategory("canais", "ARABIC"), "reexibe categoria ARABIC")
+    assertEq(LibreTV.Store.hiddenCategories("canais").Count(), 0, "0 categorias ocultas")
+
+    ' 19. Preferencia de idioma de audio e legenda
+    LibreTV.Store.setPreferredAudioLang("PT")
+    assertEq(LibreTV.Store.preferredAudioLang(), "pt", "preferredAudioLang normaliza")
+    LibreTV.Store.setPreferredSubtitleLang("en")
+    assertEq(LibreTV.Store.preferredSubtitleLang(), "en", "preferredSubtitleLang salva")
+    LibreTV.Store.setPreferredAudioLang("")
+    LibreTV.Store.setPreferredSubtitleLang("")
+
+    ' 20. Watchlist
+    wlEntry = { name: "Demo Movie", source: "s1", section: "filmes", streamId: "900", ext: "mp4" }
+    assertTrue(LibreTV.Store.toggleWatchlist(wlEntry), "adiciona na watchlist")
+    assertTrue(LibreTV.Store.isWatchlisted(wlEntry), "isWatchlisted true")
+    assertTrue(not LibreTV.Store.toggleWatchlist(wlEntry), "remove da watchlist")
+    assertTrue(not LibreTV.Store.isWatchlisted(wlEntry), "isWatchlisted false")
+
+    ' 21. Perfis locais isolam favoritos sem quebrar perfil padrao legado
+    LibreTV.Store.setActiveProfile("")
+    p2 = LibreTV.Store.createProfile("Kids")
+    assertTrue(p2 <> "", "cria perfil Kids")
+    LibreTV.Store.setActiveProfile(p2)
+    LibreTV.Store.toggleWatchlist(wlEntry)
+    assertTrue(LibreTV.Store.isWatchlisted(wlEntry), "watchlist salva no perfil Kids")
+    LibreTV.Store.setActiveProfile("")
+    assertTrue(not LibreTV.Store.isWatchlisted(wlEntry), "perfil principal isolado de Kids")
+    LibreTV.Store.deleteProfile(p2)
+    assertEq(LibreTV.Store.activeProfileId(), "", "volta ao perfil principal")
+
+    ' 22. Busca fuzzy (distancia de edicao <= 1)
+    assertTrue(LibreTV.Text.isFuzzyMatch("barraca", "baraca"), "fuzzy insercao/remocao baraca->barraca")
+    assertTrue(LibreTV.Text.isFuzzyMatch("batman", "batmen"), "fuzzy substituicao batman->batmen")
+    assertTrue(not LibreTV.Text.isFuzzyMatch("batman", "superman"), "fuzzy rejeita palavras distantes")
+
+    ' 23. Xtream Catch-up / Timeshift URL
+    cu = LibreTV.Store.xtreamCatchupUrl("s1", "88", 1700000000, 60, fakeSrc)
+    assertTrue(cu.Instr("/timeshift/u1/p%401/60/") >= 0 and cu.Right(8) = "/88.m3u8", "xtreamCatchupUrl formato")
+
+    ' 24. Auto-refresh schedule
+    LibreTV.Store.setRefreshIntervalHours(0)
+    assertEq(LibreTV.Store.refreshIntervalHours(), 0, "refresh manual padrao")
+    LibreTV.Store.setRefreshIntervalHours(24)
+    assertEq(LibreTV.Store.refreshIntervalHours(), 24, "refresh 24h")
+    LibreTV.Store.setRefreshIntervalHours(0)
+
+    ' 25. Backup export/import (sem senhas)
+    LibreTV.Store.setPreferredAudioLang("es")
+    LibreTV.Store.saveCategoryOrder("series", ["Drama", "Comedy"])
+    bak = LibreTV.Store.exportBackupJson()
+    assertTrue(bak.Instr("password") < 0 and bak.Instr("Drama") >= 0, "exportBackupJson limpo e completo")
+    LibreTV.Store.setPreferredAudioLang("")
+    LibreTV.Store.resetCategoryOrder("series")
+    assertTrue(LibreTV.Store.importBackupJson(bak), "importBackupJson ok")
+    assertEq(LibreTV.Store.preferredAudioLang(), "es", "importBackupJson restaura audioLang")
+    assertEq(LibreTV.Store.categoryOrder("series")[0], "Drama", "importBackupJson restaura ordem")
+    LibreTV.Store.setPreferredAudioLang("")
+    LibreTV.Store.resetCategoryOrder("series")
+
+    ' 26. Apelidos personalizados (nome, numero, capa)
+    LibreTV.Store.setItemAlias("xt:s1:filmes:555", "Barraca 2 (Fix)", "10", "http://img/2.jpg")
+    al = LibreTV.Store.itemAliasFor("xt:s1:filmes:555")
+    assertTrue(al <> invalid and al.name = "Barraca 2 (Fix)" and al.num = "10", "setItemAlias/itemAliasFor")
+    LibreTV.Store.setItemAlias("xt:s1:filmes:555", "", "", "")
+    assertTrue(LibreTV.Store.itemAliasFor("xt:s1:filmes:555") = invalid, "remove itemAlias")
+
+    ' 27. XMLTV parser leve
+    xmlSample = "<tv><programme start=" + chr(34) + "20261223120000 +0000" + chr(34) + " stop=" + chr(34) + "20261223130000 +0000" + chr(34) + " channel=" + chr(34) + "ch1" + chr(34) + "><title>News &amp; Weather</title><desc>Live desk</desc></programme></tv>"
+    nowEp = LibreTV.Xmltv.xmltvEpoch("20261223123000 +0000")
+    xMap = LibreTV.Xmltv.parseXmltv(xmlSample, nowEp)
+    assertTrue(xMap.DoesExist("ch1") and xMap["ch1"].Count() = 1, "parseXmltv encontrou ch1")
+    assertEq(xMap["ch1"][0].title, "News & Weather", "parseXmltv unescape &amp;")
+
+    ' 28. F5: xmltvEpoch respeita offset de fuso (-0300 / +0530)
+    epUtc = LibreTV.Xmltv.xmltvEpoch("20261223200000 +0000")
+    epBr = LibreTV.Xmltv.xmltvEpoch("20261223170000 -0300")
+    epIn = LibreTV.Xmltv.xmltvEpoch("20261224013000 +0530")
+    assertEq(epBr, epUtc, "xmltvEpoch -0300 igual UTC")
+    assertEq(epIn, epUtc, "xmltvEpoch +0530 igual UTC")
+
+    ' 29. F4: desfavoritar Xtream legado remove em vez de duplicar
+    legacyFavUrl = "http://h/movie/u/p/777.mp4"
+    LibreTV.Store.storeWriteList("favorites", [{ name: "Old", url: legacyFavUrl, section: "filmes", source: "s1" }])
+    newFavEntry = { name: "Old", section: "filmes", source: "s1", streamId: "777", ext: "mp4" }
+    assertTrue(not LibreTV.Store.toggleFavorite(newFavEntry, legacyFavUrl), "toggleFavorite remove entrada legada")
+    assertEq(LibreTV.Store.favoritesList().Count(), 0, "favoritos sem duplicata apos remover legado")
+
+    ' 30. F8: exportBackupJson remove URLs com credenciais
+    LibreTV.Store.storeWriteList("favorites", [{ name: "M3U Secret", url: "http://h/live/user123/secretpass/42.m3u8", section: "canais" }])
+    safeBak = LibreTV.Store.exportBackupJson()
+    assertTrue(safeBak.Instr("user123") < 0 and safeBak.Instr("secretpass") < 0, "exportBackupJson omite credenciais da URL")
+    LibreTV.Store.storeDelete("favorites")
+
+    ' 31. BrighterScript: enums, constants, classes, inheritance, template strings, ternary, ??
+    assertEq(LibreTV.Types.SectionKind.movies, "filmes", "enum SectionKind.movies")
+    assertEq(LibreTV.Types.StreamKind.hls, "hls", "enum StreamKind.hls")
+    assertEq(LibreTV.Types.SortMode.rating, "nota", "enum SortMode.rating")
+    assertEq(LibreTV.Types.MAX_PROFILES, 4, "const MAX_PROFILES")
+
+    ch = new LibreTV.Models.LiveChannel("BBC News", "srv1", "105", "", "News")
+    ch.nowText = "Live at 6"
+    assertEq(ch.badgeText(), "#105", "LiveChannel override badgeText")
+    assertEq(ch.displaySummary(), "#105 BBC News — Live at 6", "LiveChannel template displaySummary")
+
+    vod = new LibreTV.Models.VodItem("Arrival", LibreTV.Types.SectionKind.movies, "srv1", "2016", "7.9")
+    assertEq(vod.badgeText(), "2016 · ★ 7.9", "VodItem override badgeText")
+
+    cs = new LibreTV.Models.CompanionState("ABC123", "Roku TV")
+    assertEq(cs.formattedCode(), "ABC-123", "CompanionState formattedCode")
+    assertEq(cs.statusLabel(), "Roku TV (ABC-123)", "CompanionState statusLabel")
+
+    ' 32. Domain models: SourceEntry, ProfileModel, EpgEntry
+    srcX = new LibreTV.Models.SourceEntry({ id: "s1", mode: "xtream", host: "http://example.com:8080///", user: "u", pass: "p" })
+    assertTrue(srcX.isXtream(), "SourceEntry.isXtream")
+    assertTrue(srcX.isConfigured(), "SourceEntry.isConfigured")
+    assertEq(srcX.trimmedHost(), "http://example.com:8080", "SourceEntry.trimmedHost")
+    assertEq(srcX.displayUrl(), "http://example.com:8080", "SourceEntry.displayUrl")
+    assertEq(srcX.shortLabel(), "Xtream · http://example.com:8080///", "SourceEntry.shortLabel")
+    assertEq(srcX.toConfig().id, "s1", "SourceEntry.toConfig")
+    assertTrue(srcX.enabled, "SourceEntry.enabled default true")
+
+    srcOff = new LibreTV.Models.SourceEntry({ id: "s2", mode: "m3u", url: "http://x/list.m3u", enabled: false })
+    assertTrue(not srcOff.isXtream(), "SourceEntry m3u not xtream")
+    assertTrue(not srcOff.enabled, "SourceEntry.enabled preserves false")
+    assertEq(srcOff.shortLabel(), "http://x/list.m3u", "SourceEntry m3u shortLabel")
+
+    srcEmpty = new LibreTV.Models.SourceEntry()
+    assertTrue(not srcEmpty.isConfigured(), "SourceEntry empty not configured")
+    assertEq(srcEmpty.shortLabel(), "Lista sem URL", "SourceEntry empty shortLabel")
+
+    profPrimary = new LibreTV.Models.ProfileModel("", "  Principal  ")
+    assertTrue(profPrimary.isPrimary(), "ProfileModel.isPrimary")
+    assertEq(profPrimary.initial(), "P", "ProfileModel.initial")
+    assertEq(profPrimary.storageKey("favorites"), "favorites", "ProfileModel primary storageKey")
+
+    profKid = new LibreTV.Models.ProfileModel("p2", "kids")
+    assertTrue(not profKid.isPrimary(), "ProfileModel non-primary")
+    assertEq(profKid.initial(), "K", "ProfileModel kid initial")
+    assertEq(profKid.storageKey("favorites"), "p2-favorites", "ProfileModel kid storageKey")
+    assertEq(profKid.toRecord().id, "p2", "ProfileModel.toRecord")
+
+    epg = new LibreTV.Models.EpgEntry("Live News", "Evening bulletin", 1700000000, 1700003600)
+    assertTrue(epg.isValid(), "EpgEntry.isValid")
+    assertTrue(epg.isLiveAt(1700001800), "EpgEntry.isLiveAt inside")
+    assertTrue(not epg.isLiveAt(1700004000), "EpgEntry.isLiveAt after")
+    assertEq(epg.durationMinutes(), 60, "EpgEntry.durationMinutes")
+    assertTrue(epg.timeRange().Instr(":") > 0 and epg.timeRange().Instr("–") > 0, "EpgEntry.timeRange format")
+    assertEq(epg.toItem().startAt, 1700000000, "EpgEntry.toItem startAt")
+
+    epgBad = new LibreTV.Models.EpgEntry("Bad", "", 200, 100)
+    assertTrue(not epgBad.isValid(), "EpgEntry invalid when end <= start")
+    assertEq(epgBad.durationMinutes(), 0, "EpgEntry invalid duration 0")
+    assertEq(epgBad.timeRange(), "", "EpgEntry invalid timeRange empty")
+
+    print `TESTES BRS: ${m.passed.ToStr()} ok, ${m.failed.ToStr()} falhas`
+    if m.failed > 0 then stop
+end sub

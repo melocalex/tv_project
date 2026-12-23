@@ -10,7 +10,6 @@
     <field id="height" type="float" onChange="resize" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/components/TabItem.brs" />
 
   <children>
     <!-- Pele 9-patch: pill (foco), glass_on (temporada na tela) ou nenhuma. -->

@@ -1,0 +1,119 @@
+' Types.bs
+' Enums, interfaces e constantes compartilhadas do LibreTV (BrighterScript).
+
+namespace LibreTV.Types
+
+    const REGISTRY_LIMIT_BYTES = 16384
+    const MAX_PROFILES = 4
+    const MAX_LOADED_LOW_MEM = 4
+    const MAX_LOADED_ITEMS_LOW_MEM = 2000
+    const MAX_LOADED_ITEMS_DEFAULT = 6000
+    const DEFAULT_PAIR_SERVER = "https://libretv-pair.pairing-worker.workers.dev"
+
+    enum SectionKind
+        live = "canais"
+        movies = "filmes"
+        series = "series"
+        music = "musica"
+    end enum
+
+    enum StreamKind
+        hls = "hls"
+        mp4 = "mp4"
+        mkv = "mkv"
+        dash = "dash"
+        ism = "ism"
+        mp3 = "mp3"
+        ts = "ts"
+        unsupported = "unsupported"
+    end enum
+
+    enum SortMode
+        alpha = "nome"
+        reverse = "za"
+        year = "ano"
+        newest = "recentes"
+        rating = "nota"
+        random = "aleatorio"
+    end enum
+
+    interface SourceConfig
+        id as String
+        name as String
+        mode as String
+        enabled as Boolean
+        url as String
+        host as String
+        user as String
+        pass as String
+        epgUrl as String
+    end interface
+
+    interface StoreEntry
+        name as String
+        logo as String
+        url as String
+        group as String
+        section as String
+        source as String
+        streamId as String
+        seriesId as String
+        ext as String
+        streamFormat as String
+        position as Integer
+        duration as Integer
+        key as String
+    end interface
+
+    interface ProfileRecord
+        id as String
+        name as String
+    end interface
+
+    interface AliasRecord
+        name as String
+        num as String
+        poster as String
+    end interface
+
+    interface QualityBadge
+        label as String
+        color as String
+    end interface
+
+    interface DeepLinkResult
+        ok as Boolean
+        contentId as String
+        mediaType as String
+        reason as String
+    end interface
+
+    interface UrlResult
+        body as String
+        code as Integer
+    end interface
+
+    interface M3uEntry
+        name as String
+        logo as String
+        url as String
+        group as String
+        id as String
+        epgId as String
+        sourceId as String
+    end interface
+
+    interface M3uParsed
+        groupOrder as Object
+        groups as Object
+        total as Integer
+    end interface
+
+    interface EpgItem
+        title as String
+        description as String
+        startAt as Integer
+        endAt as Integer
+    end interface
+
+end namespace

@@ -7,6 +7,7 @@ playlists/*.m3u8
 !playlists/demo.m3u
 
 dist/
+node_modules/
 .DS_Store
 
 # Simulador: dependencias e arquivos copiados, todos reconstruiveis.

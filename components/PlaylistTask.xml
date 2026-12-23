@@ -35,11 +35,4 @@
     <field id="forceRefresh" type="boolean" value="false" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/components/PlaylistTask.brs" />
-  <script type="text/brightscript" uri="pkg:/source/M3U.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Store.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Settings.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Net.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Xtream.brs" />
-  <script type="text/brightscript" uri="pkg:/source/Text.brs" />
 </component>

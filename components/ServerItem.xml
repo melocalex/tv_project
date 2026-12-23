@@ -8,7 +8,6 @@
     <field id="listHasFocus" type="boolean" value="false" onChange="onFocusChanged" />
   </interface>
 
-  <script type="text/brightscript" uri="pkg:/components/ServerItem.brs" />
 
   <children>
     <Group id="frame" scaleRotateCenter="[310,38]">
