@@ -682,7 +682,7 @@ end sub
 function defaultPairServer() as String
     saved = prefRead("pairServer", "")
     if saved <> "" then return saved
-    return "https://libretv-pair.workers.dev"
+    return "https://libretv-pair.pairing-worker.workers.dev"
 end function
 
 function generatePairCode() as String

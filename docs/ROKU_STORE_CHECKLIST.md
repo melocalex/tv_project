@@ -20,7 +20,7 @@
 - [x] FHD/HD/SD icons & splash screens declared in `manifest`
 - [x] Trilingual UI (`EN`, `PT-BR`, `ES`) auto-detecting `roDeviceInfo.GetCurrentLocale()`
 - [ ] Run Roku Static Analysis Tool & App Behavior Analysis in Roku Developer Dashboard (target: 0 errors)
-- [ ] Replace placeholder KV namespace ID in `web/pairing-worker/wrangler.toml` and deploy to `https://libretv-pair.workers.dev`
+- [x] `PAIR_KV` namespace created in `web/pairing-worker/wrangler.toml` and Worker deployed to `https://libretv-pair.pairing-worker.workers.dev` (**re-verify TLS propagation + end-to-end phone-to-TV test**)
 - [ ] Verify real hardware (512 MB Roku, `3810X`/`3921X`, 4K Roku TV)
 - [ ] Replace/confirm licensed demo & review streams before Store submission
 

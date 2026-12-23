@@ -22,5 +22,6 @@ content/frases-gemini.json
 
 __pycache__/
 *.pyc
+.wrangler/
 
 tools/simulator/node_modules
