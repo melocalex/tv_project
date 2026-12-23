@@ -257,6 +257,26 @@ sub Main()
     assertTrue(xMap.DoesExist("ch1") and xMap["ch1"].Count() = 1, "parseXmltv encontrou ch1")
     assertEq(xMap["ch1"][0].title, "News & Weather", "parseXmltv unescape &amp;")
 
+    ' 28. F5: xmltvEpoch respeita offset de fuso (-0300 / +0530)
+    epUtc = xmltvEpoch("20261223200000 +0000")
+    epBr = xmltvEpoch("20261223170000 -0300")
+    epIn = xmltvEpoch("20261224013000 +0530")
+    assertEq(epBr, epUtc, "xmltvEpoch -0300 igual UTC")
+    assertEq(epIn, epUtc, "xmltvEpoch +0530 igual UTC")
+
+    ' 29. F4: desfavoritar Xtream legado remove em vez de duplicar
+    legacyFavUrl = "http://h/movie/u/p/777.mp4"
+    storeWriteList("favorites", [{ name: "Old", url: legacyFavUrl, section: "filmes", source: "s1" }])
+    newFavEntry = { name: "Old", section: "filmes", source: "s1", streamId: "777", ext: "mp4" }
+    assertTrue(not toggleFavorite(newFavEntry, legacyFavUrl), "toggleFavorite remove entrada legada")
+    assertEq(favoritesList().Count(), 0, "favoritos sem duplicata apos remover legado")
+
+    ' 30. F8: exportBackupJson remove URLs com credenciais
+    storeWriteList("favorites", [{ name: "M3U Secret", url: "http://h/live/user123/secretpass/42.m3u8", section: "canais" }])
+    safeBak = exportBackupJson()
+    assertTrue(safeBak.Instr("user123") < 0 and safeBak.Instr("secretpass") < 0, "exportBackupJson omite credenciais da URL")
+    storeDelete("favorites")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

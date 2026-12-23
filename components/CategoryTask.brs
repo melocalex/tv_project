@@ -163,7 +163,11 @@ sub loadCategory(source as Object, config as Object)
     firstMs = 0
     for each entry in entries
         if aliases.Count() > 0
-            aKey = xtreamFavoriteKey(source.id, kind, valueTextOf(entry.id))
+            if kind = "series"
+                aKey = seriesFavoriteKey(source.id, valueTextOf(entry.id))
+            else
+                aKey = xtreamFavoriteKey(source.id, kind, valueTextOf(entry.id))
+            end if
             al = aliases[aKey]
             if al <> invalid
                 if al.name <> invalid and al.name <> "" then entry.name = al.name

@@ -698,10 +698,24 @@ function isLowMemoryDevice() as Boolean
     m.lowMemChecked = true
     m.isLowMem = false
     memMon = CreateObject("roAppMemoryMonitor")
-    if memMon <> invalid and FindMemberFunction(memMon, "GetChannelMemoryLimit") <> invalid
-        lim = memMon.GetChannelMemoryLimit()
-        if lim <> invalid and lim.channelAvailableMemory <> invalid and lim.channelAvailableMemory > 0 and lim.channelAvailableMemory < 160000
-            m.isLowMem = true
+    if memMon <> invalid
+        if FindMemberFunction(memMon, "GetChannelMemoryLimit") <> invalid
+            lim = memMon.GetChannelMemoryLimit()
+            if lim <> invalid and lim.maxForegroundMemory <> invalid and lim.maxForegroundMemory > 0
+                ' Trata tanto retorno em KB (512 MB ~<= 260000 KB) quanto em MB (<= 260 MB).
+                if lim.maxForegroundMemory < 2048
+                    m.isLowMem = (lim.maxForegroundMemory <= 260)
+                else
+                    m.isLowMem = (lim.maxForegroundMemory <= 260000)
+                end if
+                return m.isLowMem
+            end if
+        end if
+        if FindMemberFunction(memMon, "GetChannelAvailableMemory") <> invalid
+            availKb = memMon.GetChannelAvailableMemory()
+            if availKb <> invalid and availKb > 0 and availKb < 160000
+                m.isLowMem = true
+            end if
         end if
     end if
     return m.isLowMem
@@ -749,11 +763,27 @@ end sub
 function findKnownDeepLinkItem(contentId as String) as Dynamic
     for each entry in progressList()
         if entry.key = contentId or (entry.seriesId <> invalid and entry.seriesId = contentId)
-            if entry.url <> invalid and entry.url <> "" then return entry
+            resolved = resolveFavoriteUrl(entry)
+            if resolved <> ""
+                out = {}
+                for each k in entry
+                    out[k] = entry[k]
+                end for
+                out.url = resolved
+                return out
+            end if
         end if
     end for
     for each entry in favoritesList()
-        if entry.url <> invalid and entry.url <> "" and mediaKey(entry.url) = contentId then return entry
+        resolved = resolveFavoriteUrl(entry)
+        if resolved <> "" and (mediaKey(resolved) = contentId or (entry.streamId <> invalid and entry.streamId = contentId))
+            out = {}
+            for each k in entry
+                out[k] = entry[k]
+            end for
+            out.url = resolved
+            return out
+        end if
     end for
     return invalid
 end function

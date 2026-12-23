@@ -203,6 +203,7 @@ function buildSections(parsed as Object, favSet as Object, defaultFormat = "hls"
     }
     built = 0
     grandTotal = parsed.total
+    aliases = itemAliasesMap()
 
     for each groupName in parsed.groupOrder
         entries = parsed.groups[groupName]
@@ -212,6 +213,14 @@ function buildSections(parsed as Object, favSet as Object, defaultFormat = "hls"
         row.id = key
         row.title = groupName
         for each entry in entries
+            if aliases.Count() > 0
+                al = aliases[favoriteKey(entry)]
+                if al <> invalid
+                    if al.name <> invalid and al.name <> "" then entry.name = al.name
+                    if al.num <> invalid and al.num <> "" then entry.channelNumber = al.num
+                    if al.poster <> invalid and al.poster <> "" then entry.logo = al.poster
+                end if
+            end if
             appendChannel(row, entry, favSet, defaultFormat, key, entry.sourceId)
             built = built + 1
             if progressNode <> invalid and (built MOD 250) = 0

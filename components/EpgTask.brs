@@ -29,48 +29,57 @@ sub loadSetup()
     end for
 end sub
 
-' Envia em pequenos lotes com timeout curto e cancela se chegar pedido mais novo.
-sub answer(request as Object, port as Object)
-    source = m.sources[request.sourceId]
-    epgCfg = {}
-    for each k in m.config
-        epgCfg[k] = m.config[k]
-    end for
-    if epgCfg.timeoutSeconds = invalid or epgCfg.timeoutSeconds > 5 then epgCfg.timeoutSeconds = 5
+' Envia em pequenos lotes com timeout curto e cancela de forma iterativa
+' (sem recursao) se chegar pedido mais novo durante a navegacao rapida.
+sub answer(initialRequest as Object, port as Object)
+    curReq = initialRequest
+    while curReq <> invalid
+        source = m.sources[curReq.sourceId]
+        epgCfg = {}
+        for each k in m.config
+            epgCfg[k] = m.config[k]
+        end for
+        if epgCfg.timeoutSeconds = invalid or epgCfg.timeoutSeconds > 5 then epgCfg.timeoutSeconds = 5
 
-    out = {}
-    sent = 0
-    total = request.keys.Count()
-    for idx = 0 to total - 1
-        entry = request.keys[idx]
-        outKey = entry.cacheKey
-        if outKey = invalid or outKey = "" then outKey = entry.key
-        if entry.slice <> invalid and entry.slice <> ""
-            out[outKey] = epgSliceListings(entry.slice, epgCfg)
-        else if source <> invalid and source.mode = "xtream"
-            out[outKey] = xtreamShortEpg(source, entry.key, epgCfg, request.limit)
-        else
-            out[outKey] = []
-        end if
-        sent = sent + 1
-
-        pending = port.GetMessage()
-        if pending <> invalid and type(pending) = "roSGNodeEvent"
-            if pending.getField() = "request"
-                m.top.reply = { id: request.id, limit: request.limit, sourceId: request.sourceId, data: out, done: true }
-                answer(pending.getData(), port)
-                return
-            else if pending.getField() = "reload"
-                loadSetup()
+        out = {}
+        sent = 0
+        nextReq = invalid
+        total = curReq.keys.Count()
+        for idx = 0 to total - 1
+            entry = curReq.keys[idx]
+            outKey = entry.cacheKey
+            if outKey = invalid or outKey = "" then outKey = entry.key
+            if entry.slice <> invalid and entry.slice <> ""
+                out[outKey] = epgSliceListings(entry.slice, epgCfg)
+            else if source <> invalid and source.mode = "xtream"
+                out[outKey] = xtreamShortEpg(source, entry.key, epgCfg, curReq.limit)
+            else
+                out[outKey] = []
             end if
-        end if
+            sent = sent + 1
 
-        if sent MOD 3 = 0 and idx < total - 1
-            m.top.reply = { id: request.id, limit: request.limit, sourceId: request.sourceId, data: out, done: false }
-            out = {}
-        end if
-    end for
-    m.top.reply = { id: request.id, limit: request.limit, sourceId: request.sourceId, data: out, done: true }
+            ' Drena mensagens pendentes mantendo apenas o request mais recente.
+            while true
+                pending = port.GetMessage()
+                if pending = invalid then exit while
+                if type(pending) = "roSGNodeEvent"
+                    if pending.getField() = "request"
+                        nextReq = pending.getData()
+                    else if pending.getField() = "reload"
+                        loadSetup()
+                    end if
+                end if
+            end while
+            if nextReq <> invalid then exit for
+
+            if sent MOD 3 = 0 and idx < total - 1
+                m.top.reply = { id: curReq.id, limit: curReq.limit, sourceId: curReq.sourceId, data: out, done: false }
+                out = {}
+            end if
+        end for
+        m.top.reply = { id: curReq.id, limit: curReq.limit, sourceId: curReq.sourceId, data: out, done: true }
+        curReq = nextReq
+    end while
 end sub
 
 ' Fatia de um canal: s/e em epoch UTC, t titulo, d descricao.

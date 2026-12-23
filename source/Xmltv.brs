@@ -14,7 +14,19 @@ function xmltvEpoch(stamp as String) as Integer
     iso = yr.ToStr() + "-" + Right("0" + mo.ToStr(), 2) + "-" + Right("0" + dy.ToStr(), 2) + "T" + Right("0" + hr.ToStr(), 2) + ":" + Right("0" + mn.ToStr(), 2) + ":" + Right("0" + sc.ToStr(), 2) + "Z"
     dt = CreateObject("roDateTime")
     dt.FromISO8601String(iso)
-    return dt.AsSeconds()
+    utc = dt.AsSeconds()
+    ' Ajusta pelo offset opcional [+-]HHMM (ex.: "20261223200000 -0300").
+    if stamp.Len() >= 19
+        tail = stamp.Mid(14).Trim()
+        if tail.Len() >= 5 and (tail.Left(1) = "+" or tail.Left(1) = "-")
+            sign = 1
+            if tail.Left(1) = "-" then sign = -1
+            oh = tail.Mid(1, 2).ToInt()
+            om = tail.Mid(3, 2).ToInt()
+            utc = utc - (sign * (oh * 3600 + om * 60))
+        end if
+    end if
+    return utc
 end function
 
 function xmlUnescape(text as String) as String

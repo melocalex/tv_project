@@ -1061,8 +1061,13 @@ sub onRenameItemDone(event as Object)
     closeDialog()
     if choice = 0 and m.renameTarget <> invalid
         key = favoriteKey(buildStoreEntry(m.renameTarget))
-        setItemAlias(key, val, valueOrEmpty(m.renameTarget.channelNumber), "")
-        if val <> "" then m.renameTarget.title = val
+        if val = ""
+            setItemAlias(key, "", "", "")
+            m.hintLabel.text = loc("opt_rename_cleared")
+        else
+            setItemAlias(key, val, valueOrEmpty(m.renameTarget.channelNumber), "")
+            m.renameTarget.title = val
+        end if
         updateListPoster()
         updatePreview()
     end if

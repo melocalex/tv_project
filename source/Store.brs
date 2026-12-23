@@ -272,14 +272,19 @@ function favoritesSet() as Object
     return set
 end function
 
-' Devolve true quando o canal passou a ser favorito.
-function toggleFavorite(entry as Object) as Boolean
+' Devolve true quando o canal passou a ser favorito. legacyUrl remove entradas
+' Xtream salvas antes da migracao (que guardavam apenas a URL sem streamId).
+function toggleFavorite(entry as Object, legacyUrl = "" as String) as Boolean
     list = favoritesList()
     key = favoriteKey(entry)
     if key = "" then return false
     found = -1
     for index = 0 to list.Count() - 1
-        if favoriteKey(list[index]) = key
+        item = list[index]
+        if favoriteKey(item) = key
+            found = index
+            exit for
+        else if legacyUrl <> "" and item.url <> invalid and item.url = legacyUrl
             found = index
             exit for
         end if
@@ -721,12 +726,28 @@ sub setRefreshIntervalHours(hours as Integer)
     end if
 end sub
 
+' Remove URLs (que podem conter credenciais em listas M3U ou legadas) do backup.
+function sanitizeEntriesForBackup(list as Object) as Object
+    out = []
+    if list = invalid then return out
+    for each item in list
+        if type(item) = "roAssociativeArray"
+            clean = {}
+            for each k in item
+                if LCase(k) <> "url" then clean[k] = item[k]
+            end for
+            out.Push(clean)
+        end if
+    end for
+    return out
+end function
+
 ' Exporta/importa preferencias, favoritos, watchlist e organizacao (SEM credenciais).
 function exportBackupJson() as String
     payload = {
         version: 1,
-        favorites: favoritesList(),
-        watchlist: watchlistList(),
+        favorites: sanitizeEntriesForBackup(favoritesList()),
+        watchlist: sanitizeEntriesForBackup(watchlistList()),
         ordCanais: categoryOrder("canais"),
         ordFilmes: categoryOrder("filmes"),
         ordSeries: categoryOrder("series"),

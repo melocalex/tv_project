@@ -959,7 +959,7 @@ function toggleFavoriteOf(item as Dynamic) as Boolean
     else
         entry.url = item.url
     end if
-    nowFavorite = toggleFavorite(entry)
+    nowFavorite = toggleFavorite(entry, valueOrEmpty(item.url))
     if m.storeWriteFailed = true
         m.storeWriteFailed = false
         m.hintLabel.text = loc("ui_fav_full")
