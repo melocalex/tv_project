@@ -395,6 +395,16 @@ sub Main()
     assertTrue(LibreTV.Playback.shouldResetRetries(100, 220), "shouldResetRetries true at 120s")
     assertTrue(not LibreTV.Playback.shouldResetRetries(0, 500), "shouldResetRetries false when inactive")
 
+    ' 36. M3U header url-tvg / x-tvg-url
+    assertEq(LibreTV.M3U.parseHeaderTvgUrl("#EXTM3U url-tvg=" + chr(34) + "https://epg.example/guide.xml" + chr(34)), "https://epg.example/guide.xml", "url-tvg double quotes")
+    assertEq(LibreTV.M3U.parseHeaderTvgUrl("#EXTM3U x-tvg-url='http://epg.example/a.xml'"), "http://epg.example/a.xml", "x-tvg-url single quotes")
+    assertEq(LibreTV.M3U.parseHeaderTvgUrl("#EXTM3U url-tvg=" + chr(34) + "ftp://bad/a, https://ok1.example/e.xml;https://ok2.example/e.xml" + chr(34)), "https://ok1.example/e.xml", "url-tvg skips invalid and picks first valid")
+    assertEq(LibreTV.M3U.parseHeaderTvgUrl("#EXTM3U x-tvg-url='https://space1.example/g.xml https://space2.example/g.xml'"), "https://space1.example/g.xml", "x-tvg-url space separated")
+    assertEq(LibreTV.M3U.parseHeaderTvgUrl("#EXTM3U"), "", "no tvg url")
+    assertEq(LibreTV.M3U.parseHeaderTvgUrl("#EXTM3U url-tvg='javascript:alert(1),not-a-url'"), "", "invalid tvg urls")
+    pWithTvg = LibreTV.M3U.parseM3U("#EXTM3U x-tvg-url='https://guide.example/tv.xml'" + chr(10) + "#EXTINF:-1,Ch1" + chr(10) + "http://h/live/1.m3u8")
+    assertEq(pWithTvg.epgUrl, "https://guide.example/tv.xml", "parseM3U extracts header epgUrl")
+
     print `TESTES BRS: ${m.passed.ToStr()} ok, ${m.failed.ToStr()} falhas`
     if m.failed > 0 then stop
 end sub

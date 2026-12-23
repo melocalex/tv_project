@@ -140,7 +140,15 @@ sub fetchEpgIndexes(sources as Dynamic)
 end sub
 
 sub onEpgIndexStatus(event as Object)
-    if event.getData() <> "ok" then return
+    status = event.getData()
+    if status = "too_large"
+        m.hintLabel.text = LibreTV.I18n.loc("epg_skipped_large")
+        return
+    else if status = "unsupported_format"
+        m.hintLabel.text = LibreTV.I18n.loc("epg_skipped_fmt")
+        return
+    end if
+    if status <> "ok" then return
     task = event.getRoSGNode()
     m.epgIndexes[task.sourceId] = task.epgIndex
     ' O canal em foco pode ter chegado antes do indice: pede o EPG de novo.

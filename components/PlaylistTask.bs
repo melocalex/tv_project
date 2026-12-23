@@ -82,10 +82,12 @@ sub runLoad()
                 if result.fromCache then usedCache = true
                 labels.Push(source.name)
                 m.top.progressInfo = { stage: "parse", source: source.name, done: 0, total: 0, pct: 20 }
-                mergeParsed(merged, LibreTV.M3U.parseM3U(result.text, m.top), source.id)
-                ' Lista com EPG fatiado (indice JSON opcional do usuario).
-                if (source?.epgUrl ?? "") <> ""
-                    epgSources.Push({ sourceId: source.id, epgUrl: source.epgUrl })
+                parsedM3u = LibreTV.M3U.parseM3U(result.text, m.top)
+                mergeParsed(merged, parsedM3u, source.id)
+                ' URL digitada pelo usuario sempre vence o cabecalho url-tvg/x-tvg-url.
+                chosenEpg = (source?.epgUrl ?? "") <> "" ? source.epgUrl : (parsedM3u?.epgUrl ?? "")
+                if chosenEpg <> ""
+                    epgSources.Push({ sourceId: source.id, epgUrl: chosenEpg })
                 end if
             end if
         end if

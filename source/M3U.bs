@@ -16,7 +16,7 @@ namespace LibreTV.M3U
         attrPattern = `([a-zA-Z0-9_\-]+)\s*=\s*${quote}([^${quote}]*)${quote}`
         reAttr = CreateObject("roRegex", attrPattern, "")
 
-        result = { groupOrder: [], groups: {}, total: 0 }
+        result = { groupOrder: [], groups: {}, total: 0, epgUrl: "" }
         pending = invalid
         extGroup = ""
         lines = text.Replace(chr(13), chr(10)).Split(chr(10))
@@ -28,7 +28,9 @@ namespace LibreTV.M3U
             lineIdx = lineIdx + 1
             line = rawLine.Trim()
             if line <> ""
-                if line.Left(8) = "#EXTINF:"
+                if LCase(line.Left(7)) = "#extm3u"
+                    if result.epgUrl = "" then result.epgUrl = parseHeaderTvgUrl(line)
+                else if line.Left(8) = "#EXTINF:"
                     pending = parseExtInf(line.Mid(8), reAttr, quote)
                 else if line.Left(8) = "#EXTGRP:"
                     extGroup = line.Mid(8).Trim()
@@ -56,6 +58,77 @@ namespace LibreTV.M3U
         end for
 
         return result
+    end function
+
+    ' Le atributo de cabecalho #EXTM3U ou #EXTINF com aspas duplas ou simples.
+    function extractHeaderAttr(line as String, attrName as String) as String
+        if line = invalid or line = "" or attrName = "" then return ""
+        low = LCase(line)
+        target = LCase(attrName)
+        posIdx = 0
+        while true
+            found = low.Instr(posIdx, target)
+            if found < 0 then return ""
+            prevOk = (found = 0)
+            if not prevOk
+                prevCh = low.Mid(found - 1, 1)
+                prevOk = (prevCh = " " or prevCh = "," or prevCh = chr(9))
+            end if
+            if prevOk
+                cursor = found + target.Len()
+                while cursor < line.Len() and (line.Mid(cursor, 1) = " " or line.Mid(cursor, 1) = chr(9))
+                    cursor = cursor + 1
+                end while
+                if cursor < line.Len() and line.Mid(cursor, 1) = "="
+                    cursor = cursor + 1
+                    while cursor < line.Len() and (line.Mid(cursor, 1) = " " or line.Mid(cursor, 1) = chr(9))
+                        cursor = cursor + 1
+                    end while
+                    if cursor < line.Len()
+                        delim = line.Mid(cursor, 1)
+                        if delim = chr(34) or delim = "'"
+                            endQ = line.Instr(cursor + 1, delim)
+                            if endQ > cursor then return line.Mid(cursor + 1, endQ - cursor - 1).Trim()
+                            return ""
+                        else
+                            endTok = cursor
+                            while endTok < line.Len()
+                                ch = line.Mid(endTok, 1)
+                                if ch = " " or ch = "," or ch = chr(9) then exit while
+                                endTok = endTok + 1
+                            end while
+                            return line.Mid(cursor, endTok - cursor).Trim()
+                        end if
+                    end if
+                end if
+            end if
+            posIdx = found + 1
+        end while
+    end function
+
+    function isValidHttpUrl(url as String) as Boolean
+        clean = LCase(url.Trim())
+        if clean.Left(7) <> "http://" and clean.Left(8) <> "https://" then return false
+        rest = clean.Left(8) = "https://" ? clean.Mid(8) : clean.Mid(7)
+        if rest = "" then return false
+        slash = rest.Instr("/")
+        hostPart = slash >= 0 ? rest.Left(slash) : rest
+        return hostPart.Instr(".") >= 0 or hostPart.Instr(":") >= 0
+    end function
+
+    ' Extrai a primeira URL http(s) valida de url-tvg ou x-tvg-url no #EXTM3U.
+    function parseHeaderTvgUrl(headerLine as String) as String
+        for each attr in ["url-tvg", "x-tvg-url"]
+            raw = extractHeaderAttr(headerLine, attr)
+            if raw <> ""
+                normalized = raw.Replace(",", " ").Replace(";", " ")
+                for each token in normalized.Split(" ")
+                    cand = token.Trim()
+                    if cand <> "" and isValidHttpUrl(cand) then return cand
+                end for
+            end if
+        end for
+        return ""
     end function
 
     ' Recebe o que vem depois de "#EXTINF:", ou seja duracao, atributos e nome.

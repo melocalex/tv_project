@@ -42,7 +42,7 @@ namespace LibreTV.Xmltv
     function parseXmltv(xml as String, nowEpoch = 0 as Integer, maxEntriesPerChannel = 12 as Integer) as Object
         out = {}
         if xml = invalid or xml = "" then return out
-        if xml.Len() > 6000000 then return out
+        if xml.Len() > 4194304 then return out
         if nowEpoch <= 0 then nowEpoch = CreateObject("roDateTime").AsSeconds()
         winStart = nowEpoch - 21600
         winEnd = nowEpoch + 86400
