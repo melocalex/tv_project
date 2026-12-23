@@ -37,13 +37,13 @@ const ALLOWED_KEYS = new Set([
   "mute",
 ]);
 const ALLOWED_SECTIONS = new Set(["canais", "filmes", "series"]);
-const ALLOWED_BROWSE = new Set(["canais", "filmes", "series", "favorites", "recents", "continue"]);
+const ALLOWED_BROWSE = new Set(["canais", "filmes", "series", "musica", "favorites", "recents", "continue"]);
 const BUCKET_RE = /^[a-z0-9._-]{1,32}$/;
 const TOKEN_RE = /^[A-Za-z0-9_-]{12,64}$/;
 const MAX_PAIR_BYTES = 8192;
 const MAX_CHECK_BYTES = 4096;
 const MAX_CMD_BYTES = 2048;
-const MAX_RESULTS_BYTES = 32768;
+const MAX_RESULTS_BYTES = 40960;
 const MAX_SESSION_BYTES = 2048;
 const MAX_EVENT_BYTES = 512;
 
@@ -267,10 +267,11 @@ export default {
           const section = String(body.section || "filmes").trim().toLowerCase();
           if (!ALLOWED_BROWSE.has(section)) return json({ error: "Invalid section" }, 400, cors);
           const hasIdx = body.categoryIdx !== undefined && body.categoryIdx !== null && body.categoryIdx !== "";
+          const parsedIdx = hasIdx ? parseInt(body.categoryIdx, 10) : -1;
           cmd = {
             action: "browse",
             section,
-            categoryIdx: hasIdx ? Math.max(0, parseInt(body.categoryIdx, 10) || 0) : -1,
+            categoryIdx: Number.isNaN(parsedIdx) ? -1 : Math.max(-1, parsedIdx),
             ts: Date.now(),
           };
         } else if (action === "series_detail") {
@@ -361,7 +362,7 @@ export default {
           episode: String(it.episode || "").trim().slice(0, 12),
           duration: String(it.duration || "").trim().slice(0, 24),
         });
-        const items = (Array.isArray(body.items) ? body.items.slice(0, 30) : [])
+        const items = (Array.isArray(body.items) ? body.items.slice(0, 36) : [])
           .filter((it) => it && typeof it === "object")
           .map(sanitizeItem)
           .filter((it) => it.title);
@@ -1097,17 +1098,26 @@ const HTML_PAGE = `<!doctype html>
   .brand { display: inline-flex; align-items: center; gap: 8px; }
   .brand img { width: 26px; height: 26px; border-radius: 7px; object-fit: cover; display: block; }
   .brand h1, .brand .bname { font-size: 16.5px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
-  .langs {
-    display: inline-flex; border: 1px solid var(--line); border-radius: 8px;
-    overflow: hidden; background: var(--surface);
+  .lang-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--line); border-radius: 10px;
+    background: var(--surface); color: var(--text);
+    font-size: 12.5px; font-weight: 600;
+    padding: 6px 10px; min-height: 36px; cursor: pointer;
   }
-  .langs button {
-    border: 0; border-right: 1px solid var(--line); background: transparent;
-    color: var(--muted); font-size: 11px; font-weight: 600;
-    padding: 5px 8px; min-height: 30px; cursor: pointer;
+  .lang-btn:hover { background: var(--surface-2); }
+  .flag-svg { width: 20px; height: 14px; border-radius: 3px; flex: 0 0 20px; display: block; box-shadow: 0 0 0 1px rgba(255,255,255,0.08); }
+  .lang-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  .lang-opt {
+    width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--line);
+    background: var(--bg); color: var(--text); cursor: pointer; text-align: left;
   }
-  .langs button:last-child { border-right: 0; }
-  .langs button.on { background: var(--surface-2); color: var(--text); }
+  .lang-opt.on { border-color: var(--accent); background: var(--accent-soft); }
+  .lang-opt-left { display: flex; align-items: center; gap: 12px; }
+  .lang-opt strong { font-size: 14.5px; display: block; }
+  .lang-opt small { font-size: 11.5px; color: var(--muted); }
+  .lang-check { color: var(--accent); font-weight: 700; font-size: 16px; }
 
   .link-btn {
     background: none; border: 0; padding: 4px 2px; color: var(--accent);
@@ -1538,11 +1548,11 @@ const HTML_PAGE = `<!doctype html>
         <img src="/logo.jpg" alt="LibreTV" width="26" height="26" />
         <h1>LibreTV</h1>
       </div>
-      <div class="langs" role="group" aria-label="Language">
-        <button type="button" id="l-pt">PT</button>
-        <button type="button" id="l-es">ES</button>
-        <button type="button" id="l-en">EN</button>
-      </div>
+      <button type="button" class="lang-btn" id="btnLang" aria-haspopup="dialog" aria-label="Change language">
+        <span id="curFlag"></span>
+        <span id="curLangCode">EN</span>
+        <span style="color:var(--muted);font-size:10px" aria-hidden="true">▾</span>
+      </button>
     </header>
 
     <!-- PAIRING FLOW -->
@@ -1779,10 +1789,18 @@ const HTML_PAGE = `<!doctype html>
           <button type="button" class="pill on" data-sec="filmes" id="bFilmes"></button>
           <button type="button" class="pill" data-sec="series" id="bSeries"></button>
           <button type="button" class="pill" data-sec="canais" id="bCanais"></button>
+          <button type="button" class="pill" data-sec="musica" id="bMusica"></button>
         </div>
         <div class="inline-row hidden" id="catCrumbWrap" style="margin-bottom:8px">
           <button type="button" class="link-btn" id="btnCatBack"></button>
           <span class="hint" id="catCrumb" style="margin:0"></span>
+        </div>
+        <div class="pills hidden" id="browseTools" style="margin-bottom:10px">
+          <button type="button" class="pill on" data-sort="az" id="sAz"></button>
+          <button type="button" class="pill" data-sort="year" id="sYear"></button>
+          <button type="button" class="pill" data-sort="rating" id="sRating"></button>
+          <button type="button" class="pill" data-sort="rand" id="sRand"></button>
+          <button type="button" class="pill" id="btnPlayRandom" style="border-color:var(--accent);color:var(--accent)"></button>
         </div>
         <div class="cat-list" id="catList"></div>
         <div class="poster-grid hidden" id="browseGrid"></div>
@@ -1866,6 +1884,15 @@ const HTML_PAGE = `<!doctype html>
   </div>
 </div>
 
+<!-- Language Picker Sheet (with crisp SVG flags for all platforms) -->
+<div class="modal hidden" id="langModal" role="dialog" aria-modal="true" aria-labelledby="tLangTitle">
+  <div class="sheet">
+    <h3 class="sheet-title" id="tLangTitle" style="margin-bottom:12px">Language</h3>
+    <div class="lang-list" id="langList"></div>
+    <button type="button" class="btn-secondary" id="btnCloseLang"></button>
+  </div>
+</div>
+
 <!-- Camera QR Scanner -->
 <div class="modal hidden" id="qrModal" role="dialog" aria-modal="true">
   <div class="sheet" style="text-align:center">
@@ -1882,7 +1909,7 @@ const AV_COLORS = ["#38bdf8", "#818cf8", "#34d399", "#fbbf24"];
 
 const T = {
   pt: {
-    aside1: "Digite ou escaneie o código da TV", aside2: "Escolha Xtream ou M3U", aside3: "Teste e envie para a TV",
+    aside1: "Digite ou escaneie o código da TV", aside2: "Escolha Xtream ou M3U", aside3: "Teste e envie para a TV", langTitle: "Idioma",
     asideQr: "Escaneie para abrir já conectado.",
     trust: "Credenciais trafegam via HTTPS, códigos expiram em 5 min e são apagados na 1ª leitura. O salvamento local usa localStorage do navegador (não criptografado).",
     pairChip: "TV:", edit: "Trocar",
@@ -1909,8 +1936,9 @@ const T = {
     dashSettings: "Conexão", reconnect: "Atualizar", connected: "Conectado", waitingTv: "Aguardando TV...",
     profiles: "Perfis na TV", newProf: "Novo perfil", profPrompt: "Nome do novo perfil (máx. 4):",
     quickLists: "Sua biblioteca", qCont: "Continuar", qFav: "Favoritos", qRec: "Recentes",
-    bFilmes: "Filmes", bSeries: "Séries", bCanais: "Ao Vivo", categories: "Categorias",
-    searchPh: "Buscar filmes, séries ou canais...", searchBtn: "Buscar",
+    bFilmes: "Filmes", bSeries: "Séries", bCanais: "Ao Vivo", bMusica: "Música", categories: "Categorias",
+    sortAz: "A–Z", sortYear: "Ano", sortRating: "Nota", sortRand: "Aleatório", playRandom: "▶ Sortear",
+    searchPh: "Buscar filmes, séries...", searchBtn: "Buscar",
     kChUp: "Canal −", kChDown: "Canal +", newPlaylist: "Enviar outra lista", disconnect: "Desconectar",
     playOnTv: "Tocar na TV", loading: "Carregando da TV...", empty: "Nada encontrado aqui.",
     sentPlay: "Reproduzindo na TV: ", sessExpired: "Sessão expirada ou desconectada. Reconecte na TV.",
@@ -1923,7 +1951,7 @@ const T = {
     badHttp: "Erro HTTP {s}.", badTimeout: "Tempo esgotado.", badReach: "Servidor inacessível."
   },
   es: {
-    aside1: "Escribe o escanea el código de la TV", aside2: "Elige Xtream o M3U", aside3: "Prueba y envía a la TV",
+    aside1: "Escribe o escanea el código de la TV", aside2: "Elige Xtream o M3U", aside3: "Prueba y envía a la TV", langTitle: "Idioma",
     asideQr: "Escanea para abrir conectado.",
     trust: "Credenciales viajan por HTTPS, los códigos expiran en 5 min y se borran al leerse. El guardado local usa localStorage (no cifrado).",
     pairChip: "TV:", edit: "Cambiar",
@@ -1950,8 +1978,9 @@ const T = {
     dashSettings: "Conexión", reconnect: "Actualizar", connected: "Conectado", waitingTv: "Esperando TV...",
     profiles: "Perfiles en la TV", newProf: "Nuevo perfil", profPrompt: "Nombre del nuevo perfil (máx. 4):",
     quickLists: "Tu biblioteca", qCont: "Seguir viendo", qFav: "Favoritos", qRec: "Recientes",
-    bFilmes: "Películas", bSeries: "Series", bCanais: "En Vivo", categories: "Categorías",
-    searchPh: "Buscar películas, series o canales...", searchBtn: "Buscar",
+    bFilmes: "Películas", bSeries: "Series", bCanais: "En Vivo", bMusica: "Música", categories: "Categorías",
+    sortAz: "A–Z", sortYear: "Año", sortRating: "Nota", sortRand: "Al azar", playRandom: "▶ Azar",
+    searchPh: "Buscar películas, series...", searchBtn: "Buscar",
     kChUp: "Canal −", kChDown: "Canal +", newPlaylist: "Enviar otra lista", disconnect: "Desconectar",
     playOnTv: "Ver en TV", loading: "Cargando desde la TV...", empty: "Sin resultados.",
     sentPlay: "Reproduciendo en TV: ", sessExpired: "Sesión expirada o desconectada.",
@@ -1964,7 +1993,7 @@ const T = {
     badHttp: "Error HTTP {s}.", badTimeout: "Tiempo agotado.", badReach: "Servidor inaccesible."
   },
   en: {
-    aside1: "Enter or scan TV pairing code", aside2: "Choose Xtream or M3U", aside3: "Test and send to TV",
+    aside1: "Enter or scan TV pairing code", aside2: "Choose Xtream or M3U", aside3: "Test and send to TV", langTitle: "Language",
     asideQr: "Scan to open pre-paired.",
     trust: "Credentials travel over HTTPS, pairing codes expire in 5 min and delete on first read. Saving locally uses unencrypted browser localStorage.",
     pairChip: "TV:", edit: "Change",
@@ -1991,8 +2020,9 @@ const T = {
     dashSettings: "Connection", reconnect: "Refresh", connected: "Connected", waitingTv: "Waiting for TV...",
     profiles: "TV Profiles", newProf: "New profile", profPrompt: "New profile name (max 4):",
     quickLists: "Your library", qCont: "Continue", qFav: "Favorites", qRec: "Recent",
-    bFilmes: "Movies", bSeries: "Series", bCanais: "Live TV", categories: "Categories",
-    searchPh: "Search movies, series or live TV...", searchBtn: "Search",
+    bFilmes: "Movies", bSeries: "Series", bCanais: "Live TV", bMusica: "Music", categories: "Categories",
+    sortAz: "A–Z", sortYear: "Year", sortRating: "Rating", sortRand: "Shuffle", playRandom: "▶ Random",
+    searchPh: "Search movies, series...", searchBtn: "Search",
     kChUp: "Ch −", kChDown: "Ch +", newPlaylist: "Send another playlist", disconnect: "Disconnect",
     playOnTv: "Play on TV", loading: "Loading from TV...", empty: "Nothing found here.",
     sentPlay: "Playing on TV: ", sessExpired: "Session expired or disconnected.",
@@ -2003,12 +2033,110 @@ const T = {
     okXt: "Connected ({ms} ms)", okExp: " · exp {d}", okCon: " · {a}/{m}", okM3u: "Valid M3U ({ms} ms)",
     badAuth: "Username or password rejected.", badM3u: "Responded (HTTP {s}), not M3U.",
     badHttp: "HTTP {s} error.", badTimeout: "Timed out.", badReach: "Server unreachable."
+  },
+  fr: {
+    aside1: "Saisissez ou scannez le code TV", aside2: "Choisissez Xtream ou M3U", aside3: "Testez et envoyez sur la TV", langTitle: "Langue",
+    asideQr: "Scannez pour ouvrir déjà connecté.",
+    trust: "Identifiants transmis en HTTPS, codes expirant après 5 min et supprimés à la 1re lecture. La sauvegarde locale utilise localStorage (non chiffré).",
+    pairChip: "TV :", edit: "Changer",
+    savedBadge: "Connexion enregistrée dans ce navigateur", forget: "Oublier",
+    useSaved: "Utiliser", editSaved: "Modifier",
+    st1: "Code", st2: "Type", st3: "Envoyer",
+    s1Title: "Code de la TV", s1Desc: "Dans LibreTV : Réglages → Associer par téléphone.", s1Hint: "6 lettres ou chiffres",
+    paste: "Coller", scanQr: "Scanner le QR Code TV", qrModal: "Visez le QR Code sur la TV", close: "Fermer",
+    s2Title: "Type de liste", s2Desc: "Choisissez le format de votre fournisseur.",
+    xtDesc: "Catégories, affiches, séries et catch-up", m3uDesc: "Lien unique .m3u ou .m3u8",
+    s3Title: "Détails de la liste", s3Desc: "Collez un lien Xtream complet pour tout remplir.",
+    host: "Serveur", user: "Utilisateur", pass: "Mot de passe", show: "Voir", hide: "Masquer", url: "Lien M3U",
+    smart: "Lien Xtream détecté et rempli.", smartUndo: "Utiliser M3U",
+    testPrompt: "Optionnel : tester avant d'envoyer", testBtn: "Tester serveur", testing: "Test...",
+    adv: "Avancé (nom, EPG, TMDB)", name: "Nom (optionnel)", namePh: "Ma liste",
+    epg: "EPG — XMLTV ou JSON (optionnel)", epgHint: "Vide = EPG natif Xtream.",
+    tmdb: "Jeton TMDB temporaire (non sauvegardé)", tmdbHint: "Envoyé une seule fois à la TV.",
+    remember: "Mémoriser ma connexion",
+    rememberNote: "Opt-in : stocke protocole, serveur, identifiant, mot de passe et EPG en localStorage (non chiffré, ce navigateur uniquement). Codes et sessions jamais stockés.",
+    next: "Continuer", back: "Retour", send: "Envoyer sur la TV", sending: "Envoi...",
+    waitTitle: "Envoyé sur la TV", waitBody: "En attente de lecture par la TV et de la session authentifiée.",
+    expTitle: "Code expiré", expBody: "Ce code de 5 minutes a expiré. Générez-en un nouveau sur la TV.",
+    openDash: "Ouvrir le panneau TV", retryNew: "Nouveau code", sendAnother: "Modifier / renvoyer", copyLink: "Copier le lien", copied: "Copié !",
+    dashSettings: "Connexion", reconnect: "Actualiser", connected: "Connecté", waitingTv: "En attente TV...",
+    profiles: "Profils TV", newProf: "Nouveau profil", profPrompt: "Nom du nouveau profil (max 4) :",
+    quickLists: "Votre bibliothèque", qCont: "Reprendre", qFav: "Favoris", qRec: "Récents",
+    bFilmes: "Films", bSeries: "Séries", bCanais: "Direct", bMusica: "Musique", categories: "Catégories",
+    sortAz: "A–Z", sortYear: "Année", sortRating: "Note", sortRand: "Hasard", playRandom: "▶ Hasard",
+    searchPh: "Rechercher films, séries...", searchBtn: "Chercher",
+    kChUp: "Chaîne −", kChDown: "Chaîne +", newPlaylist: "Envoyer une autre liste", disconnect: "Déconnecter",
+    playOnTv: "Lire sur la TV", loading: "Chargement...", empty: "Aucun résultat.",
+    sentPlay: "Lecture sur la TV : ", sessExpired: "Session expirée ou déconnectée.",
+    nHome: "Accueil", nBrowse: "Explorer", nSearch: "Recherche", nRemote: "Contrôle",
+    errCode: "Saisissez les 6 caractères affichés sur la TV.", errHost: "Serveur invalide.",
+    errUser: "Saisissez l'utilisateur.", errPass: "Saisissez le mot de passe.", errUrl: "Saisissez le lien M3U.",
+    errEpg: "L'EPG doit commencer par http:// ou https://.", errNet: "Échec de connexion.",
+    okXt: "Connecté ({ms} ms)", okExp: " · exp. {d}", okCon: " · {a}/{m}", okM3u: "M3U valide ({ms} ms)",
+    badAuth: "Identifiant ou mot de passe refusé.", badM3u: "Réponse (HTTP {s}), pas un M3U.",
+    badHttp: "Erreur HTTP {s}.", badTimeout: "Délai dépassé.", badReach: "Serveur inaccessible."
+  },
+  de: {
+    aside1: "TV-Code eingeben oder scannen", aside2: "Xtream oder M3U wählen", aside3: "Testen und an TV senden", langTitle: "Sprache",
+    asideQr: "Scannen zum sofortigen Verbinden.",
+    trust: "Zugangsdaten über HTTPS, Codes laufen nach 5 Min. ab und werden beim Lesen gelöscht. Lokales Speichern nutzt unverschlüsseltes localStorage.",
+    pairChip: "TV:", edit: "Ändern",
+    savedBadge: "Verbindung in diesem Browser gespeichert", forget: "Vergessen",
+    useSaved: "Nutzen", editSaved: "Bearbeiten",
+    st1: "Code", st2: "Typ", st3: "Senden",
+    s1Title: "TV-Code eingeben", s1Desc: "In LibreTV: Einstellungen → Mit Handy koppeln.", s1Hint: "6 Buchstaben oder Zahlen",
+    paste: "Einfügen", scanQr: "TV-QR-Code scannen", qrModal: "Kamera auf den QR-Code richten", close: "Schließen",
+    s2Title: "Playlist-Typ", s2Desc: "Wähle das Format deines Anbieters.",
+    xtDesc: "Kategorien, Cover, Serien & Catch-up", m3uDesc: "Einzelner .m3u oder .m3u8 Link",
+    s3Title: "Verbindungsdaten", s3Desc: "Vollständigen Xtream-Link einfügen zum Auto-Ausfüllen.",
+    host: "Server", user: "Benutzer", pass: "Passwort", show: "Zeigen", hide: "Ausbl.", url: "M3U-Link",
+    smart: "Xtream-Link erkannt und ausgefüllt.", smartUndo: "M3U nutzen",
+    testPrompt: "Optional: vor dem Senden testen", testBtn: "Server testen", testing: "Teste...",
+    adv: "Erweitert (Name, EPG, TMDB)", name: "Name (optional)", namePh: "Meine Liste",
+    epg: "EPG — XMLTV oder JSON (optional)", epgHint: "Leer = integriertes Xtream-EPG.",
+    tmdb: "Temporäres TMDB-Token (nicht gespeichert)", tmdbHint: "Wird nur einmal an die TV gesendet.",
+    remember: "Verbindung merken",
+    rememberNote: "Opt-in: speichert Protokoll, Server, Benutzer, Passwort & EPG unverschlüsselt im localStorage dieses Browsers. Codes und Sessions nie.",
+    next: "Weiter", back: "Zurück", send: "An TV senden", sending: "Sende...",
+    waitTitle: "An TV gesendet", waitBody: "Warte auf TV, um die Playlist zu lesen und die Sitzung zu starten.",
+    expTitle: "Code abgelaufen", expBody: "Dieser 5-Minuten-Code ist abgelaufen. Erstelle einen neuen auf der TV.",
+    openDash: "TV-Panel öffnen", retryNew: "Neuer Code", sendAnother: "Bearbeiten / erneut", copyLink: "Link kopieren", copied: "Kopiert!",
+    dashSettings: "Verbindung", reconnect: "Aktual.", connected: "Verbunden", waitingTv: "Warte auf TV...",
+    profiles: "TV-Profile", newProf: "Neues Profil", profPrompt: "Name für neues Profil (max. 4):",
+    quickLists: "Deine Mediathek", qCont: "Weiterschauen", qFav: "Favoriten", qRec: "Zuletzt",
+    bFilmes: "Filme", bSeries: "Serien", bCanais: "Live-TV", bMusica: "Musik", categories: "Kategorien",
+    sortAz: "A–Z", sortYear: "Jahr", sortRating: "Wertung", sortRand: "Zufall", playRandom: "▶ Zufall",
+    searchPh: "Filme, Serien suchen...", searchBtn: "Suchen",
+    kChUp: "Sender −", kChDown: "Sender +", newPlaylist: "Andere Liste senden", disconnect: "Trennen",
+    playOnTv: "Auf TV abspielen", loading: "Lädt...", empty: "Nichts gefunden.",
+    sentPlay: "Läuft auf TV: ", sessExpired: "Sitzung abgelaufen oder getrennt.",
+    nHome: "Start", nBrowse: "Entdecken", nSearch: "Suche", nRemote: "Steuerung",
+    errCode: "Gib die 6 Zeichen auf dem TV ein.", errHost: "Ungültiger Server.",
+    errUser: "Benutzer eingeben.", errPass: "Passwort eingeben.", errUrl: "M3U-Link eingeben.",
+    errEpg: "EPG muss mit http:// oder https:// beginnen.", errNet: "Verbindung fehlgeschlagen.",
+    okXt: "Verbunden ({ms} ms)", okExp: " · bis {d}", okCon: " · {a}/{m}", okM3u: "Gültige M3U ({ms} ms)",
+    badAuth: "Benutzer oder Passwort abgelehnt.", badM3u: "Antwort (HTTP {s}), keine M3U.",
+    badHttp: "HTTP-Fehler {s}.", badTimeout: "Zeitüberschreitung.", badReach: "Server nicht erreichbar."
   }
 };
 
+const LANGS = [
+  { code: "pt", short: "PT", name: "Português", region: "Brasil", flag: '<svg class="flag-svg" viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" fill="#009b3a"/><polygon points="14,2 25,10 14,18 3,10" fill="#fedf00"/><circle cx="14" cy="10" r="4.3" fill="#002776"/><path d="M9.9 9.3c2.4-1 5.7-.9 8.2.5" stroke="#fff" stroke-width="1" fill="none"/></svg>' },
+  { code: "es", short: "ES", name: "Español", region: "España / LATAM", flag: '<svg class="flag-svg" viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" fill="#aa151b"/><rect y="5" width="28" height="10" fill="#f1bf00"/></svg>' },
+  { code: "en", short: "EN", name: "English", region: "United States", flag: '<svg class="flag-svg" viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" fill="#fff"/><path d="M0 0h28v2H0zm0 4h28v2H0zm0 4h28v2H0zm0 4h28v2H0zm0 4h28v2H0zm0 4h28v2H0z" fill="#b22234"/><rect width="12" height="10.5" fill="#3c3b6e"/></svg>' },
+  { code: "fr", short: "FR", name: "Français", region: "France", flag: '<svg class="flag-svg" viewBox="0 0 28 20" aria-hidden="true"><rect width="9.4" height="20" fill="#002395"/><rect x="9.4" width="9.2" height="20" fill="#fff"/><rect x="18.6" width="9.4" height="20" fill="#ed2939"/></svg>' },
+  { code: "de", short: "DE", name: "Deutsch", region: "Deutschland", flag: '<svg class="flag-svg" viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="6.7" fill="#000"/><rect y="6.7" width="28" height="6.6" fill="#dd0000"/><rect y="13.3" width="28" height="6.7" fill="#ffce00"/></svg>' },
+];
+
+function detectLang() {
+  const n = (navigator.language || "en").toLowerCase();
+  for (const l of LANGS) if (n.startsWith(l.code)) return l.code;
+  return "en";
+}
+
 const $ = (id) => document.getElementById(id);
 const S = {
-  lang: (navigator.language || "en").toLowerCase().startsWith("pt") ? "pt" : (navigator.language || "en").toLowerCase().startsWith("es") ? "es" : "en",
+  lang: detectLang(),
   screen: "pair", // "pair" | "dash"
   step: 1,
   mode: "xtream",
@@ -2029,6 +2157,11 @@ const S = {
   qrStream: null,
   qrRaf: null,
   detailItem: null,
+  reqSeq: 0,
+  catCache: {},
+  itemCache: {},
+  browseItems: [],
+  browseSort: "az",
 };
 
 function readJson(k) {
@@ -2137,16 +2270,38 @@ function renderSlots() {
   if (c.length === 6) $("asideQr").src = "/api/qr?code=" + c;
 }
 
+function renderLangPicker() {
+  const cur = LANGS.find((l) => l.code === S.lang) || LANGS[2];
+  $("curFlag").innerHTML = cur.flag;
+  $("curLangCode").textContent = cur.short;
+  const list = $("langList");
+  if (!list) return;
+  list.innerHTML = "";
+  for (const l of LANGS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "lang-opt" + (l.code === S.lang ? " on" : "");
+    btn.innerHTML = '<span class="lang-opt-left">' + l.flag + '<span><strong>' + l.name + '</strong><small>' + l.region + '</small></span></span>' + (l.code === S.lang ? '<span class="lang-check">✓</span>' : "");
+    btn.addEventListener("click", () => {
+      S.lang = l.code;
+      savePrefs();
+      syncLang();
+      $("langModal").classList.add("hidden");
+    });
+    list.appendChild(btn);
+  }
+}
+
 function syncLang() {
   const d = T[S.lang];
   document.documentElement.lang = S.lang === "pt" ? "pt-BR" : S.lang;
-  ["pt", "es", "en"].forEach((k) => $("l-" + k).classList.toggle("on", k === S.lang));
+  renderLangPicker();
   const map = {
     tAside1: d.aside1, tAside2: d.aside2, tAside3: d.aside3, tAsideQr: d.asideQr, tAsideTrust: d.trust, tTrust: d.trust,
     tPairChip: d.pairChip, btnEditPairCode: d.edit, tSavedBadge: d.savedBadge, btnForget: d.forget,
     btnUseSaved: d.useSaved, btnEditSaved: d.editSaved, tSt1: d.st1, tSt2: d.st2, tSt3: d.st3,
     tS1Title: d.s1Title, tS1Desc: d.s1Desc, tS1Hint: d.s1Hint, btnPasteCode: d.paste, tScanQr: d.scanQr,
-    tQrModal: d.qrModal, btnCloseQr: d.close, tS2Title: d.s2Title, tS2Desc: d.s2Desc,
+    tQrModal: d.qrModal, tLangTitle: d.langTitle, btnCloseLang: d.close, btnCloseQr: d.close, tS2Title: d.s2Title, tS2Desc: d.s2Desc,
     tXtDesc: d.xtDesc, tM3uDesc: d.m3uDesc, tS3Title: d.s3Title, tS3Desc: d.s3Desc,
     tHost: d.host, tUser: d.user, tPass: d.pass, btnPasteHost: d.paste, btnPasteUrl: d.paste,
     tUrl: d.url, tSmart: d.smart, btnSmartUndo: d.smartUndo, tAdv: d.adv, tName: d.name,
@@ -2155,7 +2310,8 @@ function syncLang() {
     btnWaitOpenDash: d.openDash, btnWaitCopy: d.copyLink, btnDashSettings: d.dashSettings,
     btnReconnect: d.reconnect, tProfiles: d.profiles, tQuickLists: d.quickLists,
     qContinue: d.qCont, qFavorites: d.qFav, qRecents: d.qRec,
-    bFilmes: d.bFilmes, bSeries: d.bSeries, bCanais: d.bCanais, btnCatBack: "← " + d.categories,
+    bFilmes: d.bFilmes, bSeries: d.bSeries, bCanais: d.bCanais, bMusica: d.bMusica, btnCatBack: "← " + d.categories,
+    sAz: d.sortAz, sYear: d.sortYear, sRating: d.sortRating, sRand: d.sortRand, btnPlayRandom: d.playRandom,
     btnSearch: d.searchBtn, kBack: d.back, kChUp: d.kChUp, kChDown: d.kChDown,
     btnNewPlaylist: d.newPlaylist, btnDisconnect: d.disconnect, dtPlayBtn: d.playOnTv, dtCloseBtn: d.close,
     nHome: d.nHome, nBrowse: d.nBrowse, nSearch: d.nSearch, nRemote: d.nRemote,
@@ -2252,7 +2408,7 @@ function setDashTab(tab) {
   ["Home", "Browse", "Search", "Remote"].forEach((t) => $("tab" + t).classList.toggle("hidden", t !== tab));
   document.querySelectorAll("#appNav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   if (tab === "Home") loadQuickList(S.quickSec);
-  if (tab === "Browse" && $("catList").children.length === 0) loadBrowseCategories(S.browseSec);
+  if (tab === "Browse") loadBrowseCategories(S.browseSec);
 }
 
 function startCountdown(sec) {
@@ -2377,20 +2533,29 @@ async function sendCmd(cmd) {
   }
   return r.ok;
 }
-async function cmdAndAwaitResults(cmd, gridEl) {
+async function cmdAndAwaitResults(cmd, gridEl, expectKind, expectSec) {
+  const mySeq = ++S.reqSeq;
   if (gridEl) showSkeleton(gridEl, 6);
   setAlert("dashAlert", "", "");
   const ok = await sendCmd(cmd);
-  if (!ok) return null;
-  for (let i = 0; i < 12; i++) {
-    await new Promise((res) => setTimeout(res, 750));
+  if (!ok || mySeq !== S.reqSeq) return null;
+  const delays = [250, 350, 450, 550, 650, 650, 750, 750, 750, 750, 750, 750];
+  for (let i = 0; i < delays.length; i++) {
+    await new Promise((res) => setTimeout(res, delays[i]));
+    if (mySeq !== S.reqSeq) return null;
     try {
       const r = await fetch("/api/results/" + S.pairCode, { headers: authHeaders() });
-      if (r.status === 200) return await r.json();
+      if (mySeq !== S.reqSeq) return null;
+      if (r.status === 200) {
+        const data = await r.json();
+        if (expectKind && data.kind && data.kind !== expectKind) continue;
+        if (expectSec && data.section && data.section !== expectSec) continue;
+        return data;
+      }
       if (r.status === 401 || r.status === 404) { setAlert("dashAlert", T[S.lang].sessExpired, "err"); return null; }
     } catch {}
   }
-  return { items: [], categories: [] };
+  return mySeq === S.reqSeq ? { items: [], categories: [] } : null;
 }
 
 function stopSessionPoll() { if (S.pollTimer) { clearInterval(S.pollTimer); S.pollTimer = null; } }
@@ -2436,8 +2601,8 @@ function renderSession(s) {
     $("nowTitle").textContent = np.title;
     $("nowMeta").textContent = [np.state, np.dur > 0 ? fmtTime(np.pos) + " / " + fmtTime(np.dur) : ""].filter(Boolean).join(" · ");
     $("nowProg").style.width = np.dur > 0 ? Math.min(100, Math.round((np.pos / np.dur) * 100)) + "%" : "0%";
-    if (np.poster) { $("nowPoster").src = np.poster; $("nowPoster").classList.remove("hidden"); }
-    else { $("nowPoster").removeAttribute("src"); }
+    if (np.poster) { $("nowPoster").src = np.poster; $("nowPoster").classList.remove("hidden"); $("nowCard").style.gridTemplateColumns = "56px minmax(0, 1fr)"; }
+    else { $("nowPoster").removeAttribute("src"); $("nowPoster").classList.add("hidden"); $("nowCard").style.gridTemplateColumns = "minmax(0, 1fr)"; }
   }
 
   // Profiles (real TV profiles, colored monogram avatars)
@@ -2501,7 +2666,7 @@ function renderPosterGrid(el, items, isLive) {
     if (it.poster) {
       const img = document.createElement("img");
       img.className = "card-img" + (isLive || it.section === "canais" ? " live" : "");
-      img.src = it.poster; img.alt = ""; img.referrerPolicy = "no-referrer"; img.loading = "lazy";
+      img.src = it.poster; img.alt = ""; img.referrerPolicy = "no-referrer"; img.loading = "lazy"; img.decoding = "async";
       btn.appendChild(img);
     } else {
       const ph = document.createElement("div");
@@ -2520,24 +2685,36 @@ function renderPosterGrid(el, items, isLive) {
 async function loadQuickList(sec) {
   S.quickSec = sec;
   document.querySelectorAll("[data-q]").forEach((b) => b.classList.toggle("on", b.dataset.q === sec));
-  const data = await cmdAndAwaitResults({ action: "browse", section: sec }, $("homeGrid"));
+  const data = await cmdAndAwaitResults({ action: "browse", section: sec }, $("homeGrid"), "items", sec);
   if (data) renderPosterGrid($("homeGrid"), data.items || [], false);
 }
 
-async function loadBrowseCategories(sec) {
-  S.browseSec = sec;
-  document.querySelectorAll("[data-sec]").forEach((b) => b.classList.toggle("on", b.dataset.sec === sec));
-  $("catCrumbWrap").classList.add("hidden");
-  $("browseGrid").classList.add("hidden");
-  $("catList").classList.remove("hidden");
-  $("catList").innerHTML = '<div class="skel" style="height:44px"></div><div class="skel" style="height:44px"></div>';
-  const data = await cmdAndAwaitResults({ action: "browse", section: sec, categoryIdx: -1 }, null);
-  const box = $("catList"); box.innerHTML = "";
-  const cats = (data && data.categories) || [];
-  if (!cats.length) {
-    box.innerHTML = '<p class="hint">' + T[S.lang].empty + "</p>";
-    return;
+function sortBrowseItems(items, sortMode) {
+  const arr = items.slice();
+  if (sortMode === "year") {
+    arr.sort((a, b) => (parseInt(b.year || "0", 10) || 0) - (parseInt(a.year || "0", 10) || 0));
+  } else if (sortMode === "rating") {
+    arr.sort((a, b) => (parseFloat(b.rating || "0") || 0) - (parseFloat(a.rating || "0") || 0));
+  } else if (sortMode === "rand") {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    }
+  } else {
+    arr.sort((a, b) => String(a.title || "").localeCompare(String(b.title || "")));
   }
+  return arr;
+}
+
+function renderSortedBrowse() {
+  document.querySelectorAll("[data-sort]").forEach((b) => b.classList.toggle("on", b.dataset.sort === S.browseSort));
+  const sorted = sortBrowseItems(S.browseItems, S.browseSort);
+  renderPosterGrid($("browseGrid"), sorted, S.browseSec === "canais" || S.browseSec === "musica");
+}
+
+function renderCatRows(sec, cats) {
+  const box = $("catList"); box.innerHTML = "";
+  if (!cats.length) { box.innerHTML = '<p class="hint">' + T[S.lang].empty + "</p>"; return; }
   for (const c of cats) {
     const row = document.createElement("button");
     row.type = "button"; row.className = "cat-row";
@@ -2548,12 +2725,43 @@ async function loadBrowseCategories(sec) {
       $("catList").classList.add("hidden");
       $("catCrumbWrap").classList.remove("hidden");
       $("catCrumb").textContent = c.title;
+      $("browseTools").classList.remove("hidden");
       $("browseGrid").classList.remove("hidden");
-      const res = await cmdAndAwaitResults({ action: "browse", section: sec, categoryIdx: c.idx }, $("browseGrid"));
-      if (res) renderPosterGrid($("browseGrid"), res.items || [], sec === "canais");
+      const ck = sec + ":" + c.idx;
+      const hit = S.itemCache[ck];
+      if (hit && Date.now() - hit.ts < 300000) {
+        S.browseItems = hit.items;
+        renderSortedBrowse();
+        return;
+      }
+      const res = await cmdAndAwaitResults({ action: "browse", section: sec, categoryIdx: c.idx }, $("browseGrid"), "items", sec);
+      if (res) {
+        S.browseItems = res.items || [];
+        S.itemCache[ck] = { ts: Date.now(), items: S.browseItems };
+        renderSortedBrowse();
+      }
     });
     box.appendChild(row);
   }
+}
+
+async function loadBrowseCategories(sec) {
+  S.browseSec = sec;
+  document.querySelectorAll("[data-sec]").forEach((b) => b.classList.toggle("on", b.dataset.sec === sec));
+  $("catCrumbWrap").classList.add("hidden");
+  $("browseTools").classList.add("hidden");
+  $("browseGrid").classList.add("hidden");
+  $("catList").classList.remove("hidden");
+  if (S.catCache[sec] && S.catCache[sec].length) {
+    renderCatRows(sec, S.catCache[sec]);
+    return;
+  }
+  $("catList").innerHTML = '<div class="skel" style="height:44px"></div><div class="skel" style="height:44px"></div>';
+  const data = await cmdAndAwaitResults({ action: "browse", section: sec, categoryIdx: -1 }, null, "categories", sec);
+  if (!data) return;
+  const cats = data.categories || [];
+  if (cats.length) S.catCache[sec] = cats;
+  renderCatRows(sec, cats);
 }
 
 async function openItemDetail(it) {
@@ -2571,7 +2779,7 @@ async function openItemDetail(it) {
   if (it.section === "series" && it.seriesId) {
     $("dtEps").classList.remove("hidden");
     $("dtEps").innerHTML = '<div class="skel" style="height:44px"></div><div class="skel" style="height:44px"></div>';
-    const data = await cmdAndAwaitResults({ action: "series_detail", sourceId: it.sourceId, seriesId: it.seriesId, title: it.title }, null);
+    const data = await cmdAndAwaitResults({ action: "series_detail", sourceId: it.sourceId, seriesId: it.seriesId, title: it.title }, null, "series");
     const epsBox = $("dtEps"); epsBox.innerHTML = "";
     if (data && data.plot && !$("dtPlot").textContent) $("dtPlot").textContent = data.plot;
     const eps = (data && data.items) || [];
@@ -2634,7 +2842,9 @@ async function startQr() {
 }
 
 /* Event wiring */
-["pt", "es", "en"].forEach((k) => $("l-" + k).addEventListener("click", () => { S.lang = k; savePrefs(); syncLang(); }));
+$("btnLang").addEventListener("click", () => { renderLangPicker(); $("langModal").classList.remove("hidden"); });
+$("btnCloseLang").addEventListener("click", () => $("langModal").classList.add("hidden"));
+$("langModal").addEventListener("click", (e) => { if (e.target === $("langModal")) $("langModal").classList.add("hidden"); });
 $("btnUseSaved").addEventListener("click", () => { applySavedConnection(readJson(CONN_KEY)); if (cleanCode($("code").value).length === 6) setStep(3); else { setStep(1); $("code").focus(); } });
 $("btnEditSaved").addEventListener("click", () => { applySavedConnection(readJson(CONN_KEY)); if (cleanCode($("code").value).length === 6) setStep(3); else setStep(2); });
 $("btnForget").addEventListener("click", forgetConnection);
@@ -2694,12 +2904,20 @@ $("btnReconnect").addEventListener("click", () => startSessionPoll(false));
 document.querySelectorAll("#appNav button").forEach((b) => b.addEventListener("click", () => setDashTab(b.dataset.tab)));
 document.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => loadQuickList(b.dataset.q)));
 document.querySelectorAll("[data-sec]").forEach((b) => b.addEventListener("click", () => loadBrowseCategories(b.dataset.sec)));
+document.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => { S.browseSort = b.dataset.sort; renderSortedBrowse(); }));
+$("btnPlayRandom").addEventListener("click", async () => {
+  if (!S.browseItems.length) return;
+  const pick = S.browseItems[Math.floor(Math.random() * S.browseItems.length)];
+  if (!pick) return;
+  const ok = await sendCmd({ action: "play", section: pick.section === "musica" ? "canais" : pick.section, sourceId: pick.sourceId, streamId: pick.streamId, seriesId: pick.seriesId, title: pick.title });
+  if (ok) setAlert("dashAlert", T[S.lang].sentPlay + pick.title, "ok");
+});
 $("btnCatBack").addEventListener("click", () => loadBrowseCategories(S.browseSec));
 $("searchForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const q = $("searchQuery").value.trim();
   if (q.length < 2) return;
-  const res = await cmdAndAwaitResults({ action: "search", query: q }, $("searchGrid"));
+  const res = await cmdAndAwaitResults({ action: "search", query: q }, $("searchGrid"), "items");
   if (res) renderPosterGrid($("searchGrid"), res.items || [], false);
 });
 document.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => sendCmd({ action: "key", key: b.dataset.k })));
@@ -2720,7 +2938,7 @@ $("dtPlayBtn").addEventListener("click", async () => {
 $("dtCloseBtn").addEventListener("click", () => $("detailModal").classList.add("hidden"));
 $("btnCloseQr").addEventListener("click", stopQr);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { $("detailModal").classList.add("hidden"); stopQr(); }
+  if (e.key === "Escape") { $("detailModal").classList.add("hidden"); $("langModal").classList.add("hidden"); stopQr(); }
 });
 
 if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {

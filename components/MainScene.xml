@@ -854,7 +854,7 @@
              color="0x8F96A8FF" />
     </Group>
     <Timer id="pairTimer" duration="3" repeat="true" />
-    <Timer id="remoteTimer" duration="2.5" repeat="true" />
+    <Timer id="remoteTimer" duration="1.8" repeat="true" />
     <Timer id="remoteSessionTimer" duration="180" repeat="true" />
 
     <!-- Sobre o LibreTV (ultimo item de Ajustes): missao, dedicatoria e codigo aberto -->

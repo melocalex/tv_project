@@ -82,6 +82,10 @@ function readConfig() as Object
                 config.tmdbLanguage = "pt-BR"
             else if langVal = "es"
                 config.tmdbLanguage = "es-ES"
+            else if langVal = "fr"
+                config.tmdbLanguage = "fr-FR"
+            else if langVal = "de"
+                config.tmdbLanguage = "de-DE"
             else if langVal = "en"
                 config.tmdbLanguage = "en-US"
             end if
@@ -93,6 +97,10 @@ function readConfig() as Object
                     config.tmdbLanguage = "pt-BR"
                 else if sysLocale.Left(2) = "es"
                     config.tmdbLanguage = "es-ES"
+                else if sysLocale.Left(2) = "fr"
+                    config.tmdbLanguage = "fr-FR"
+                else if sysLocale.Left(2) = "de"
+                    config.tmdbLanguage = "de-DE"
                 end if
             end if
         end if
