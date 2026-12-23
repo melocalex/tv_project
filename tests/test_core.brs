@@ -123,6 +123,14 @@ sub Main()
     dlMiss = validateDeepLink({ contentId: "abc" })
     assertTrue(not dlMiss.ok, "validateDeepLink exige mediaType")
 
+    ' 11. analytics opt-in (desligado por padrao)
+    prefWrite("analytics", "")
+    assertTrue(not analyticsEnabled(), "analytics desligado por padrao")
+    setAnalyticsEnabled(true)
+    assertTrue(analyticsEnabled(), "analytics liga quando usuario ativa")
+    setAnalyticsEnabled(false)
+    assertTrue(not analyticsEnabled(), "analytics desliga")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

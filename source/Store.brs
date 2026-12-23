@@ -475,7 +475,7 @@ sub setOpenLastChannel(enabled as Boolean)
 end sub
 
 function analyticsEnabled() as Boolean
-    return prefRead("analytics", "1") <> "0"
+    return prefRead("analytics", "0") = "1"
 end function
 
 sub setAnalyticsEnabled(enabled as Boolean)
