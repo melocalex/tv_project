@@ -1,0 +1,39 @@
+' Playback.bs
+' Funcoes puras de classificacao de erro e recuperacao de reproducao.
+' Modulo seguro para render thread (sem roUrlTransfer nem roFileSystem).
+
+namespace LibreTV.Playback
+
+    function classifyError(rawMessage as Dynamic) as String
+        msg = LCase(rawMessage ?? "").Trim()
+        if msg = "" then return "unknown"
+
+        if msg.Instr("401") >= 0 or msg.Instr("403") >= 0 or msg.Instr("forbidden") >= 0 or msg.Instr("unauthorized") >= 0 or msg.Instr("refused") >= 0 or msg.Instr("denied") >= 0 or msg.Instr("rejected") >= 0
+            return "refused"
+        end if
+
+        if msg.Instr("404") >= 0 or msg.Instr("410") >= 0 or msg.Instr("not found") >= 0 or msg.Instr("gone") >= 0
+            return "not_found"
+        end if
+
+        if msg.Instr("format") >= 0 or msg.Instr("codec") >= 0 or msg.Instr("unsupported") >= 0 or msg.Instr("decode") >= 0 or msg.Instr("corrupt") >= 0 or msg.Instr("malformed") >= 0 or msg.Instr("invalid media") >= 0
+            return "format"
+        end if
+
+        if msg.Instr("timeout") >= 0 or msg.Instr("timed out") >= 0 or msg.Instr("no response") >= 0 or msg.Instr("unreachable") >= 0 or msg.Instr("cannot connect") >= 0 or msg.Instr("connection") >= 0 or msg.Instr("network") >= 0 or msg.Instr("500") >= 0 or msg.Instr("502") >= 0 or msg.Instr("503") >= 0 or msg.Instr("504") >= 0
+            return "timeout"
+        end if
+
+        return "unknown"
+    end function
+
+    function errorI18nKey(rawMessage as Dynamic) as String
+        kind = classifyError(rawMessage)
+        if kind = "refused" then return "err_play_refused"
+        if kind = "not_found" then return "err_play_not_found"
+        if kind = "timeout" then return "err_play_timeout"
+        if kind = "format" then return "err_play_format"
+        return "err_play_generic"
+    end function
+
+end namespace

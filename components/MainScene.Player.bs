@@ -5,6 +5,7 @@ import "pkg:/source/Settings.bs"
 import "pkg:/source/I18n.bs"
 import "pkg:/source/Types.bs"
 import "pkg:/source/Models.bs"
+import "pkg:/source/Playback.bs"
 
 ' ---------------------------------------------------------------- player
 
@@ -151,7 +152,7 @@ end sub
 sub askResume(item as Object, entry as Object)
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
     dialog.title = LibreTV.Text.titleCase(item.title)
-    dialog.message = ["Parou em " + timeOf(entry.position) + " de " + timeOf(entry.duration) + "."]
+    dialog.message = [LibreTV.I18n.loc2("player_stopped_at", timeOf(entry.position), timeOf(entry.duration))]
     dialog.buttons = [LibreTV.I18n.loc1("ui_resume_from", timeOf(entry.position)), LibreTV.I18n.loc("ui_restart")]
     dialog.observeField("buttonSelected", "onResumeChosen")
     m.resumeEntry = entry
@@ -244,13 +245,13 @@ sub showUpNext(upcoming as Object)
     if upcoming.fromBg = true then rootRef = m.bgSeasonsRoot
     season = ""
     if rootRef <> invalid and upcoming.season < rootRef.getChildCount()
-        season = rootRef.getChild(upcoming.season).title.Replace("Temporada ", "T") + " · "
+        season = rootRef.getChild(upcoming.season).title.Replace("Temporada ", LibreTV.I18n.loc("season_short")) + " · "
     end if
     m.upNextTitle.text = season + item.title
     still = item.stillUrl
     if still = invalid or still = "" then still = posterOf(item)
     m.upNextStill.uri = still
-    m.upNextCount.text = "Começa em 10 s"
+    m.upNextCount.text = LibreTV.I18n.loc1("player_starts_in", "10")
     m.upNext.visible = true
     m.upNextTimer.control = "start"
 end sub
@@ -260,7 +261,7 @@ sub onUpNextTimer()
     if m.upNextLeft <= 0
         playUpNext()
     else
-        m.upNextCount.text = "Começa em " + m.upNextLeft.ToStr() + " s"
+        m.upNextCount.text = LibreTV.I18n.loc1("player_starts_in", m.upNextLeft.ToStr())
     end if
 end sub
 
@@ -470,13 +471,13 @@ function currentAudioName() as String
 end function
 
 function currentSubtitleName() as String
-    if m.video.globalCaptionMode = "Off" then return "desligada"
+    if m.video.globalCaptionMode = "Off" then return LibreTV.I18n.loc("cc_state_off")
     tracks = m.video.availableSubtitleTracks
     current = m.video.currentSubtitleTrack
     for index = 0 to tracks.Count() - 1
         if tracks[index].TrackName = current then return trackLabel(tracks[index].Language, tracks[index].Description, index)
     end for
-    return "ligada"
+    return LibreTV.I18n.loc("cc_state_on")
 end function
 
 ' "por" + "Dublado" vira "Português · Dublado"; sem idioma, "Faixa 2".
@@ -484,7 +485,7 @@ function trackLabel(language as Dynamic, name as Dynamic, index as Integer) as S
     label = languageName(valueOrEmpty(language))
     extra = valueOrEmpty(name)
     if label = "" then label = extra
-    if label = "" then return "Faixa " + (index + 1).ToStr()
+    if label = "" then return LibreTV.I18n.loc1("track_num", (index + 1).ToStr())
     if extra <> "" and LCase(extra) <> LCase(label) and LCase(extra) <> LCase(valueOrEmpty(language)) then label = label + " · " + extra
     return label
 end function
@@ -492,13 +493,13 @@ end function
 function languageName(code as String) as String
     names = {
         por: "Português", pt: "Português", "pt-br": "Português", pob: "Português",
-        eng: "Inglês", en: "Inglês",
-        spa: "Espanhol", es: "Espanhol",
-        fre: "Francês", fra: "Francês", fr: "Francês",
+        eng: "English", en: "English",
+        spa: "Español", es: "Español",
+        fre: "Français", fra: "Français", fr: "Français",
         ita: "Italiano", it: "Italiano",
-        ger: "Alemão", deu: "Alemão", de: "Alemão",
-        jpn: "Japonês", ja: "Japonês",
-        kor: "Coreano", ko: "Coreano"
+        ger: "Deutsch", deu: "Deutsch", de: "Deutsch",
+        jpn: "JA", ja: "JA",
+        kor: "KO", ko: "KO"
     }
     key = LCase(code)
     if key = "" or key = "und" then return ""
@@ -735,7 +736,7 @@ sub onVideoState(event as Object)
         applyPreferredTracks()
         ' Em filme e serie, a faixa ensina onde estao audio, legenda e timer.
         note = ""
-        if not isLivePlayback() then note = "Baixo: áudio, legenda e temporizador"
+        if not isLivePlayback() then note = LibreTV.I18n.loc("player_vod_hint")
         showOverlay(note, false)
     else if state = "error"
         scheduleRetry(videoErrorText())
@@ -743,7 +744,7 @@ sub onVideoState(event as Object)
         ' Em HLS ao vivo a duracao e 0, entao "finished" ali quer dizer que a
         ' transmissao caiu, nao que o conteudo acabou.
         if m.video.duration = 0
-            scheduleRetry("A transmissão caiu")
+            scheduleRetry(LibreTV.I18n.loc("err_stream_dropped"))
         else
             ' Filme ou episodio ate o fim: visto, e sai do "Continuar".
             if m.nowItem <> invalid
@@ -768,19 +769,22 @@ end sub
 ' usando a conexao, ou a anterior ainda presa no provedor. Diz isso, em vez de
 ' so repetir o "Network or HTTP error" do sistema.
 function videoErrorText() as String
-    message = m.video.errorMsg
-    if message = invalid or message = "" then message = "erro desconhecido"
+    message = m.video.errorMsg ?? ""
+    if message = "" then message = LibreTV.I18n.loc("err_unknown")
+    errKind = LibreTV.Playback.classifyError(message)
 
     item = currentNode()
-    if item <> invalid and item.sourceId <> invalid
+    if item?.sourceId <> invalid
         account = m.accounts[item.sourceId]
-        isNetwork = (LCase(message).Instr("network") >= 0 or LCase(message).Instr("http") >= 0)
-        if account <> invalid and account.maxConnections = "1" and isNetwork
-            return "A stream não respondeu. A conta aceita 1 tela: outra pode estar usando, ou a conexão anterior ainda não foi liberada"
+        isNetwork = (errKind = "timeout" or LCase(message).Instr("http") >= 0)
+        if account?.maxConnections = "1" and isNetwork
+            return LibreTV.I18n.loc("err_one_screen")
         end if
     end if
 
-    return "Não consegui tocar (" + message + ")"
+    key = LibreTV.Playback.errorI18nKey(message)
+    if key = "err_play_generic" then return LibreTV.I18n.loc1(key, message)
+    return LibreTV.I18n.loc(key)
 end function
 
 sub scheduleRetry(reason as String)
@@ -790,14 +794,13 @@ sub scheduleRetry(reason as String)
         item = currentNode()
         if isLivePlayback() and trySiblingBackupChannel(item) then return
         stopPlayback()
-        name = ""
-        if item <> invalid then name = LibreTV.Text.titleCase(item.title) + ": "
-        m.hintLabel.text = name + reason + "  ·  desisti depois de " + Str(m.maxRetries).Trim() + " tentativas"
+        name = item <> invalid ? `${LibreTV.Text.titleCase(item.title)}: ` : ""
+        m.hintLabel.text = `${name}${reason}  ·  ${LibreTV.I18n.loc1("err_gave_up", m.maxRetries.ToStr())}`
         return
     end if
 
     m.retries = m.retries + 1
-    showOverlay(reason + "  ·  reconectando " + Str(m.retries).Trim() + "/" + Str(m.maxRetries).Trim(), true)
+    showOverlay(`${reason}  ·  ${LibreTV.I18n.loc2("err_reconnecting", m.retries.ToStr(), m.maxRetries.ToStr())}`, true)
 
     if not isLivePlayback() and m.video.position > 0 then m.lastGoodPos = Int(m.video.position)
     m.video.control = "stop"
@@ -904,7 +907,7 @@ sub showOverlay(note as String, persist as Boolean)
 
     ' Filme e serie: o tempo assistido, que e o que interessa ali.
     if note = "" and not isLivePlayback() and m.video.duration > 0
-        note = timeOf(m.video.position) + " de " + timeOf(m.video.duration)
+        note = LibreTV.I18n.loc2("player_progress_of", timeOf(m.video.position), timeOf(m.video.duration))
     end if
 
     epgSummary = ""

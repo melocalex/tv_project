@@ -18,6 +18,7 @@ const RENDER_SAFE_MODULES = new Set([
   "xmltv.bs",
   "types.bs",
   "models.bs",
+  "playback.bs",
 ]);
 
 const FORBIDDEN_PRIVATE_PATHS = [

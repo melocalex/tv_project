@@ -346,6 +346,16 @@ sub Main()
     assertEq(epgBad.durationMinutes(), 0, "EpgEntry invalid duration 0")
     assertEq(epgBad.timeRange(), "", "EpgEntry invalid timeRange empty")
 
+    ' 33. Playback.classifyError
+    assertEq(LibreTV.Playback.classifyError("HTTP 403 Forbidden"), "refused", "classifyError 403 refused")
+    assertEq(LibreTV.Playback.classifyError("401 Unauthorized"), "refused", "classifyError 401 refused")
+    assertEq(LibreTV.Playback.classifyError("HTTP 404 Not Found"), "not_found", "classifyError 404 not_found")
+    assertEq(LibreTV.Playback.classifyError("Network connection timeout"), "timeout", "classifyError timeout")
+    assertEq(LibreTV.Playback.classifyError("Unsupported video codec"), "format", "classifyError format")
+    assertEq(LibreTV.Playback.classifyError("Something weird"), "unknown", "classifyError unknown")
+    assertEq(LibreTV.Playback.classifyError(""), "unknown", "classifyError empty")
+    assertEq(LibreTV.Playback.errorI18nKey("404 not found"), "err_play_not_found", "errorI18nKey 404")
+
     print `TESTES BRS: ${m.passed.ToStr()} ok, ${m.failed.ToStr()} falhas`
     if m.failed > 0 then stop
 end sub
