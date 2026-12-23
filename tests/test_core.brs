@@ -187,6 +187,14 @@ sub Main()
     assertTrue(not toggleHiddenCategory("canais", "ARABIC"), "reexibe categoria ARABIC")
     assertEq(hiddenCategories("canais").Count(), 0, "0 categorias ocultas")
 
+    ' 19. Preferencia de idioma de audio e legenda
+    setPreferredAudioLang("PT")
+    assertEq(preferredAudioLang(), "pt", "preferredAudioLang normaliza")
+    setPreferredSubtitleLang("en")
+    assertEq(preferredSubtitleLang(), "en", "preferredSubtitleLang salva")
+    setPreferredAudioLang("")
+    setPreferredSubtitleLang("")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

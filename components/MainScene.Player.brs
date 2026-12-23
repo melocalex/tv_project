@@ -364,6 +364,7 @@ sub onAudioChosen(event as Object)
     track = m.video.availableAudioTracks[event.getData()]
     closeDialog()
     m.video.audioTrack = track.Track
+    if track.Language <> invalid and track.Language <> "" then setPreferredAudioLang(track.Language)
     showOverlay(loc1("ui_audio_lbl", trackLabel(track.Language, track.Name, event.getData())), false)
 end sub
 
@@ -425,6 +426,7 @@ sub onSubtitleChosen(event as Object)
     action = m.captionActions[choice]
     if action.Left(5) = "mode:"
         mode = action.Mid(5)
+        if mode = "Off" then setPreferredSubtitleLang("off")
         setSystemCaptionMode(mode)
         showOverlay(loc("cc_title") + ": " + mode, false)
         return
@@ -433,6 +435,7 @@ sub onSubtitleChosen(event as Object)
     track = m.video.availableSubtitleTracks[trackIdx]
     if track <> invalid
         m.video.subtitleTrack = track.TrackName
+        if track.Language <> invalid and track.Language <> "" then setPreferredSubtitleLang(track.Language)
         setSystemCaptionMode("On")
         showOverlay(loc("cc_title") + ": " + trackLabel(track.Language, track.Description, trackIdx), false)
     end if
@@ -658,6 +661,36 @@ sub zap(delta as Integer)
     playCurrent(true)
 end sub
 
+sub applyPreferredTracks()
+    if m.video.content = invalid then return
+    curUrl = valueOrEmpty(m.video.content.url)
+    if curUrl = "" or m.tracksAppliedForUrl = curUrl then return
+    m.tracksAppliedForUrl = curUrl
+
+    wantAudio = preferredAudioLang()
+    if wantAudio <> "" and m.video.availableAudioTracks <> invalid
+        for each trk in m.video.availableAudioTracks
+            if trk.Language <> invalid and LCase(trk.Language).Left(2) = wantAudio.Left(2)
+                m.video.audioTrack = trk.Track
+                exit for
+            end if
+        end for
+    end if
+
+    wantSub = preferredSubtitleLang()
+    if wantSub = "off"
+        setSystemCaptionMode("Off")
+    else if wantSub <> "" and m.video.availableSubtitleTracks <> invalid
+        for each strk in m.video.availableSubtitleTracks
+            if strk.Language <> invalid and LCase(strk.Language).Left(2) = wantSub.Left(2)
+                m.video.subtitleTrack = strk.TrackName
+                setSystemCaptionMode("On")
+                exit for
+            end if
+        end for
+    end if
+end sub
+
 sub onVideoState(event as Object)
     state = event.getData()
 
@@ -689,6 +722,7 @@ sub onVideoState(event as Object)
         showOverlay(loc("ui_loading_short"), false)
     else if state = "playing"
         m.retries = 0
+        applyPreferredTracks()
         ' Em filme e serie, a faixa ensina onde estao audio, legenda e timer.
         note = ""
         if not isLivePlayback() then note = "Baixo: áudio, legenda e temporizador"

@@ -614,6 +614,22 @@ sub setLivePreviewEnabled(enabled as Boolean)
     end if
 end sub
 
+function preferredAudioLang() as String
+    return prefRead("audioLang", "")
+end function
+
+sub setPreferredAudioLang(lang as String)
+    prefWrite("audioLang", LCase(lang.Trim()))
+end sub
+
+function preferredSubtitleLang() as String
+    return prefRead("subLang", "")
+end function
+
+sub setPreferredSubtitleLang(lang as String)
+    prefWrite("subLang", LCase(lang.Trim()))
+end sub
+
 function lastLiveChannel() as Dynamic
     raw = storeRead("lastLive")
     if raw = "" then return invalid
