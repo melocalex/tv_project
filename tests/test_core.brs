@@ -195,6 +195,13 @@ sub Main()
     setPreferredAudioLang("")
     setPreferredSubtitleLang("")
 
+    ' 20. Watchlist
+    wlEntry = { name: "Demo Movie", source: "s1", section: "filmes", streamId: "900", ext: "mp4" }
+    assertTrue(toggleWatchlist(wlEntry), "adiciona na watchlist")
+    assertTrue(isWatchlisted(wlEntry), "isWatchlisted true")
+    assertTrue(not toggleWatchlist(wlEntry), "remove da watchlist")
+    assertTrue(not isWatchlisted(wlEntry), "isWatchlisted false")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

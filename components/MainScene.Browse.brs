@@ -1298,6 +1298,9 @@ sub openItemOptions()
     if item.favorite = true then buttons.Push(loc("opt_fav_rem")) else buttons.Push(loc("opt_fav_add"))
     m.categoryActions.Push("favorite")
 
+    if isWatchlisted(buildStoreEntry(item)) then buttons.Push(loc("wl_rem")) else buttons.Push(loc("wl_add"))
+    m.categoryActions.Push("watchlist")
+
     buttons.Push(loc("opt_surprise"))
     m.categoryActions.Push("surprise")
 
@@ -1329,6 +1332,10 @@ sub onCategoryOption(event as Object)
     if action = "favorite"
         toggleFavoriteForCurrent()
         updateBrowseBar()
+        activeBrowseList().setFocus(true)
+    else if action = "watchlist"
+        wlItem = currentNode()
+        if wlItem <> invalid then toggleWatchlist(buildStoreEntry(wlItem))
         activeBrowseList().setFocus(true)
     else if action = "surprise"
         pickRandomTitle(true)

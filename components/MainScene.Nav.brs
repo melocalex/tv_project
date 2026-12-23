@@ -256,6 +256,7 @@ function homeContent() as Object
     end if
     addHomeRow(root, "Canais favoritos", homeEntries(favorites, true, invalid), "canaisFavoritos", favSet)
     addHomeRow(root, "Filmes e séries favoritos", homeEntries(favorites, false, invalid), "favoritos", favSet)
+    addHomeRow(root, loc("wl_row"), homeEntries(watchlistList(), false, invalid), "watchlist", favSet)
     addHomeRow(root, "Canais recentes", homeEntries(recents, true, invalid), "canaisRecentes", favSet)
     ' O que ja esta em Continuar nao se repete aqui.
     addHomeRow(root, "Vistos recentemente", homeEntries(recents, false, shown), "recentes", favSet)

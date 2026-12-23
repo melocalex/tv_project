@@ -630,6 +630,43 @@ sub setPreferredSubtitleLang(lang as String)
     prefWrite("subLang", LCase(lang.Trim()))
 end sub
 
+' Lista "Assistir depois" (Watchlist), separada dos Favoritos.
+function watchlistList() as Object
+    return storeReadList("watchlist")
+end function
+
+function isWatchlisted(entry as Object) as Boolean
+    key = favoriteKey(entry)
+    if key = "" then return false
+    for each item in watchlistList()
+        if favoriteKey(item) = key then return true
+    end for
+    return false
+end function
+
+function toggleWatchlist(entry as Object) as Boolean
+    key = favoriteKey(entry)
+    if key = "" then return false
+    list = watchlistList()
+    found = -1
+    for i = 0 to list.Count() - 1
+        if favoriteKey(list[i]) = key
+            found = i
+            exit for
+        end if
+    end for
+    if found >= 0
+        list.Delete(found)
+    else
+        list.Unshift(compactEntry(entry))
+        while list.Count() > 60
+            list.Pop()
+        end while
+    end if
+    storeWriteTrimmed("watchlist", list)
+    return found < 0
+end function
+
 function lastLiveChannel() as Dynamic
     raw = storeRead("lastLive")
     if raw = "" then return invalid

@@ -64,6 +64,11 @@ sub buildMovieActions()
     else
         addMovieAction(content, "favorite", loc("opt_fav_add"))
     end if
+    if isWatchlisted(buildStoreEntry(item))
+        addMovieAction(content, "watchlist", loc("wl_rem"))
+    else
+        addMovieAction(content, "watchlist", loc("wl_add"))
+    end if
 
     m.movieActions.numColumns = content.getChildCount()
     m.movieActions.content = content
@@ -88,6 +93,12 @@ sub onMovieAction(event as Object)
         buildMovieActions()
         for fIdx = 0 to m.movieActionIds.Count() - 1
             if m.movieActionIds[fIdx] = "favorite" then m.movieActions.jumpToItem = fIdx
+        end for
+    else if id = "watchlist"
+        toggleWatchlist(buildStoreEntry(m.movieItem))
+        buildMovieActions()
+        for fIdx = 0 to m.movieActionIds.Count() - 1
+            if m.movieActionIds[fIdx] = "watchlist" then m.movieActions.jumpToItem = fIdx
         end for
     end if
 end sub
@@ -232,6 +243,24 @@ sub toggleSeriesFavorite()
     m.hintLabel.text = seriesHint()
 end sub
 
+function buildStoreEntry(item as Dynamic) as Object
+    if item = invalid then return {}
+    srcId = valueOrEmpty(item.sourceId)
+    stId = valueOrEmpty(item.streamId)
+    sec = sectionOf(item)
+    entry = { name: item.title, logo: posterOf(item), group: groupOf(item), streamFormat: item.streamFormat, section: sec, source: srcId }
+    if valueOrEmpty(item.seriesId) <> ""
+        entry.seriesId = item.seriesId
+    else if srcId <> "" and stId <> ""
+        entry.streamId = stId
+        ext = urlExtOf(valueOrEmpty(item.url))
+        if ext <> "" then entry.ext = ext
+    else
+        entry.url = item.url
+    end if
+    return entry
+end function
+
 sub openSeriesOptions()
     ep = invalid
     if m.rowList.isInFocusChain() then ep = currentNode()
@@ -254,6 +283,14 @@ sub openSeriesOptions()
         buttons.Push(loc("fav_ep_add"))
     end if
     m.seriesOptActions.Push("ep")
+    if m.seriesNode <> invalid
+        if isWatchlisted(buildStoreEntry(m.seriesNode))
+            buttons.Push(loc("wl_rem"))
+        else
+            buttons.Push(loc("wl_add"))
+        end if
+        m.seriesOptActions.Push("watchlist")
+    end if
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
     dialog.title = titleCase(ep.title)
     dialog.buttons = buttons
@@ -266,6 +303,8 @@ sub onSeriesOption(event as Object)
     closeDialog()
     if action = "series"
         toggleSeriesFavorite()
+    else if action = "watchlist" and m.seriesNode <> invalid
+        toggleWatchlist(buildStoreEntry(m.seriesNode))
     else if action = "ep" and m.seriesOptEp <> invalid
         nowFav = toggleFavoriteOf(m.seriesOptEp)
         m.seriesOptEp.favorite = nowFav
