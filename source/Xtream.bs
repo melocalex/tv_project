@@ -53,37 +53,66 @@ namespace LibreTV.Xtream
         return `${prefix.base}${path}${prefix.creds}${id}.${suffix}`
     end function
 
-    ' Devolve [{ id, name }] ou [] quando falha. Usa cache em disco e timeout curto
-    ' para nao travar a abertura quando um servidor esta lento ou fora do ar.
+    ' Devolve [{ id, name }] ou [] quando falha.
     function xtreamCategories(source as Object, kind as String, config as Object) as Object
-        actions = xtreamActions(kind)
-        url = xtreamApiUrl(source, actions.categories, "")
-        body = readCategoryCache(source, "cats", kind, config.categoryCacheMinutes)
-        if body = ""
-            shortTimeout = config.timeoutSeconds
-            if shortTimeout <= 0 or shortTimeout > 8 then shortTimeout = 8
-            resp = LibreTV.Net.fetchUrl(url, config.headers, shortTimeout)
-            if resp.body <> ""
-                check = ParseJson(resp.body)
-                if check <> invalid and type(check) = "roArray"
-                    body = resp.body
-                    writeCategoryCache(source, "cats", kind, body)
+        return categoryLists([source], [kind], config, false)[categoryListKey(source, kind)] ?? []
+    end function
+
+    function categoryListKey(source as Object, kind as String) as String
+        return `${source.id}/${kind}`
+    end function
+
+    ' As listas de categorias de varios servidores de uma vez: categoryListKey ->
+    ' [{ id, name }]. Cache no prazo sai na hora; o resto vai a rede em paralelo,
+    ' com no maximo 8 s para todos juntos, e quem falha usa o cache vencido.
+    ' forceRefresh pula o cache no prazo ("Recarregar" tem que ir a rede).
+    function categoryLists(sources as Object, kinds as Object, config as Object, forceRefresh as Boolean) as Object
+        lists = {}
+        missing = {}
+        urls = {}
+        for each source in sources
+            for each kind in kinds
+                key = categoryListKey(source, kind)
+                parsed = invalid
+                if not forceRefresh then parsed = parseCategories(readCategoryCache(source, "cats", kind, config.categoryCacheMinutes))
+                if parsed <> invalid
+                    lists[key] = parsed
+                else
+                    missing[key] = { source: source, kind: kind }
+                    urls[key] = xtreamApiUrl(source, xtreamActions(kind).categories, "")
                 end if
+            end for
+        end for
+        if urls.Count() = 0 then return lists
+
+        shortTimeout = config.timeoutSeconds
+        if shortTimeout <= 0 or shortTimeout > 8 then shortTimeout = 8
+        bodies = LibreTV.Net.fetchAll(urls, config.headers, shortTimeout)
+        for each key in missing
+            source = missing[key].source
+            kind = missing[key].kind
+            parsed = parseCategories(bodies[key] ?? "")
+            if parsed <> invalid
+                writeCategoryCache(source, "cats", kind, bodies[key])
+            else
+                parsed = parseCategories(readCategoryCache(source, "cats", kind, 999999))
             end if
-            if body = "" then body = readCategoryCache(source, "cats", kind, 999999)
-        end if
-        parsed = invalid
-        if body <> "" then parsed = ParseJson(body)
+            if parsed <> invalid then lists[key] = parsed
+        end for
+        return lists
+    end function
 
+    ' invalid quando o corpo nao e uma lista (vazio, erro ou login recusado).
+    function parseCategories(body as String) as Dynamic
+        if body = "" then return invalid
+        parsed = ParseJson(body)
+        if parsed = invalid or type(parsed) <> "roArray" then return invalid
         out = []
-        if parsed = invalid or type(parsed) <> "roArray" then return out
-
         for each entry in parsed
             if entry.category_id <> invalid
                 out.Push({ id: xtreamText(entry.category_id), name: xtreamText(entry.category_name) })
             end if
         end for
-
         return out
     end function
 

@@ -546,6 +546,14 @@ sub loadPlaylist(forceRefresh = false as Boolean)
     m.searchActive = false
     showLoadingPanel()
 
+    ' A carga anterior pode ainda estar baixando por tras, no mesmo arquivo.
+    if m.task <> invalid
+        m.task.unobserveField("status")
+        m.task.unobserveField("progress")
+        m.task.unobserveField("progressInfo")
+        m.task.unobserveField("m3uIndexReady")
+        m.task.control = "STOP"
+    end if
     m.task = CreateObject("roSGNode", "PlaylistTask")
     m.task.forceRefresh = forceRefresh
     m.task.observeField("status", "onPlaylistStatus")
@@ -556,6 +564,7 @@ sub loadPlaylist(forceRefresh = false as Boolean)
 end sub
 
 sub showLoadingPanel()
+    m.loadingReleased = false
     m.loadingElapsedSec = 0
     m.loadingPct = -1
     m.loadingSource = ""
@@ -579,6 +588,10 @@ end sub
 sub onLoadingElapsedTick()
     if not m.loadingPanel.visible then return
     m.loadingElapsedSec = m.loadingElapsedSec + 1
+    if m.launchSignaled <> true and m.loadingElapsedSec >= 10
+        releaseLaunch()
+        return
+    end if
     if m.loadingPct < 0 and m.loadingSource <> ""
         if m.loadingElapsedSec >= 4
             m.loadingStage.text = LibreTV.I18n.loc2("load_downloading_slow", m.loadingSource, m.loadingElapsedSec.ToStr())
@@ -587,6 +600,18 @@ sub onLoadingElapsedTick()
         end if
     end if
     m.loadingMeta.text = m.loadingElapsedSec.ToStr() + " s  ·  " + LibreTV.I18n.loc("load_hint")
+end sub
+
+' Primeira abertura com lista grande ou servidor lento, sem nada em cache: em
+' vez de prender a TV no painel, libera as abas e Ajustes (a mesma tela de
+' quando a lista falha) enquanto a carga segue por tras.
+sub releaseLaunch()
+    hideLoadingPanel()
+    m.loadingReleased = true
+    if m.task.uiConfig <> invalid then m.config = m.task.uiConfig
+    m.statusLabel.text = LibreTV.I18n.loc("load_background") + Chr(10) + LibreTV.I18n.loc("load_err_hint")
+    signalLaunchDone()
+    focusTabs()
 end sub
 
 ' Progresso estruturado da PlaylistTask: etapa, contagem e barra real.
@@ -636,7 +661,7 @@ end sub
 ' Lista grande demora. Mantem texto de fallback mesmo durante recargas.
 sub onPlaylistProgress(event as Object)
     text = event.getData()
-    if text = "" then return
+    if text = "" or m.loadingReleased = true then return
     if m.loadingPanel.visible
         if m.loadingSource = "" then m.loadingStage.text = text
     else if not m.rowList.visible
@@ -655,6 +680,10 @@ sub onPlaylistStatus(event as Object)
     status = event.getData()
     if status = "" then return
     hideLoadingPanel()
+    ' Chegou depois de releaseLaunch e o usuario ja esta em Ajustes: a lista
+    ' entra, mas o foco (ou um dialogo aberto) fica onde esta.
+    inSettings = (m.loadingReleased = true and m.tabId = "ajustes")
+    m.loadingReleased = false
 
     if status = "onboarding"
         if m.task.uiConfig <> invalid then m.config = m.task.uiConfig
@@ -665,6 +694,11 @@ sub onPlaylistStatus(event as Object)
         signalLaunchDone()
         showWelcome()
         applyLaunchArgs()
+        return
+    end if
+
+    if status <> "ok" and inSettings
+        m.hintLabel.text = status
         return
     end if
 
@@ -702,6 +736,13 @@ sub onPlaylistStatus(event as Object)
     startEpgWorker()
     m.sectionIndex = firstFilledSection()
     m.sectionCategory = {}
+    if inSettings
+        m.pendingDeepLink = invalid
+        m.launchApplied = true
+        m.autoStarted = true
+        m.hintLabel.text = LibreTV.I18n.loc("load_ready")
+        return
+    end if
     ' Le as 3 listas do registry uma unica vez no boot (antes lia e fazia
     ' ParseJson duas vezes seguidas ao abrir na aba Inicio).
     seedProgress = LibreTV.Store.progressList()

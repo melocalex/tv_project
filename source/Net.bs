@@ -120,6 +120,47 @@ namespace LibreTV.Net
         return result
     end function
 
+    ' Varios GETs ao mesmo tempo, com um prazo so para todos: servidor fora do ar
+    ' nao soma espera. urls: chave -> URL. Devolve chave -> corpo, so dos que
+    ' responderam 200 a tempo.
+    function fetchAll(urls as Object, headers as Object, timeoutSeconds as Integer) as Object
+        bodies = {}
+        port = CreateObject("roMessagePort")
+        ' O roUrlTransfer tem que ficar guardado ate responder: solto, cancela.
+        pending = {}
+        for each key in urls
+            transfer = CreateObject("roUrlTransfer")
+            transfer.SetMessagePort(port)
+            transfer.SetUrl(urls[key])
+            transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
+            transfer.EnableEncodings(true)
+            if headers <> invalid
+                for each name in headers
+                    transfer.AddHeader(name, headers[name])
+                end for
+            end if
+            if transfer.AsyncGetToString() then pending[transfer.GetIdentity().ToStr()] = { key: key, transfer: transfer }
+        end for
+
+        clock = CreateObject("roTimespan")
+        while pending.Count() > 0
+            remaining = timeoutSeconds * 1000 - clock.TotalMilliseconds()
+            if remaining <= 0 then exit while
+            event = wait(remaining, port)
+            if type(event) = "roUrlEvent"
+                id = event.GetSourceIdentity().ToStr()
+                if pending.DoesExist(id)
+                    if event.GetResponseCode() = 200 then bodies[pending[id].key] = event.GetString()
+                    pending.Delete(id)
+                end if
+            end if
+        end while
+        for each id in pending
+            pending[id].transfer.AsyncCancel()
+        end for
+        return bodies
+    end function
+
     function downloadErrorText(code as Integer, timeoutSeconds as Integer) as String
         if code = -1 then return `não respondeu em ${Str(timeoutSeconds).Trim()} s`
         return code <= 0 ? "não consegui conectar" : `HTTP ${Str(code).Trim()}`

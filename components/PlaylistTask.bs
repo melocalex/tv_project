@@ -30,7 +30,14 @@ sub init()
     m.top.functionName = "runLoad"
 end sub
 
+' Com cache vencido em disco, a abertura espera a rede so ate aqui e mostra o
+' que tem: a Home precisa aparecer em 15 s (regra 3.2).
+const LAUNCH_BUDGET_MS = 8000
+const MIN_DOWNLOAD_MS = 3000
+const MAX_DOWNLOAD_MS = 180000
+
 sub runLoad()
+    m.loadClock = CreateObject("roTimespan")
     config = LibreTV.Net.readConfig()
     m.prefetch = []
     LibreTV.Settings.seedSources(config.sources)
@@ -64,10 +71,21 @@ sub runLoad()
     epgSources = []
     labels = []
     usedCache = false
+    staleSources = []
+
+    xtreamSources = []
+    for each source in sources
+        if source.mode = "xtream" then xtreamSources.Push(source)
+    end for
+    categories = {}
+    if xtreamSources.Count() > 0
+        m.top.progressInfo = { stage: "categories", source: xtreamSources[0].name, done: 1, total: 3, pct: 10 }
+        categories = LibreTV.Xtream.categoryLists(xtreamSources, sectionKinds(), config, m.top.forceRefresh)
+    end if
 
     for each source in sources
         if source.mode = "xtream"
-            added = addXtreamCategories(source, config, roots, counts)
+            added = addXtreamCategories(source, config, roots, counts, categories)
             if added = 0
                 failures.Push(`${source.name}: nenhuma categoria`)
             else
@@ -81,6 +99,7 @@ sub runLoad()
                 failures.Push(`${source.name}: ${result.error}`)
             else
                 if result.fromCache then usedCache = true
+                if result.timedOut then staleSources.Push(source)
                 labels.Push(source.name)
                 m.top.progressInfo = { stage: "parse", source: source.name, done: 0, total: 0, pct: 20 }
                 parsedM3u = LibreTV.M3U.parseM3U(result.text, m.top)
@@ -127,6 +146,14 @@ sub runLoad()
     ' nenhum no: nao gasta memoria da TV.
     for each job in m.prefetch
         LibreTV.Xtream.prefetchCategory(job.source, job.kind, job.categoryId, config)
+    end for
+
+    ' Lista que nao baixou no prazo da abertura: termina agora, sem pressa, e a
+    ' proxima abertura (ou Recarregar) ja sai com ela.
+    for each source in staleSources
+        url = LibreTV.Settings.sourceUrlFor(source)
+        download = fetchUrlWithTick(url, config.headers, config.timeoutSeconds, source.name, MAX_DOWNLOAD_MS)
+        if download.body <> "" then writeCache(source.id, url, download.body)
     end for
 end sub
 
@@ -177,15 +204,11 @@ end function
 
 ' Uma linha por categoria, com um item de espera: RowList nao desenha linha
 ' vazia, e sem ela o usuario nao teria onde parar para disparar a carga.
-function addXtreamCategories(source as Object, config as Object, roots as Object, counts as Object) as Integer
+function addXtreamCategories(source as Object, config as Object, roots as Object, counts as Object, categories as Object) as Integer
     added = 0
-    stepNum = 0
     for each kind in sectionKinds()
-        stepNum = stepNum + 1
-        m.top.progressInfo = { stage: "categories", source: source.name, done: stepNum, total: 3, pct: Int((stepNum - 1) * 33) + 10 }
-        m.top.progress = `Categories: ${source.name}...`
         queued = 0
-        for each category in LibreTV.Xtream.xtreamCategories(source, kind, config)
+        for each category in (categories[LibreTV.Xtream.categoryListKey(source, kind)] ?? [])
             ' Canais sao leves e a primeira categoria abre na hora; o que
             ' pesa e Filmes e Series (Netflix: 1.792 itens, 1,35 MB).
             if kind <> LibreTV.Types.SectionKind.live and queued < config.prefetchCategories
@@ -326,9 +349,10 @@ function joinWith(parts as Object, separator as String) as String
     return out
 end function
 
-' Lista M3U. Devolve { text, fromCache, error }.
+' Lista M3U. Devolve { text, fromCache, error, timedOut }. timedOut: usou o
+' cache vencido porque a rede nao respondeu no prazo da abertura.
 function loadSource(source as Object, config as Object) as Object
-    result = { text: "", fromCache: false, error: "" }
+    result = { text: "", fromCache: false, error: "", timedOut: false }
     url = LibreTV.Settings.sourceUrlFor(source)
     if url = ""
         result.error = "sem URL"
@@ -360,7 +384,13 @@ function loadSource(source as Object, config as Object) as Object
         end if
     end if
 
-    download = fetchUrlWithTick(url, config.headers, config.timeoutSeconds, source.name)
+    maxMs = MAX_DOWNLOAD_MS
+    if not m.top.forceRefresh and hasCache(source.id, url, -1)
+        maxMs = LAUNCH_BUDGET_MS - m.loadClock.TotalMilliseconds()
+        if maxMs < MIN_DOWNLOAD_MS then maxMs = MIN_DOWNLOAD_MS
+    end if
+
+    download = fetchUrlWithTick(url, config.headers, config.timeoutSeconds, source.name, maxMs)
     if download.body <> ""
         result.text = download.body
         writeCache(source.id, url, download.body)
@@ -372,32 +402,34 @@ function loadSource(source as Object, config as Object) as Object
     ' Rede falhou: um cache vencido ainda e melhor que tela vazia.
     result.text = readCache(source.id, url, -1)
     result.fromCache = (result.text <> "")
+    result.timedOut = (result.fromCache and download.code = -1 and maxMs < MAX_DOWNLOAD_MS)
     return result
 end function
 
 ' maxAgeMinutes negativo aceita cache de qualquer idade.
 function readCache(id as String, url as String, maxAgeMinutes as Integer) as String
-    if LibreTV.Store.storeRead("cacheUrl-" + id) <> url then return ""
+    if not hasCache(id, url, maxAgeMinutes) then return ""
+    return ReadAsciiFile(cacheFileFor(id)) ?? ""
+end function
+
+function hasCache(id as String, url as String, maxAgeMinutes as Integer) as Boolean
+    if LibreTV.Store.storeRead("cacheUrl-" + id) <> url then return false
 
     savedAt = LibreTV.Store.storeRead("cacheAt-" + id).ToInt()
-    if savedAt = 0 then return ""
+    if savedAt = 0 then return false
 
     if maxAgeMinutes >= 0
         now = CreateObject("roDateTime").AsSeconds()
-        if (now - savedAt) > (maxAgeMinutes * 60) then return ""
+        if (now - savedAt) > (maxAgeMinutes * 60) then return false
     end if
 
-    path = cacheFileFor(id)
-    if not LibreTV.Net.fileExists(path) then return ""
-
-    body = ReadAsciiFile(path)
-    return body ?? ""
+    return LibreTV.Net.fileExists(cacheFileFor(id))
 end function
 
 ' Download nao-bloqueante com timeout de inatividade (cancela apenas se os
 ' dados pararem de chegar por timeoutSeconds), suportando listas grandes em
 ' Wi-Fi lento. Faz fallback para AsyncGetToString se o ambiente nao suportar arquivo.
-function fetchUrlWithTick(url as String, headers as Object, timeoutSeconds as Integer, sourceName as String) as Object
+function fetchUrlWithTick(url as String, headers as Object, timeoutSeconds as Integer, sourceName as String, maxMs as Integer) as Object
     result = { body: "", code: 0 }
     port = CreateObject("roMessagePort")
     transfer = CreateObject("roUrlTransfer")
@@ -415,7 +447,6 @@ function fetchUrlWithTick(url as String, headers as Object, timeoutSeconds as In
 
     stallMs = timeoutSeconds * 1000
     if stallMs < 15000 then stallMs = 15000
-    maxMs = 180000
     tmpPath = "cachefs:/dl-tmp.m3u"
     fs = CreateObject("roFileSystem")
     useFile = false
