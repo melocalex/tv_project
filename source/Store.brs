@@ -87,10 +87,83 @@ function seriesFavoriteKey(sourceId as Dynamic, seriesId as Dynamic) as String
     return "serie:" + sourceId + ":" + seriesId
 end function
 
-' Chave de uma entrada gravada: a URL, ou a da serie.
+function xtreamFavoriteKey(sourceId as Dynamic, section as Dynamic, streamId as Dynamic) as String
+    if sourceId = invalid or sourceId = "" then return ""
+    if streamId = invalid or streamId = "" then return ""
+    sec = "canais"
+    if section <> invalid and section <> "" then sec = section
+    return "xt:" + sourceId + ":" + sec + ":" + streamId
+end function
+
+' Chave de uma entrada gravada: serie, xtream (sem credenciais) ou URL legada/M3U.
 function favoriteKey(entry as Object) as String
+    if entry.seriesId <> invalid and entry.seriesId <> "" then return seriesFavoriteKey(entry.source, entry.seriesId)
+    if entry.source <> invalid and entry.source <> "" and entry.streamId <> invalid and entry.streamId <> ""
+        return xtreamFavoriteKey(entry.source, entry.section, entry.streamId)
+    end if
     if entry.url <> invalid and entry.url <> "" then return entry.url
-    return seriesFavoriteKey(entry.source, entry.seriesId)
+    return ""
+end function
+
+' Resolve URL de favorito Xtream salvo sem credenciais (funciona na thread de render).
+function resolveFavoriteUrl(entry as Object, sources = invalid as Dynamic) as String
+    if entry.url <> invalid and entry.url <> "" then return entry.url
+    if entry.source = invalid or entry.source = "" or entry.streamId = invalid or entry.streamId = "" then return ""
+    if sources = invalid
+        rawSrc = storeRead("sources")
+        if rawSrc <> ""
+            parsedSrc = ParseJson(rawSrc)
+            if parsedSrc <> invalid and type(parsedSrc) = "roArray" then sources = parsedSrc
+        end if
+    end if
+    if sources = invalid then return ""
+    src = invalid
+    for each cand in sources
+        if cand.id = entry.source
+            src = cand
+            exit for
+        end if
+    end for
+    if src = invalid or src.mode <> "xtream" or src.host = "" or src.user = "" then return ""
+    base = src.host
+    while base.Len() > 0 and base.Right(1) = "/"
+        base = base.Left(base.Len() - 1)
+    end while
+    sec = "canais"
+    if entry.section <> invalid and entry.section <> "" then sec = entry.section
+    path = "live"
+    if sec = "filmes" then path = "movie"
+    if sec = "series" then path = "series"
+    ext = "m3u8"
+    if entry.ext <> invalid and entry.ext <> "" then ext = entry.ext
+    uEsc = basicUriEscape(src.user)
+    pEsc = basicUriEscape(src.pass)
+    return base + "/" + path + "/" + uEsc + "/" + pEsc + "/" + entry.streamId + "." + ext
+end function
+
+function basicUriEscape(text as String) as String
+    if text = invalid then return ""
+    out = text.Replace("%", "%25").Replace(" ", "%20").Replace("&", "%26").Replace("?", "%3F").Replace("#", "%23").Replace("/", "%2F").Replace("@", "%40").Replace(":", "%3A")
+    return out
+end function
+
+function urlExtOf(url as String) as String
+    if url = invalid or url = "" then return ""
+    clean = url
+    q = clean.Instr("?")
+    if q >= 0 then clean = clean.Left(q)
+    dot = -1
+    for i = clean.Len() to 1 step -1
+        ch = Mid(clean, i, 1)
+        if ch = "."
+            dot = i
+            exit for
+        else if ch = "/"
+            exit for
+        end if
+    end for
+    if dot > 0 and dot < clean.Len() then return clean.Mid(dot)
+    return ""
 end function
 
 ' Mapa chave -> true, para marcar a estrela sem varrer o array por canal.
@@ -99,6 +172,7 @@ function favoritesSet() as Object
     for each entry in favoritesList()
         key = favoriteKey(entry)
         if key <> "" then set[key] = true
+        if entry.url <> invalid and entry.url <> "" then set[entry.url] = true
     end for
     return set
 end function

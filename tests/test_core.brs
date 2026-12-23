@@ -148,6 +148,16 @@ sub Main()
     setLivePreviewEnabled(false)
     assertTrue(not livePreviewEnabled(true), "livePreview override desliga")
 
+    ' 14. Favoritos Xtream sem credenciais + compatibilidade com URL legada
+    assertEq(xtreamFavoriteKey("s1", "filmes", "555"), "xt:s1:filmes:555", "xtreamFavoriteKey")
+    assertEq(favoriteKey({ source: "s1", section: "filmes", streamId: "555" }), "xt:s1:filmes:555", "favoriteKey xtream sem URL")
+    assertEq(urlExtOf("http://h/movie/u/p/555.mp4?t=1"), "mp4", "urlExtOf mp4")
+    fakeSrc = [{ id: "s1", mode: "xtream", host: "http://h/", user: "u1", pass: "p@1" }]
+    resolved = resolveFavoriteUrl({ source: "s1", section: "filmes", streamId: "555", ext: "mp4" }, fakeSrc)
+    assertEq(resolved, "http://h/movie/u1/p%401/555.mp4", "resolveFavoriteUrl sem URL salva")
+    legacyUrl = "http://h/live/u1/p1/77.m3u8"
+    assertEq(resolveFavoriteUrl({ url: legacyUrl }, fakeSrc), legacyUrl, "resolveFavoriteUrl preserva legado")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

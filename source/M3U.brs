@@ -232,14 +232,24 @@ function appendChannel(row as Object, entry as Object, favSet as Object, default
         sourceId: sourceId
     }
 
-    if entry.url <> invalid and entry.url <> ""
-        fields.url = entry.url
+    url = entry.url
+    if (url = invalid or url = "") and entry.source <> invalid and entry.source <> "" and entry.streamId <> invalid and entry.streamId <> ""
+        url = resolveFavoriteUrl(entry)
+    end if
+    if url <> invalid and url <> ""
+        fields.url = url
         if entry.streamFormat <> invalid and entry.streamFormat <> ""
             fields.streamFormat = entry.streamFormat
         else
-            fields.streamFormat = streamFormatFor(entry.url, defaultFormat)
+            fields.streamFormat = streamFormatFor(url, defaultFormat)
         end if
-        if favSet <> invalid then fields.favorite = favSet.DoesExist(entry.url)
+        if favSet <> invalid
+            isFav = favSet.DoesExist(url)
+            if not isFav and entry.streamId <> invalid and entry.streamId <> ""
+                isFav = favSet.DoesExist(xtreamFavoriteKey(sourceId, sectionName, entry.streamId))
+            end if
+            fields.favorite = isFav
+        end if
     end if
 
     if entry.logo <> invalid and entry.logo <> "" then fields.HDPOSTERURL = entry.logo

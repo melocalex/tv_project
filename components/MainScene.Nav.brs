@@ -851,8 +851,20 @@ end sub
 function toggleFavoriteOf(item as Dynamic) as Boolean
     if item = invalid then return false
 
-    entry = { name: item.title, logo: posterOf(item), url: item.url, group: groupOf(item), streamFormat: item.streamFormat, section: sectionOf(item), source: valueOrEmpty(item.sourceId) }
-    if valueOrEmpty(item.seriesId) <> "" then entry.seriesId = item.seriesId
+    srcId = valueOrEmpty(item.sourceId)
+    stId = valueOrEmpty(item.streamId)
+    sec = sectionOf(item)
+    entry = { name: item.title, logo: posterOf(item), group: groupOf(item), streamFormat: item.streamFormat, section: sec, source: srcId }
+    if valueOrEmpty(item.seriesId) <> ""
+        entry.seriesId = item.seriesId
+    else if srcId <> "" and stId <> ""
+        ' Nao grava credenciais Xtream (usuario/senha na URL) no registry.
+        entry.streamId = stId
+        ext = urlExtOf(valueOrEmpty(item.url))
+        if ext <> "" then entry.ext = ext
+    else
+        entry.url = item.url
+    end if
     nowFavorite = toggleFavorite(entry)
     if m.storeWriteFailed = true
         m.storeWriteFailed = false
@@ -875,6 +887,7 @@ sub syncFavoriteFlag(key as String, value as Boolean)
     if m.playlistContent = invalid or key = "" then return
 
     isSeries = (key.Left(6) = "serie:")
+    isXt = (key.Left(3) = "xt:")
     rows = []
     if m.rawBrowseRow <> invalid then rows.Push(m.rawBrowseRow)
     for rowIndex = 0 to m.playlistContent.getChildCount() - 1
@@ -889,6 +902,8 @@ sub syncFavoriteFlag(key as String, value as Boolean)
             node = row.getChild(itemIndex)
             if isSeries
                 if valueOrEmpty(node.seriesId) <> "" and seriesFavoriteKey(node.sourceId, node.seriesId) = key then node.favorite = value
+            else if isXt
+                if valueOrEmpty(node.streamId) <> "" and xtreamFavoriteKey(node.sourceId, sectionOf(node), node.streamId) = key then node.favorite = value
             else if node.url = key
                 node.favorite = value
             end if
