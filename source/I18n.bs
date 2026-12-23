@@ -1906,7 +1906,7 @@ namespace LibreTV.I18n
             ui_empty_home: "Noch nichts angesehen" + Chr(10) + "Gesehene Inhalte erscheinen hier zum Fortsetzen.",
             ui_settings_hint: "OK öffnet  ·  Zurück: Tabs",
             ui_servers_title: "SERVER",
-            ui_servers_hint: "OK nutzt  ·  * Optionen  ·  Zurück: Einstellungen",
+            ui_servers_hint: "OK nutzt  ·  * Optionen  ·  Zurück: Optionen",
             ui_servers_dialog: "Server",
             ui_combine: "Kataloge kombinieren",
             ui_search_title: "Suche",
