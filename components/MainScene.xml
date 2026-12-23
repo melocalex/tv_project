@@ -35,11 +35,11 @@
          Inicio, Canais, Filmes, Series, Musica, Buscar, Ajustes. Mesma
          pilula das abas de temporada. -->
     <MarkupGrid id="tabBar"
-                translation="[48,18]"
+                translation="[48,14]"
                 itemComponentName="TabItem"
                 numRows="1"
                 numColumns="7"
-                itemSize="[120,46]"
+                itemSize="[120,44]"
                 itemSpacing="[8,0]"
                 drawFocusFeedback="false" />
     <!-- Aba muda quando o foco para nela, sem OK: passar por Canais a
@@ -59,14 +59,14 @@
     <!-- Sobrelinha: a categoria aberta ("LANCAMENTOS"). A secao ja esta
          na aba. -->
     <Label id="breadcrumb"
-           translation="[272,66]"
+           translation="[272,70]"
            width="200"
            height="26"
            font="font:SmallestBoldSystemFont"
            color="0x8E8E93FF" />
 
     <!-- Barra compacta de acoes da grade: ordem, filtro, grade/lista, sortear e favorito. -->
-    <Group id="browseBar" translation="[480,65]" visible="false">
+    <Group id="browseBar" translation="[480,70]" visible="false">
       <Group id="barSortBtn" translation="[0,0]">
         <Rectangle width="134" height="26" color="0x1C1C22E6" />
         <Label id="barSortLabel" width="134" height="26" horizAlign="center" vertAlign="center"
@@ -95,7 +95,7 @@
     </Group>
 
     <Label id="countLabel"
-           translation="[984,66]"
+           translation="[984,70]"
            width="272"
            height="26"
            horizAlign="right"
@@ -104,7 +104,7 @@
 
     <!-- Com EPG na tela, "AGORA" precisa da hora atual ao lado. -->
     <Label id="clock"
-           translation="[1136,22]"
+           translation="[1136,18]"
            width="120"
            height="38"
            horizAlign="right"
@@ -113,7 +113,7 @@
     <Timer id="clockTimer" duration="20" repeat="true" />
     <!-- Wi-Fi ou cabo: travou, e a rede ou o servidor? -->
     <Label id="netLabel"
-           translation="[930,30]"
+           translation="[930,26]"
            width="196"
            height="22"
            horizAlign="right"
@@ -122,7 +122,7 @@
 
     <!-- Ajustes: cartoes com titulo e uma linha do que fazem. -->
     <MarkupList id="settingsList"
-                translation="[48,96]"
+                translation="[48,106]"
                 itemComponentName="SettingsItem"
                 itemSize="[720,72]"
                 itemSpacing="[0,10]"
@@ -132,7 +132,7 @@
                 visible="false" />
 
     <RowList id="rowList"
-             translation="[272,96]"
+             translation="[272,106]"
              itemComponentName="ChannelItem"
              numRows="3"
              itemSize="[984,176]"
@@ -235,7 +235,7 @@
          O content das duas listas abaixo e o proprio no da categoria: os
          filhos dele sao os itens, entao nada e copiado. -->
     <MarkupList id="channelList"
-                translation="[272,96]"
+                translation="[272,106]"
                 itemComponentName="ChannelListItem"
                 itemSize="[360,56]"
                 itemSpacing="[0,6]"
@@ -245,7 +245,7 @@
                 visible="false" />
 
     <MarkupGrid id="posterGrid"
-                translation="[272,96]"
+                translation="[272,106]"
                 itemComponentName="ChannelItem"
                 numColumns="5"
                 numRows="2"
@@ -261,18 +261,18 @@
     <!-- O titulo "Buscar" e a propria aba. -->
     <Group id="searchScreen" visible="false">
       <Label id="searchCount"
-             translation="[472,66]"
+             translation="[472,70]"
              width="600"
              height="26"
              horizAlign="right"
              font="font:SmallestSystemFont"
              color="0x8E8E93FF" />
-      <Group id="searchKeyboardHolder" translation="[36,96]" />
+      <Group id="searchKeyboardHolder" translation="[36,106]" />
     </Group>
 
     <!-- Esqueleto da categoria carregando: cartoes de vidro no desenho da
          grade ou da lista, pulsando. A cena monta os filhos (buildSkeleton). -->
-    <Group id="skeleton" translation="[272,96]" visible="false" opacity="0.5" />
+    <Group id="skeleton" translation="[272,106]" visible="false" opacity="0.5" />
     <Animation id="skeletonPulse" duration="1.4" repeat="true" easeFunction="inOutQuad">
       <FloatFieldInterpolator key="[0.0, 0.5, 1.0]" keyValue="[0.35, 0.85, 0.35]" fieldToInterp="skeleton.opacity" />
     </Animation>
@@ -294,7 +294,7 @@
     <Timer id="dbStatusHideTimer" duration="6" repeat="false" />
 
     <!-- Painel do canal em foco: previa e programacao. -->
-    <Group id="previewPanel" translation="[652,96]" visible="false">
+    <Group id="previewPanel" translation="[652,106]" visible="false">
       <Rectangle id="previewBox" width="584" height="328" color="0x1C1C1EFF" />
       <!-- Logo do canal em foco, ate o video da previa tocar de fato. -->
       <Poster id="previewLogo"
@@ -363,7 +363,7 @@
 
     <!-- Painel compacto de detalhes no Modo Lista (Filmes/Series): capa menor,
          metadados ao lado e sinopse logo abaixo. -->
-    <Group id="vodPreviewPanel" translation="[652,96]" visible="false">
+    <Group id="vodPreviewPanel" translation="[652,106]" visible="false">
       <Rectangle width="592" height="552" color="0x111116F2" />
       <Poster id="vodBackdrop"
               width="592"
@@ -448,7 +448,7 @@
          do servidor em foco a direita. Sem coluna de categorias. -->
     <Group id="serverPanel" visible="false">
       <MarkupList id="serverList"
-                  translation="[48,96]"
+                  translation="[48,106]"
                   itemComponentName="ServerItem"
                   itemSize="[620,76]"
                   itemSpacing="[0,10]"
@@ -457,7 +457,7 @@
                   drawFocusFeedback="false" />
       <!-- Cartao do servidor em foco: estado, validade e telas, em vez de um
            paragrafo de instrucoes. -->
-      <Group id="serverCard" translation="[720,96]">
+      <Group id="serverCard" translation="[720,106]">
         <Rectangle id="srvDot" translation="[0,12]" width="14" height="14" color="0x8E8E93FF" />
         <Label id="srvStatus"
                translation="[26,4]"

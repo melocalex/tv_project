@@ -365,9 +365,9 @@ sub setChromeVisible(visible as Boolean)
         m.vodPreviewTimer.control = "stop"
     end if
     if m.view = "browse"
-        m.breadcrumb.translation = [272, 66]
+        m.breadcrumb.translation = [272, 70]
     else
-        m.breadcrumb.translation = [48, 66]
+        m.breadcrumb.translation = [48, 70]
     end if
 end sub
 
