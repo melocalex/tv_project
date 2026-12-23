@@ -91,8 +91,17 @@ sub onEpgTimer()
     m.epgNow.text = "Carregando programação..."
 end sub
 
-' A chave que identifica o pedido de EPG: streamId no Xtream, tvg-id na M3U.
+' A chave de cache inclui o servidor para evitar colisoes com servidores combinados.
 function epgKeyOf(item as Object) as String
+    if item = invalid then return ""
+    sid = valueOrEmpty(item.sourceId)
+    if item.streamId <> invalid and item.streamId <> "" then return sid + ":" + item.streamId
+    if item.epgId <> invalid and item.epgId <> "" then return sid + ":" + item.epgId
+    return ""
+end function
+
+function epgRawKeyOf(item as Object) as String
+    if item = invalid then return ""
     if item.streamId <> invalid and item.streamId <> "" then return item.streamId
     if item.epgId <> invalid then return item.epgId
     return ""
@@ -196,34 +205,49 @@ sub requestEpgFor(content as Dynamic, first as Integer, last as Integer, limit a
     end if
 
     now = CreateObject("roDateTime").AsSeconds()
-    keys = []
-    sourceId = ""
+    bySource = {}
+    sourceOrder = []
     for index = first to last
         item = content.getChild(index)
         key = epgKeyOf(item)
+        rawKey = epgRawKeyOf(item)
         cached = invalid
         if key <> "" then cached = m.nowCache[key]
         stale = (cached = invalid)
         if not stale then stale = (cached.until < now or cached.limit < limit)
-        if key <> "" and stale
+        if key <> "" and rawKey <> "" and stale
             slice = ""
             if item.streamId = invalid or item.streamId = "" then slice = epgSliceFor(item)
             ' M3U sem fatia para este tvg-id: canal sem guia, nada a pedir.
             if slice <> "" or (item.streamId <> invalid and item.streamId <> "")
-                keys.Push({ key: key, slice: slice })
-                if sourceId = "" then sourceId = item.sourceId
+                sid = valueOrEmpty(item.sourceId)
+                if not bySource.DoesExist(sid)
+                    bySource[sid] = []
+                    sourceOrder.Push(sid)
+                end if
+                bySource[sid].Push({ key: rawKey, cacheKey: key, slice: slice })
             end if
         end if
     end for
-    if keys.Count() = 0 then return
+    if sourceOrder.Count() = 0 then return
 
     if m.epgWorker = invalid then return
+    sourceId = sourceOrder[0]
+    keys = bySource[sourceId]
+    if sourceOrder.Count() > 1
+        m.nowServerQueue = []
+        for sIdx = 1 to sourceOrder.Count() - 1
+            qSid = sourceOrder[sIdx]
+            m.nowServerQueue.Push({ sourceId: qSid, keys: bySource[qSid], content: content, first: first, last: last, limit: limit })
+        end for
+    end if
+
     m.nowSeq = m.nowSeq + 1
     m.nowBusy = true
     m.nowJob = { content: content, first: first, last: last }
     m.nowJobKeys = {}
     for each entry in keys
-        m.nowJobKeys[entry.key] = true
+        m.nowJobKeys[entry.cacheKey] = true
     end for
     m.epgWorker.request = { id: m.nowSeq, sourceId: sourceId, keys: keys, limit: limit }
 end sub
@@ -240,6 +264,7 @@ sub startEpgWorker()
     end if
     m.nowBusy = false
     m.nowPending = invalid
+    m.nowServerQueue = []
 end sub
 
 sub onEpgReply(event as Object)
@@ -289,7 +314,20 @@ sub onEpgReply(event as Object)
     if m.nowPending <> invalid
         pending = m.nowPending
         m.nowPending = invalid
+        m.nowServerQueue = []
         requestEpgFor(pending.content, pending.first, pending.last, pending.limit)
+    else if m.nowServerQueue <> invalid and m.nowServerQueue.Count() > 0
+        nextBatch = m.nowServerQueue.Shift()
+        if nextBatch <> invalid and m.epgWorker <> invalid
+            m.nowSeq = m.nowSeq + 1
+            m.nowBusy = true
+            m.nowJob = { content: nextBatch.content, first: nextBatch.first, last: nextBatch.last }
+            m.nowJobKeys = {}
+            for each entry in nextBatch.keys
+                m.nowJobKeys[entry.cacheKey] = true
+            end for
+            m.epgWorker.request = { id: m.nowSeq, sourceId: nextBatch.sourceId, keys: nextBatch.keys, limit: nextBatch.limit }
+        end if
     end if
 end sub
 

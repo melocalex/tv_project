@@ -34,15 +34,17 @@ sub answer(request as Object)
     source = m.sources[request.sourceId]
     out = {}
     for each entry in request.keys
+        outKey = entry.cacheKey
+        if outKey = invalid or outKey = "" then outKey = entry.key
         if entry.slice <> invalid and entry.slice <> ""
-            out[entry.key] = epgSliceListings(entry.slice, m.config)
+            out[outKey] = epgSliceListings(entry.slice, m.config)
         else if source <> invalid and source.mode = "xtream"
-            out[entry.key] = xtreamShortEpg(source, entry.key, m.config, request.limit)
+            out[outKey] = xtreamShortEpg(source, entry.key, m.config, request.limit)
         else
-            out[entry.key] = []
+            out[outKey] = []
         end if
     end for
-    m.top.reply = { id: request.id, limit: request.limit, data: out }
+    m.top.reply = { id: request.id, limit: request.limit, sourceId: request.sourceId, data: out }
 end sub
 
 ' Fatia de um canal: s/e em epoch UTC, t titulo, d descricao.
