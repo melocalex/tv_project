@@ -1099,11 +1099,17 @@ sub handleRemoteBrowse(cmd as Object)
         return
     end if
 
-    if m.sectionRoots = invalid or m.sectionRoots[sec] = invalid
+    rootSec = sec
+    musicOnly = false
+    if sec = "musica"
+        rootSec = "canais"
+        musicOnly = true
+    end if
+    if m.sectionRoots = invalid or m.sectionRoots[rootSec] = invalid
         postRemotePayload({ kind: "categories", section: sec, categories: [] })
         return
     end if
-    root = m.sectionRoots[sec]
+    root = m.sectionRoots[rootSec]
     catIdx = -1
     if cmd.categoryIdx <> invalid then catIdx = cmd.categoryIdx
 
@@ -1112,10 +1118,12 @@ sub handleRemoteBrowse(cmd as Object)
         for i = 0 to root.getChildCount() - 1
             row = root.getChild(i)
             if row <> invalid
-                cnt = row.getChildCount()
-                if row.categoryTotal <> invalid and row.categoryTotal > cnt then cnt = row.categoryTotal
-                cats.Push({ idx: i, title: valueOrEmpty(row.title), count: cnt })
-                if cats.Count() >= 80 then exit for
+                if not musicOnly or isMusicCategory(row.title)
+                    cnt = row.getChildCount()
+                    if row.categoryTotal <> invalid and row.categoryTotal > cnt then cnt = row.categoryTotal
+                    cats.Push({ idx: i, title: valueOrEmpty(row.title), count: cnt })
+                    if cats.Count() >= 80 then exit for
+                end if
             end if
         end for
         postRemotePayload({ kind: "categories", section: sec, categories: cats })
@@ -1134,7 +1142,7 @@ sub handleRemoteBrowse(cmd as Object)
         if node <> invalid and valueOrEmpty(node.title) <> "" and (valueOrEmpty(node.url) <> "" or valueOrEmpty(node.seriesId) <> "")
             nodes.Push(node)
             items.Push(remoteMetaOf(node))
-            if items.Count() >= 24 then exit for
+            if items.Count() >= 36 then exit for
         end if
     end for
     m.remoteLastItems = nodes

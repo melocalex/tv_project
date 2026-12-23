@@ -37,13 +37,13 @@ const ALLOWED_KEYS = new Set([
   "mute",
 ]);
 const ALLOWED_SECTIONS = new Set(["canais", "filmes", "series"]);
-const ALLOWED_BROWSE = new Set(["canais", "filmes", "series", "favorites", "recents", "continue"]);
+const ALLOWED_BROWSE = new Set(["canais", "filmes", "series", "musica", "favorites", "recents", "continue"]);
 const BUCKET_RE = /^[a-z0-9._-]{1,32}$/;
 const TOKEN_RE = /^[A-Za-z0-9_-]{12,64}$/;
 const MAX_PAIR_BYTES = 8192;
 const MAX_CHECK_BYTES = 4096;
 const MAX_CMD_BYTES = 2048;
-const MAX_RESULTS_BYTES = 32768;
+const MAX_RESULTS_BYTES = 40960;
 const MAX_SESSION_BYTES = 2048;
 const MAX_EVENT_BYTES = 512;
 
@@ -362,7 +362,7 @@ export default {
           episode: String(it.episode || "").trim().slice(0, 12),
           duration: String(it.duration || "").trim().slice(0, 24),
         });
-        const items = (Array.isArray(body.items) ? body.items.slice(0, 30) : [])
+        const items = (Array.isArray(body.items) ? body.items.slice(0, 36) : [])
           .filter((it) => it && typeof it === "object")
           .map(sanitizeItem)
           .filter((it) => it.title);
@@ -1789,10 +1789,18 @@ const HTML_PAGE = `<!doctype html>
           <button type="button" class="pill on" data-sec="filmes" id="bFilmes"></button>
           <button type="button" class="pill" data-sec="series" id="bSeries"></button>
           <button type="button" class="pill" data-sec="canais" id="bCanais"></button>
+          <button type="button" class="pill" data-sec="musica" id="bMusica"></button>
         </div>
         <div class="inline-row hidden" id="catCrumbWrap" style="margin-bottom:8px">
           <button type="button" class="link-btn" id="btnCatBack"></button>
           <span class="hint" id="catCrumb" style="margin:0"></span>
+        </div>
+        <div class="pills hidden" id="browseTools" style="margin-bottom:10px">
+          <button type="button" class="pill on" data-sort="az" id="sAz"></button>
+          <button type="button" class="pill" data-sort="year" id="sYear"></button>
+          <button type="button" class="pill" data-sort="rating" id="sRating"></button>
+          <button type="button" class="pill" data-sort="rand" id="sRand"></button>
+          <button type="button" class="pill" id="btnPlayRandom" style="border-color:var(--accent);color:var(--accent)"></button>
         </div>
         <div class="cat-list" id="catList"></div>
         <div class="poster-grid hidden" id="browseGrid"></div>
@@ -1928,7 +1936,8 @@ const T = {
     dashSettings: "Conexão", reconnect: "Atualizar", connected: "Conectado", waitingTv: "Aguardando TV...",
     profiles: "Perfis na TV", newProf: "Novo perfil", profPrompt: "Nome do novo perfil (máx. 4):",
     quickLists: "Sua biblioteca", qCont: "Continuar", qFav: "Favoritos", qRec: "Recentes",
-    bFilmes: "Filmes", bSeries: "Séries", bCanais: "Ao Vivo", categories: "Categorias",
+    bFilmes: "Filmes", bSeries: "Séries", bCanais: "Ao Vivo", bMusica: "Música", categories: "Categorias",
+    sortAz: "A–Z", sortYear: "Ano", sortRating: "Nota", sortRand: "Aleatório", playRandom: "▶ Sortear",
     searchPh: "Buscar filmes, séries...", searchBtn: "Buscar",
     kChUp: "Canal −", kChDown: "Canal +", newPlaylist: "Enviar outra lista", disconnect: "Desconectar",
     playOnTv: "Tocar na TV", loading: "Carregando da TV...", empty: "Nada encontrado aqui.",
@@ -1969,7 +1978,8 @@ const T = {
     dashSettings: "Conexión", reconnect: "Actualizar", connected: "Conectado", waitingTv: "Esperando TV...",
     profiles: "Perfiles en la TV", newProf: "Nuevo perfil", profPrompt: "Nombre del nuevo perfil (máx. 4):",
     quickLists: "Tu biblioteca", qCont: "Seguir viendo", qFav: "Favoritos", qRec: "Recientes",
-    bFilmes: "Películas", bSeries: "Series", bCanais: "En Vivo", categories: "Categorías",
+    bFilmes: "Películas", bSeries: "Series", bCanais: "En Vivo", bMusica: "Música", categories: "Categorías",
+    sortAz: "A–Z", sortYear: "Año", sortRating: "Nota", sortRand: "Al azar", playRandom: "▶ Azar",
     searchPh: "Buscar películas, series...", searchBtn: "Buscar",
     kChUp: "Canal −", kChDown: "Canal +", newPlaylist: "Enviar otra lista", disconnect: "Desconectar",
     playOnTv: "Ver en TV", loading: "Cargando desde la TV...", empty: "Sin resultados.",
@@ -2010,7 +2020,8 @@ const T = {
     dashSettings: "Connection", reconnect: "Refresh", connected: "Connected", waitingTv: "Waiting for TV...",
     profiles: "TV Profiles", newProf: "New profile", profPrompt: "New profile name (max 4):",
     quickLists: "Your library", qCont: "Continue", qFav: "Favorites", qRec: "Recent",
-    bFilmes: "Movies", bSeries: "Series", bCanais: "Live TV", categories: "Categories",
+    bFilmes: "Movies", bSeries: "Series", bCanais: "Live TV", bMusica: "Music", categories: "Categories",
+    sortAz: "A–Z", sortYear: "Year", sortRating: "Rating", sortRand: "Shuffle", playRandom: "▶ Random",
     searchPh: "Search movies, series...", searchBtn: "Search",
     kChUp: "Ch −", kChDown: "Ch +", newPlaylist: "Send another playlist", disconnect: "Disconnect",
     playOnTv: "Play on TV", loading: "Loading from TV...", empty: "Nothing found here.",
@@ -2051,7 +2062,8 @@ const T = {
     dashSettings: "Connexion", reconnect: "Actualiser", connected: "Connecté", waitingTv: "En attente TV...",
     profiles: "Profils TV", newProf: "Nouveau profil", profPrompt: "Nom du nouveau profil (max 4) :",
     quickLists: "Votre bibliothèque", qCont: "Reprendre", qFav: "Favoris", qRec: "Récents",
-    bFilmes: "Films", bSeries: "Séries", bCanais: "Direct", categories: "Catégories",
+    bFilmes: "Films", bSeries: "Séries", bCanais: "Direct", bMusica: "Musique", categories: "Catégories",
+    sortAz: "A–Z", sortYear: "Année", sortRating: "Note", sortRand: "Hasard", playRandom: "▶ Hasard",
     searchPh: "Rechercher films, séries...", searchBtn: "Chercher",
     kChUp: "Chaîne −", kChDown: "Chaîne +", newPlaylist: "Envoyer une autre liste", disconnect: "Déconnecter",
     playOnTv: "Lire sur la TV", loading: "Chargement...", empty: "Aucun résultat.",
@@ -2092,7 +2104,8 @@ const T = {
     dashSettings: "Verbindung", reconnect: "Aktual.", connected: "Verbunden", waitingTv: "Warte auf TV...",
     profiles: "TV-Profile", newProf: "Neues Profil", profPrompt: "Name für neues Profil (max. 4):",
     quickLists: "Deine Mediathek", qCont: "Weiterschauen", qFav: "Favoriten", qRec: "Zuletzt",
-    bFilmes: "Filme", bSeries: "Serien", bCanais: "Live-TV", categories: "Kategorien",
+    bFilmes: "Filme", bSeries: "Serien", bCanais: "Live-TV", bMusica: "Musik", categories: "Kategorien",
+    sortAz: "A–Z", sortYear: "Jahr", sortRating: "Wertung", sortRand: "Zufall", playRandom: "▶ Zufall",
     searchPh: "Filme, Serien suchen...", searchBtn: "Suchen",
     kChUp: "Sender −", kChDown: "Sender +", newPlaylist: "Andere Liste senden", disconnect: "Trennen",
     playOnTv: "Auf TV abspielen", loading: "Lädt...", empty: "Nichts gefunden.",
@@ -2146,6 +2159,9 @@ const S = {
   detailItem: null,
   reqSeq: 0,
   catCache: {},
+  itemCache: {},
+  browseItems: [],
+  browseSort: "az",
 };
 
 function readJson(k) {
@@ -2294,7 +2310,8 @@ function syncLang() {
     btnWaitOpenDash: d.openDash, btnWaitCopy: d.copyLink, btnDashSettings: d.dashSettings,
     btnReconnect: d.reconnect, tProfiles: d.profiles, tQuickLists: d.quickLists,
     qContinue: d.qCont, qFavorites: d.qFav, qRecents: d.qRec,
-    bFilmes: d.bFilmes, bSeries: d.bSeries, bCanais: d.bCanais, btnCatBack: "← " + d.categories,
+    bFilmes: d.bFilmes, bSeries: d.bSeries, bCanais: d.bCanais, bMusica: d.bMusica, btnCatBack: "← " + d.categories,
+    sAz: d.sortAz, sYear: d.sortYear, sRating: d.sortRating, sRand: d.sortRand, btnPlayRandom: d.playRandom,
     btnSearch: d.searchBtn, kBack: d.back, kChUp: d.kChUp, kChDown: d.kChDown,
     btnNewPlaylist: d.newPlaylist, btnDisconnect: d.disconnect, dtPlayBtn: d.playOnTv, dtCloseBtn: d.close,
     nHome: d.nHome, nBrowse: d.nBrowse, nSearch: d.nSearch, nRemote: d.nRemote,
@@ -2522,8 +2539,9 @@ async function cmdAndAwaitResults(cmd, gridEl, expectKind, expectSec) {
   setAlert("dashAlert", "", "");
   const ok = await sendCmd(cmd);
   if (!ok || mySeq !== S.reqSeq) return null;
-  for (let i = 0; i < 12; i++) {
-    await new Promise((res) => setTimeout(res, 650));
+  const delays = [250, 350, 450, 550, 650, 650, 750, 750, 750, 750, 750, 750];
+  for (let i = 0; i < delays.length; i++) {
+    await new Promise((res) => setTimeout(res, delays[i]));
     if (mySeq !== S.reqSeq) return null;
     try {
       const r = await fetch("/api/results/" + S.pairCode, { headers: authHeaders() });
@@ -2648,7 +2666,7 @@ function renderPosterGrid(el, items, isLive) {
     if (it.poster) {
       const img = document.createElement("img");
       img.className = "card-img" + (isLive || it.section === "canais" ? " live" : "");
-      img.src = it.poster; img.alt = ""; img.referrerPolicy = "no-referrer"; img.loading = "lazy";
+      img.src = it.poster; img.alt = ""; img.referrerPolicy = "no-referrer"; img.loading = "lazy"; img.decoding = "async";
       btn.appendChild(img);
     } else {
       const ph = document.createElement("div");
@@ -2671,6 +2689,29 @@ async function loadQuickList(sec) {
   if (data) renderPosterGrid($("homeGrid"), data.items || [], false);
 }
 
+function sortBrowseItems(items, sortMode) {
+  const arr = items.slice();
+  if (sortMode === "year") {
+    arr.sort((a, b) => (parseInt(b.year || "0", 10) || 0) - (parseInt(a.year || "0", 10) || 0));
+  } else if (sortMode === "rating") {
+    arr.sort((a, b) => (parseFloat(b.rating || "0") || 0) - (parseFloat(a.rating || "0") || 0));
+  } else if (sortMode === "rand") {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    }
+  } else {
+    arr.sort((a, b) => String(a.title || "").localeCompare(String(b.title || "")));
+  }
+  return arr;
+}
+
+function renderSortedBrowse() {
+  document.querySelectorAll("[data-sort]").forEach((b) => b.classList.toggle("on", b.dataset.sort === S.browseSort));
+  const sorted = sortBrowseItems(S.browseItems, S.browseSort);
+  renderPosterGrid($("browseGrid"), sorted, S.browseSec === "canais" || S.browseSec === "musica");
+}
+
 function renderCatRows(sec, cats) {
   const box = $("catList"); box.innerHTML = "";
   if (!cats.length) { box.innerHTML = '<p class="hint">' + T[S.lang].empty + "</p>"; return; }
@@ -2684,9 +2725,21 @@ function renderCatRows(sec, cats) {
       $("catList").classList.add("hidden");
       $("catCrumbWrap").classList.remove("hidden");
       $("catCrumb").textContent = c.title;
+      $("browseTools").classList.remove("hidden");
       $("browseGrid").classList.remove("hidden");
+      const ck = sec + ":" + c.idx;
+      const hit = S.itemCache[ck];
+      if (hit && Date.now() - hit.ts < 300000) {
+        S.browseItems = hit.items;
+        renderSortedBrowse();
+        return;
+      }
       const res = await cmdAndAwaitResults({ action: "browse", section: sec, categoryIdx: c.idx }, $("browseGrid"), "items", sec);
-      if (res) renderPosterGrid($("browseGrid"), res.items || [], sec === "canais");
+      if (res) {
+        S.browseItems = res.items || [];
+        S.itemCache[ck] = { ts: Date.now(), items: S.browseItems };
+        renderSortedBrowse();
+      }
     });
     box.appendChild(row);
   }
@@ -2696,6 +2749,7 @@ async function loadBrowseCategories(sec) {
   S.browseSec = sec;
   document.querySelectorAll("[data-sec]").forEach((b) => b.classList.toggle("on", b.dataset.sec === sec));
   $("catCrumbWrap").classList.add("hidden");
+  $("browseTools").classList.add("hidden");
   $("browseGrid").classList.add("hidden");
   $("catList").classList.remove("hidden");
   if (S.catCache[sec] && S.catCache[sec].length) {
@@ -2850,6 +2904,14 @@ $("btnReconnect").addEventListener("click", () => startSessionPoll(false));
 document.querySelectorAll("#appNav button").forEach((b) => b.addEventListener("click", () => setDashTab(b.dataset.tab)));
 document.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => loadQuickList(b.dataset.q)));
 document.querySelectorAll("[data-sec]").forEach((b) => b.addEventListener("click", () => loadBrowseCategories(b.dataset.sec)));
+document.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => { S.browseSort = b.dataset.sort; renderSortedBrowse(); }));
+$("btnPlayRandom").addEventListener("click", async () => {
+  if (!S.browseItems.length) return;
+  const pick = S.browseItems[Math.floor(Math.random() * S.browseItems.length)];
+  if (!pick) return;
+  const ok = await sendCmd({ action: "play", section: pick.section === "musica" ? "canais" : pick.section, sourceId: pick.sourceId, streamId: pick.streamId, seriesId: pick.seriesId, title: pick.title });
+  if (ok) setAlert("dashAlert", T[S.lang].sentPlay + pick.title, "ok");
+});
 $("btnCatBack").addEventListener("click", () => loadBrowseCategories(S.browseSec));
 $("searchForm").addEventListener("submit", async (e) => {
   e.preventDefault();
