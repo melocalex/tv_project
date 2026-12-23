@@ -242,6 +242,20 @@ sub requestEpgFor(content as Dynamic, first as Integer, last as Integer, limit a
                     sourceOrder.Push(sid)
                 end if
                 bySource[sid].Push({ key: rawKey, cacheKey: key, slice: slice })
+                m.nowChannelMeta = m.nowChannelMeta ?? {}
+                m.nowChannelMeta[key] = {
+                    title: LibreTV.Text.titleCase(item.title),
+                    group: groupOf(item),
+                    sourceId: sid,
+                    streamId: valueOrEmpty(item.streamId),
+                    url: valueOrEmpty(item.url),
+                    logo: posterOf(item),
+                    streamFormat: valueOrEmpty(item.streamFormat),
+                    tvArchive: (item.tvArchive = true),
+                    tvArchiveDuration: item.tvArchiveDuration ?? 0,
+                    catchupType: valueOrEmpty(item.catchupType),
+                    catchupSource: valueOrEmpty(item.catchupSource)
+                }
             end if
         end if
     end for
@@ -307,7 +321,10 @@ sub onEpgReply(event as Object)
             for each cKey in m.nowCache.Keys()
                 if m.nowCache[cKey].until < now then m.nowCache.Delete(cKey)
             end for
-            if m.nowCache.Count() > 220 then m.nowCache = {}
+            if m.nowCache.Count() > 220
+                m.nowCache = {}
+                m.nowChannelMeta = {}
+            end if
         end if
     end if
 

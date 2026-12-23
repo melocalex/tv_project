@@ -1,5 +1,6 @@
 import "pkg:/source/Types.bs"
 import "pkg:/source/Models.bs"
+import "pkg:/source/Text.bs"
 
 namespace LibreTV.Xmltv
 
@@ -75,6 +76,49 @@ namespace LibreTV.Xmltv
                         d = mD.Count() > 1 ? xmlUnescape(mD[1].Trim()) : ""
                         entry = new LibreTV.Models.EpgEntry(t, d, sAt, eAt)
                         bucket.Push(entry.toItem())
+                    end if
+                end if
+            end if
+        end for
+        return out
+    end function
+
+    function programmeStatus(startAt as Integer, endAt as Integer, nowEpoch as Integer) as String
+        if endAt > 0 and endAt <= nowEpoch then return "past"
+        if startAt <= nowEpoch and nowEpoch < endAt then return "live"
+        return "upcoming"
+    end function
+
+    function isAdultGroupName(groupName as String, keywords as Dynamic) as Boolean
+        if keywords = invalid or groupName = "" then return false
+        folded = LibreTV.Text.sortKeyOf(groupName)
+        for each kw in keywords
+            kFold = LibreTV.Text.sortKeyOf(kw)
+            if kFold <> "" and folded.Instr(kFold) >= 0 then return true
+        end for
+        return false
+    end function
+
+    ' Busca titulos apenas nos programas de EPG ja carregados em memoria.
+    function searchLoadedProgrammes(epgEntries as Dynamic, term as String, nowEpoch as Integer, adultKeywords as Dynamic, parentalUnlocked as Boolean, limit = 100 as Integer) as Object
+        out = []
+        if epgEntries = invalid or type(epgEntries) <> "roArray" then return out
+        needle = LibreTV.Text.sortKeyOf((term ?? "").Trim())
+        if needle.Len() < 2 then return out
+        maxOut = limit > 0 ? limit : 100
+        for each entry in epgEntries
+            if entry <> invalid
+                grp = entry?.channelGroup ?? ""
+                if parentalUnlocked or not isAdultGroupName(grp, adultKeywords)
+                    titleKey = LibreTV.Text.sortKeyOf(entry?.title ?? "")
+                    if titleKey.Instr(needle) >= 0
+                        hit = {}
+                        for each k in entry
+                            hit[k] = entry[k]
+                        end for
+                        hit.status = programmeStatus(entry?.startAt ?? 0, entry?.endAt ?? 0, nowEpoch)
+                        out.Push(hit)
+                        if out.Count() >= maxOut then exit for
                     end if
                 end if
             end if

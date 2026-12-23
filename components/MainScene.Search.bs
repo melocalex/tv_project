@@ -154,7 +154,7 @@ function indexStatusText() as String
         if building <> "" then return building
         return "índice da busca ainda não montado"
     end if
-    text = thousands(m.indexInfo.filmes) + " filmes · " + thousands(m.indexInfo.series) + " séries · " + thousands(m.indexInfo.canais) + " canais"
+    text = thousands(m.indexInfo.filmes) + " filmes · " + thousands(m.indexInfo.series) + " séries · " + thousands(m.indexInfo.canais) + " canais · " + LibreTV.I18n.loc("search_epg_scope")
     if building <> "" then text = text + "  ·  " + building
     return text
 end function
@@ -182,6 +182,10 @@ sub openSearch()
     stopPreview()
     closeGuide()
     if m.searchTask = invalid then startSearch()
+    if m.searchTask <> invalid
+        m.searchTask.parentalUnlocked = (m.adultUnlocked = true)
+        m.searchTask.epgEntries = buildLoadedEpgSnapshot()
+    end if
     m.searchKeyboard = m.searchKeyboard ?? createSearchKeyboard()
     m.searchLive = true
     m.view = "search"
@@ -263,7 +267,8 @@ sub runSearch(text as String)
         return
     end if
 
-    if indexTotal() > 0 and m.searchTask <> invalid
+    if (indexTotal() > 0 or (m.nowCache <> invalid and m.nowCache.Count() > 0)) and m.searchTask <> invalid
+        m.searchTask.parentalUnlocked = (m.adultUnlocked = true)
         m.searchTask.firstKind = activeSectionKey()
         m.searchTask.query = term
         return
@@ -408,8 +413,8 @@ sub showSearchRows(root as Object)
     for index = 0 to root.getChildCount() - 1
         row = root.getChild(index)
         total = total + row.getChildCount()
-        if row.id = "canais"
-            sizes.Push([260, 140])
+        if row.id = "canais" or row.id = "epg"
+            sizes.Push([row.id = "epg" ? 320 : 260, 140])
             heights.Push(176)
         else
             sizes.Push([160, 256])
@@ -470,4 +475,36 @@ function findChannels(term as String, limit as Integer) as Object
     end for
 
     return row
+end function
+
+function buildLoadedEpgSnapshot() as Object
+    out = []
+    if m.nowCache = invalid or m.nowChannelMeta = invalid then return out
+    for each key in m.nowCache
+        cached = m.nowCache[key]
+        meta = m.nowChannelMeta[key]
+        if cached?.listings <> invalid and meta <> invalid
+            for each entry in cached.listings
+                out.Push({
+                    title: entry?.title ?? "",
+                    description: entry?.description ?? "",
+                    startAt: entry?.startAt ?? 0,
+                    endAt: entry?.endAt ?? 0,
+                    channelTitle: meta.title,
+                    channelGroup: meta.group,
+                    sourceId: meta.sourceId,
+                    streamId: meta.streamId,
+                    url: meta.url,
+                    logo: meta.logo,
+                    streamFormat: meta.streamFormat,
+                    tvArchive: meta.tvArchive,
+                    tvArchiveDuration: meta.tvArchiveDuration,
+                    catchupType: meta.catchupType,
+                    catchupSource: meta.catchupSource
+                })
+                if out.Count() >= 2500 then return out
+            end for
+        end if
+    end for
+    return out
 end function

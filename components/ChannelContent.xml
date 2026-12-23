@@ -43,5 +43,9 @@
     <field id="tvArchiveDuration" type="integer" value="0" />
     <field id="catchupType" type="string" value="" />
     <field id="catchupSource" type="string" value="" />
+    <field id="epgStatus" type="string" value="" />
+    <field id="epgStartAt" type="integer" value="0" />
+    <field id="epgEndAt" type="integer" value="0" />
+    <field id="epgChannelTitle" type="string" value="" />
   </interface>
 </component>

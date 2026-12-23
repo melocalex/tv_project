@@ -1640,6 +1640,61 @@ sub activateCurrent()
         return
     end if
 
+    ' Resultado de programa do guia (ao vivo toca canal; passado abre catch-up; futuro mostra detalhes).
+    if sectionOf(item) = "epg"
+        epgStatus = valueOrEmpty(item.epgStatus)
+        if epgStatus = "upcoming"
+            detail = valueOrEmpty(item.nowText)
+            if valueOrEmpty(item.plotText) <> "" then detail = `${detail}${chr(10)}${chr(10)}${item.plotText}`
+            showSimpleMessage(item.title, detail)
+            return
+        else if epgStatus = "past"
+            nowSec = CreateObject("roDateTime").AsSeconds()
+            cuUrl = ""
+            if item.tvArchive = true and (item.epgStartAt ?? 0) > 0 and (item.epgEndAt ?? 0) > (item.epgStartAt ?? 0)
+                durMin = Int((item.epgEndAt - item.epgStartAt) / 60)
+                if durMin < 5 then durMin = 60
+                if valueOrEmpty(item.streamId) <> ""
+                    cuUrl = LibreTV.Store.xtreamCatchupUrl(valueOrEmpty(item.sourceId), valueOrEmpty(item.streamId), item.epgStartAt, durMin)
+                else if valueOrEmpty(item.catchupType) <> ""
+                    cuDays = (item.tvArchiveDuration ?? 0) > 0 ? item.tvArchiveDuration : 3
+                    cuUrl = LibreTV.M3U.m3uCatchupUrl(valueOrEmpty(item.url), valueOrEmpty(item.catchupType), valueOrEmpty(item.catchupSource), cuDays, item.epgStartAt, item.epgEndAt, nowSec)
+                end if
+            end if
+            if cuUrl <> ""
+                cuNode = CreateObject("roSGNode", "ChannelContent")
+                cuNode.setFields({
+                    title: `${valueOrEmpty(item.epgChannelTitle)} · ${item.title}`,
+                    url: cuUrl,
+                    HDPOSTERURL: posterOf(item),
+                    groupName: groupOf(item),
+                    sectionName: "filmes",
+                    streamFormat: LibreTV.M3U.streamFormatFor(cuUrl, "hls"),
+                    sourceId: valueOrEmpty(item.sourceId)
+                })
+                playDirectNode(cuNode, 0)
+            else
+                showSimpleMessage(item.title, LibreTV.I18n.loc("epg_no_catchup"))
+            end if
+            return
+        end if
+        if valueOrEmpty(item.url) <> ""
+            chNode = CreateObject("roSGNode", "ChannelContent")
+            chNode.setFields({
+                title: valueOrEmpty(item.epgChannelTitle),
+                url: item.url,
+                HDPOSTERURL: posterOf(item),
+                groupName: groupOf(item),
+                sectionName: "canais",
+                streamFormat: valueOrEmpty(item.streamFormat) <> "" ? item.streamFormat : "hls",
+                sourceId: valueOrEmpty(item.sourceId),
+                streamId: valueOrEmpty(item.streamId)
+            })
+            playDirectNode(chNode, -1)
+        end if
+        return
+    end if
+
     if item.url = invalid or item.url = "" then return
 
     ' Filme de servidor Xtream abre a ficha (da grade ou da busca); da lista

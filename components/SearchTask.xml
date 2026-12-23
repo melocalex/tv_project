@@ -29,6 +29,9 @@
     <field id="resultsFor" type="string" value="" />
     <!-- { filmes, series, canais }: quantos titulos o indice tem. -->
     <field id="indexInfo" type="assocarray" />
+    <!-- Programas de EPG ja carregados na cena (sem novo download). -->
+    <field id="epgEntries" type="array" />
+    <field id="parentalUnlocked" type="boolean" value="false" />
   </interface>
 
 </component>

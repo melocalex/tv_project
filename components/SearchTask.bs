@@ -5,6 +5,8 @@ import "pkg:/source/Xtream.bs"
 import "pkg:/source/Net.bs"
 import "pkg:/source/Text.bs"
 import "pkg:/source/Types.bs"
+import "pkg:/source/Xmltv.bs"
+import "pkg:/source/I18n.bs"
 
 ' SearchTask.brs
 ' Busca global. O Xtream nao tem busca na API, e o catalogo inteiro da conta
@@ -316,6 +318,44 @@ sub answer(query as String)
                 end for
             end if
         end for
+
+        ' Busca nos programas de EPG ja carregados em memoria (max 100, sem rede).
+        epgHits = LibreTV.Xmltv.searchLoadedProgrammes(m.top.epgEntries, query, CreateObject("roDateTime").AsSeconds(), m.config.adultKeywords, m.top.parentalUnlocked, 100)
+        if epgHits.Count() > 0
+            epgRow = CreateObject("roSGNode", "ContentNode")
+            epgRow.id = "epg"
+            epgRow.title = `${LibreTV.I18n.loc("search_epg_row")} (${epgHits.Count().ToStr()})`
+            dt = CreateObject("roDateTime")
+            for each hit in epgHits
+                stKey = hit.status = "live" ? "epg_status_live" : (hit.status = "past" ? "epg_status_past" : "epg_status_upcoming")
+                dt.FromSeconds(hit?.startAt ?? 0)
+                dt.ToLocalTime()
+                whenText = `${Right(`0${dt.GetMonth().ToStr()}`, 2)}/${Right(`0${dt.GetDayOfMonth().ToStr()}`, 2)} ${Right(`0${dt.GetHours().ToStr()}`, 2)}:${Right(`0${dt.GetMinutes().ToStr()}`, 2)}`
+                chTitle = hit?.channelTitle ?? ""
+                node = epgRow.CreateChild("ChannelContent")
+                node.setFields({
+                    title: hit?.title ?? "",
+                    nowText: `${LibreTV.I18n.loc(stKey)} · ${chTitle} · ${whenText}`,
+                    sectionName: "epg",
+                    epgStatus: hit.status,
+                    epgStartAt: hit?.startAt ?? 0,
+                    epgEndAt: hit?.endAt ?? 0,
+                    epgChannelTitle: chTitle,
+                    plotText: hit?.description ?? "",
+                    groupName: hit?.channelGroup ?? "",
+                    sourceId: hit?.sourceId ?? "",
+                    streamId: hit?.streamId ?? "",
+                    url: hit?.url ?? "",
+                    HDPOSTERURL: hit?.logo ?? "",
+                    streamFormat: hit?.streamFormat ?? "hls",
+                    tvArchive: (hit?.tvArchive = true),
+                    tvArchiveDuration: hit?.tvArchiveDuration ?? 0,
+                    catchupType: hit?.catchupType ?? "",
+                    catchupSource: hit?.catchupSource ?? ""
+                })
+            end for
+            root.appendChild(epgRow)
+        end if
     end if
     m.top.resultsFor = query
     m.top.results = root

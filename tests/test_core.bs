@@ -424,6 +424,24 @@ sub Main()
     xtCu = LibreTV.Store.xtreamCatchupUrl("xs1", "10", 1700000000, 60, [{ id: "xs1", mode: "xtream", host: "http://x.example:8080", user: "u", pass: "p" }])
     assertTrue(xtCu.Instr("/timeshift/u/p/60/") >= 0 and xtCu.Right(8) = "/10.m3u8", "xtreamCatchupUrl unchanged")
 
+    ' 38. Busca de programas no EPG carregado (acentos, status, controle parental, limite)
+    eNow% = 1700200000
+    epgFixtures = [
+        { title: "FÚTEBOL AO VIVO", channelGroup: "Esportes", startAt: eNow% - 600, endAt: eNow% + 3000 },
+        { title: "Resumo Futebol", channelGroup: "Esportes", startAt: eNow% - 7200, endAt: eNow% - 3600 },
+        { title: "Debate Futebol", channelGroup: "Esportes", startAt: eNow% + 3600, endAt: eNow% + 7200 },
+        { title: "Futebol Adulto XXX", channelGroup: "Adulto +18", startAt: eNow% - 100, endAt: eNow% + 1000 }
+    ]
+    lockedHits = LibreTV.Xmltv.searchLoadedProgrammes(epgFixtures, "futebol", eNow%, ["adulto", "+18"], false, 100)
+    assertEq(lockedHits.Count(), 3, "searchLoadedProgrammes blocks locked adult group")
+    assertEq(lockedHits[0].status, "live", "searchLoadedProgrammes live status")
+    assertEq(lockedHits[1].status, "past", "searchLoadedProgrammes past status")
+    assertEq(lockedHits[2].status, "upcoming", "searchLoadedProgrammes upcoming status")
+    unlockedHits = LibreTV.Xmltv.searchLoadedProgrammes(epgFixtures, "futebol", eNow%, ["adulto", "+18"], true, 100)
+    assertEq(unlockedHits.Count(), 4, "searchLoadedProgrammes allows unlocked adult group")
+    cappedHits = LibreTV.Xmltv.searchLoadedProgrammes(epgFixtures, "futebol", eNow%, ["adulto"], true, 2)
+    assertEq(cappedHits.Count(), 2, "searchLoadedProgrammes enforces limit")
+
     print `TESTES BRS: ${m.passed.ToStr()} ok, ${m.failed.ToStr()} falhas`
     if m.failed > 0 then stop
 end sub
