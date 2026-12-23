@@ -202,6 +202,18 @@ sub Main()
     assertTrue(not toggleWatchlist(wlEntry), "remove da watchlist")
     assertTrue(not isWatchlisted(wlEntry), "isWatchlisted false")
 
+    ' 21. Perfis locais isolam favoritos sem quebrar perfil padrao legado
+    setActiveProfile("")
+    p2 = createProfile("Kids")
+    assertTrue(p2 <> "", "cria perfil Kids")
+    setActiveProfile(p2)
+    toggleWatchlist(wlEntry)
+    assertTrue(isWatchlisted(wlEntry), "watchlist salva no perfil Kids")
+    setActiveProfile("")
+    assertTrue(not isWatchlisted(wlEntry), "perfil principal isolado de Kids")
+    deleteProfile(p2)
+    assertEq(activeProfileId(), "", "volta ao perfil principal")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

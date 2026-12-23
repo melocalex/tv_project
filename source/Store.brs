@@ -74,8 +74,74 @@ sub storeWriteTrimmed(key as String, items as Object)
     end while
 end sub
 
+function activeProfileId() as String
+    return prefRead("profileId", "")
+end function
+
+function profileKey(baseKey as String) as String
+    pid = activeProfileId()
+    if pid = "" then return baseKey
+    return pid + "-" + baseKey
+end function
+
+function profilesList() as Object
+    list = storeReadList("profiles")
+    if list.Count() = 0 then return [{ id: "", name: "Principal" }]
+    return list
+end function
+
+function activeProfileName() as String
+    pid = activeProfileId()
+    for each prof in profilesList()
+        if prof.id = pid then return prof.name
+    end for
+    return "Principal"
+end function
+
+sub setActiveProfile(id as String)
+    prefWrite("profileId", id)
+end sub
+
+function createProfile(name as String) as String
+    clean = name.Trim()
+    if clean = "" then return ""
+    list = profilesList()
+    if list.Count() >= 4 then return ""
+    newId = "p" + (list.Count() + 1).ToStr()
+    used = {}
+    for each prof in list
+        used[prof.id] = true
+    end for
+    n = 2
+    while used.DoesExist(newId)
+        newId = "p" + n.ToStr()
+        n = n + 1
+    end while
+    list.Push({ id: newId, name: clean })
+    storeWriteList("profiles", list)
+    return newId
+end function
+
+sub deleteProfile(id as String)
+    if id = "" then return
+    list = profilesList()
+    kept = []
+    for each prof in list
+        if prof.id <> id then kept.Push(prof)
+    end for
+    for each k in ["favorites", "watchlist", "progress", "recents", "watched"]
+        storeDelete(id + "-" + k)
+    end for
+    if kept.Count() <= 1
+        storeDelete("profiles")
+    else
+        storeWriteList("profiles", kept)
+    end if
+    if activeProfileId() = id then setActiveProfile("")
+end sub
+
 function favoritesList() as Object
-    return storeReadList("favorites")
+    return storeReadList(profileKey("favorites"))
 end function
 
 ' Serie nao tem URL propria (o que toca e o episodio): o favorito dela e o
@@ -200,14 +266,14 @@ function toggleFavorite(entry as Object) as Boolean
     end if
 
     m.storeWriteFailed = false
-    storeWriteList("favorites", list)
+    storeWriteList(profileKey("favorites"), list)
     ' Nao coube: o favorito novo nao entrou.
     if m.storeWriteFailed and found < 0 then return false
     return found < 0
 end function
 
 function recentsList() as Object
-    return storeReadList("recents")
+    return storeReadList(profileKey("recents"))
 end function
 
 sub pushRecent(entry as Object)
@@ -222,7 +288,7 @@ sub pushRecent(entry as Object)
     while list.Count() > 12
         list.Pop()
     end while
-    storeWriteTrimmed("recents", list)
+    storeWriteTrimmed(profileKey("recents"), list)
 end sub
 
 ' ------------------------------------------------- continuar assistindo
@@ -280,7 +346,7 @@ function mediaKey(url as String) as String
 end function
 
 function progressList() as Object
-    return storeReadList("progress")
+    return storeReadList(profileKey("progress"))
 end function
 
 function progressFor(key as String) as Dynamic
@@ -310,7 +376,7 @@ sub saveProgress(entry as Object)
     while list.Count() > 15
         list.Pop()
     end while
-    storeWriteTrimmed("progress", list)
+    storeWriteTrimmed(profileKey("progress"), list)
 end sub
 
 sub clearProgress(key as String)
@@ -318,14 +384,14 @@ sub clearProgress(key as String)
     for index = 0 to list.Count() - 1
         if list[index].key = key
             list.Delete(index)
-            storeWriteList("progress", list)
+            storeWriteList(profileKey("progress"), list)
             return
         end if
     end for
 end sub
 
 sub markWatched(key as String)
-    list = storeReadList("watched")
+    list = storeReadList(profileKey("watched"))
     for each item in list
         if item = key then return
     end for
@@ -334,11 +400,11 @@ sub markWatched(key as String)
         list.Shift()
     end while
     m.storeWriteFailed = false
-    storeWriteList("watched", list)
+    storeWriteList(profileKey("watched"), list)
     while m.storeWriteFailed = true and list.Count() > 10
         list.Shift()
         m.storeWriteFailed = false
-        storeWriteList("watched", list)
+        storeWriteList(profileKey("watched"), list)
     end while
 end sub
 
@@ -346,7 +412,7 @@ end sub
 ' posteres e cartoes.
 function progressMap() as Object
     found = {}
-    for each key in storeReadList("watched")
+    for each key in storeReadList(profileKey("watched"))
         found[key] = 1.0
     end for
     for each entry in progressList()
@@ -632,7 +698,7 @@ end sub
 
 ' Lista "Assistir depois" (Watchlist), separada dos Favoritos.
 function watchlistList() as Object
-    return storeReadList("watchlist")
+    return storeReadList(profileKey("watchlist"))
 end function
 
 function isWatchlisted(entry as Object) as Boolean
@@ -663,7 +729,7 @@ function toggleWatchlist(entry as Object) as Boolean
             list.Pop()
         end while
     end if
-    storeWriteTrimmed("watchlist", list)
+    storeWriteTrimmed(profileKey("watchlist"), list)
     return found < 0
 end function
 

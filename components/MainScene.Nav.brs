@@ -355,6 +355,7 @@ function settingsEntries() as Object
     entries.Push({ id: "tmdb", title: loc("set_tmdb"), detail: tmdbDetail })
 
     entries.Push({ id: "idioma", title: loc("set_lang"), detail: loc1("set_lang_d", langDisplayName(activeLang())) })
+    entries.Push({ id: "perfis", title: loc("set_profiles"), detail: loc1("set_profiles_d", activeProfileName()) })
     entries.Push({ id: "fotos", title: loc("set_photos"), detail: loc("set_photos_d") })
     entries.Push({ id: "ambiente", title: loc("set_ambient"), detail: loc("set_ambient_d") })
     anaDetail = loc("set_analytics_off")
@@ -425,6 +426,8 @@ sub activateSettingIndex(idx as Integer)
         openTmdbDialog()
     else if action = "idioma"
         openLanguagePicker(false)
+    else if action = "perfis"
+        openProfilesDialog()
     else if action = "fotos"
         openPhotos()
     else if action = "ambiente"
@@ -439,6 +442,64 @@ sub activateSettingIndex(idx as Integer)
         trackEvent("feature_use", "about")
         openAboutPanel()
     end if
+end sub
+
+sub openProfilesDialog()
+    m.profileActions = []
+    buttons = []
+    curId = activeProfileId()
+    for each prof in profilesList()
+        lbl = prof.name
+        if prof.id = curId then lbl = "• " + lbl
+        buttons.Push(lbl)
+        m.profileActions.Push("use:" + prof.id)
+    end for
+    if profilesList().Count() < 4
+        buttons.Push(loc("prof_new"))
+        m.profileActions.Push("new")
+    end if
+    if curId <> ""
+        buttons.Push(loc("prof_delete"))
+        m.profileActions.Push("delete")
+    end if
+    dialog = CreateObject("roSGNode", "StandardMessageDialog")
+    dialog.title = loc("set_profiles")
+    dialog.buttons = buttons
+    dialog.observeField("buttonSelected", "onProfileChosen")
+    m.top.dialog = dialog
+end sub
+
+sub onProfileChosen(event as Object)
+    action = m.profileActions[event.getData()]
+    closeDialog()
+    if action = "new"
+        kd = CreateObject("roSGNode", "StandardKeyboardDialog")
+        kd.title = loc("prof_name_prompt")
+        kd.buttons = ["OK", "Cancel"]
+        kd.observeField("buttonSelected", "onProfileNameDone")
+        m.fieldDialog = kd
+        m.top.dialog = kd
+    else if action = "delete"
+        deleteProfile(activeProfileId())
+        showSettings()
+        m.settingsList.setFocus(true)
+    else if action.Left(4) = "use:"
+        setActiveProfile(action.Mid(4))
+        showSettings()
+        m.settingsList.setFocus(true)
+    end if
+end sub
+
+sub onProfileNameDone(event as Object)
+    choice = event.getData()
+    name = m.fieldDialog.text.Trim()
+    closeDialog()
+    if choice = 0 and name <> ""
+        newId = createProfile(name)
+        if newId <> "" then setActiveProfile(newId)
+    end if
+    showSettings()
+    m.settingsList.setFocus(true)
 end sub
 
 ' Volta para os Ajustes com o foco no cartao de onde se saiu.
