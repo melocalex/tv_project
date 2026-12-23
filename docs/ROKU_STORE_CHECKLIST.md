@@ -17,7 +17,7 @@
 - [ ] Deploy `web/pairing-worker/` to Cloudflare Workers and update `defaultPairServer()` in `MainScene.brs`
 
 ## 3. Sample Deep Link Test IDs (for Roku QA Dashboard)
-- `contentId`: `demo` · `mediaType`: `live` (plays royalty-free public Mux HLS test stream)
+- `contentId`: `demo` · `mediaType`: `livefeed` (plays royalty-free public Mux HLS test stream)
 
 ## 4. Store Listing Copy (Ready to Paste)
 

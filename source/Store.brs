@@ -321,6 +321,34 @@ sub resetCategoryOrder(sectionKey as String)
     storeDelete("ord-" + sectionKey)
 end sub
 
+' Valida deep link Roku (mediaType oficial; ao vivo = "livefeed").
+function validateDeepLink(args as Dynamic) as Object
+    out = { ok: false, contentId: "", mediaType: "", reason: "empty" }
+    if args = invalid then return out
+    cid = ""
+    if args.contentId <> invalid then cid = args.contentId.Trim()
+    mt = ""
+    if args.mediaType <> invalid then mt = LCase(args.mediaType.Trim())
+    if cid = "" or mt = ""
+        out.reason = "missing"
+        return out
+    end if
+    validTypes = {
+        movie: true, episode: true, series: true,
+        shortformvideo: true, tvspecial: true,
+        livefeed: true, sportsevent: true
+    }
+    if not validTypes.DoesExist(mt)
+        out.reason = "mediaType"
+        return out
+    end if
+    out.ok = true
+    out.contentId = cid
+    out.mediaType = mt
+    out.reason = ""
+    return out
+end function
+
 ' Categorias fixadas no topo, pelo nome cru da categoria, por secao.
 function pinnedCategories(sectionKey as String) as Object
     return storeReadList("pins-" + sectionKey)

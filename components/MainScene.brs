@@ -682,6 +682,11 @@ sub onPlaylistStatus(event as Object)
     enterTab()
 
     applyLaunchArgs()
+    if m.pendingDeepLink <> invalid
+        pendingDl = m.pendingDeepLink
+        m.pendingDeepLink = invalid
+        handleDeepLink(pendingDl)
+    end if
     autoStartLastChannel()
 end sub
 
@@ -724,11 +729,27 @@ sub applyLaunchArgs()
     handleDeepLink(args)
 end sub
 
+function findKnownDeepLinkItem(contentId as String) as Dynamic
+    for each entry in progressList()
+        if entry.key = contentId or (entry.seriesId <> invalid and entry.seriesId = contentId)
+            if entry.url <> invalid and entry.url <> "" then return entry
+        end if
+    end for
+    for each entry in favoritesList()
+        if entry.url <> invalid and entry.url <> "" and mediaKey(entry.url) = contentId then return entry
+    end for
+    return invalid
+end function
+
 sub onInputArgs(event as Object)
     args = event.getData()
     if args = invalid then return
     if args.ptr <> invalid and args.ptr <> ""
         handlePointerInput(args)
+        return
+    end if
+    if m.sectionRoots = invalid and not m.welcomePanel.visible
+        m.pendingDeepLink = args
         return
     end if
     handleDeepLink(args)
@@ -984,9 +1005,50 @@ sub handlePointerInput(args as Object)
 end sub
 
 sub handleDeepLink(args as Object)
-    ' Roku Channel Store certification: contentId + mediaType deep linking.
-    if args.contentId <> invalid and args.contentId <> ""
-        playPublicDemoStream(args.contentId)
+    if args = invalid then return
+    ' Roku Channel Store certification: validate contentId + mediaType.
+    if (args.contentId <> invalid and args.contentId <> "") or (args.mediaType <> invalid and args.mediaType <> "")
+        dl = validateDeepLink(args)
+        if not dl.ok
+            if m.sectionRoots <> invalid
+                hideWelcome()
+                selectTab("inicio")
+                enterTab()
+            end if
+            m.hintLabel.text = loc("deeplink_invalid")
+            return
+        end if
+        if LCase(dl.contentId) = "demo" and dl.mediaType = "livefeed"
+            playPublicDemoStream(dl.contentId)
+            return
+        end if
+        ' Procura item conhecido em progresso/favoritos para retomar sem dialogo.
+        saved = findKnownDeepLinkItem(dl.contentId)
+        if saved <> invalid
+            hideWelcome()
+            node = CreateObject("roSGNode", "ChannelContent")
+            node.setFields({
+                title: valueOrEmpty(saved.name),
+                url: valueOrEmpty(saved.url),
+                HDPOSTERURL: valueOrEmpty(saved.logo),
+                groupName: valueOrEmpty(saved.group),
+                sectionName: valueOrEmpty(saved.section),
+                streamFormat: valueOrEmpty(saved.streamFormat),
+                sourceId: valueOrEmpty(saved.source)
+            })
+            if node.sectionName = "" then node.sectionName = "filmes"
+            if node.streamFormat = "" then node.streamFormat = "hls"
+            startAt = 0
+            if saved.position <> invalid and saved.position > 0 then startAt = saved.position
+            playDirectNode(node, startAt)
+            return
+        end if
+        if m.sectionRoots <> invalid
+            hideWelcome()
+            selectTab("inicio")
+            enterTab()
+        end if
+        m.hintLabel.text = loc("deeplink_invalid")
         return
     end if
 

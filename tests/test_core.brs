@@ -115,6 +115,14 @@ sub Main()
     resetCategoryOrder("filmes")
     assertEq(categoryOrder("filmes").Count(), 0, "resetCategoryOrder limpa")
 
+    ' 10. validateDeepLink (livefeed valido; live invalido)
+    dlOk = validateDeepLink({ contentId: "demo", mediaType: "livefeed" })
+    assertTrue(dlOk.ok, "validateDeepLink livefeed valido")
+    dlBad = validateDeepLink({ contentId: "demo", mediaType: "live" })
+    assertTrue(not dlBad.ok, "validateDeepLink rejeita live")
+    dlMiss = validateDeepLink({ contentId: "abc" })
+    assertTrue(not dlMiss.ok, "validateDeepLink exige mediaType")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub
