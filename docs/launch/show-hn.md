@@ -28,7 +28,7 @@ A few technical details that made Roku interesting to target:
 - **Compile-time thread guard:** Calling `roUrlTransfer` or `roFileSystem` on SceneGraph's render thread crashes the channel at launch. I wrote a small `bsc` plugin (`tools/bsc-plugin-libretv-guard.js`) that fails the build if `Net.bs` leaks into render-safe modules or if a private playlist slips into the repo.
 - **Playback resilience:** Plain error reasons, `.m3u8` ↔ `.ts` format fallback (max 4 attempts), 25-second live stall restart, 3-second error/finished debounce, and VOD resume on retry.
 - **Phone pairing without remote typing:** An optional Cloudflare Worker handles 6-digit QR pairing (5-minute KV TTL, deleted on first read). For sideload builds there's also a compile-gated LAN HTTP setup/upload server (`bs_const=LOCAL_SETUP=false` by default).
-- **225 unit tests + browser simulator:** `bsc` + `brs-cli` test parsing, M3U catch-up (`shift`/`append`/`default`/`flussonic`), programme search, and HTTP request parsing without needing hardware for every edit. Real-device testing on 512 MB, `3810X`/`3921X`, and 4K Roku TVs is still open before store submission.
+- **249 unit tests + browser simulator:** `bsc` + `brs-cli` test parsing, M3U catch-up (`shift`/`append`/`default`/`flussonic`), programme search, and HTTP request parsing without needing hardware for every edit. Real-device testing on 512 MB, `3810X`/`3921X`, and 4K Roku TVs is still open before store submission.
 
 Happy to answer questions about BrighterScript, Roku's constraints, or the architecture.
 

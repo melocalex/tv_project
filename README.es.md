@@ -34,7 +34,7 @@ Hecho con **BrighterScript + SceneGraph**, optimizado para televisores de 512 MB
 - 🛟 **Reproducción resistente:** errores explicados en tu idioma, cambio automático `.m3u8` ↔ `.ts` (máx. 4 intentos), reinicio de canales congelados (25 s), debounce de 3 s y reset tras 2 min estables.
 - 📺 **Guía EPG inteligente:** lee `url-tvg` / `x-tvg-url` del encabezado (límite 4 MB, omite gzip), búsqueda en programas ya cargados (pasado/en vivo/próximo, filtro parental).
 - 🌙 **Comodidad:** márgenes de overscan (0 / 16 / 28 / 40 px), hasta 4 perfiles, control parental con PIN, temporizador, pantalla oscura solo audio, fotos de la NASA y modo ambiente.
-- 🧑‍💻 **BrighterScript + MIT:** namespaces, classes, enums, plugin `libretv-guard`, paquete de **1.1 MB** y **225 pruebas unitarias**.
+- 🧑‍💻 **BrighterScript + MIT:** namespaces, classes, enums, plugin `libretv-guard`, paquete de **1.1 MB** y **249 pruebas unitarias**.
 
 ```bash
 ./tests/run.sh && ./scripts/package.sh && ./scripts/simulator.sh

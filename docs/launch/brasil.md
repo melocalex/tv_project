@@ -32,7 +32,7 @@ Antes de tudo, transparência:
 2. **Pensando em TVs de 512 MB:** `ui_resolutions=hd`, carregamento preguiçoso por categoria, cache em `cachefs:/`, limite de **4 MB em streaming** ao baixar EPG do cabeçalho `url-tvg`/`x-tvg-url` (rejeitando gzip), e registro de `roAppMemoryMonitor` com fallback para modelos antigos.
 3. **Recuperação de reprodução:** mensagens de erro traduzidas, fallback `.m3u8` ↔ `.ts` (máx. 4 tentativas), reinício de canal travado após 25 s de buffering, debounce de 3 s e reset só depois de 2 min contínuos.
 4. **Pareamento pelo celular (opcional):** QR Code de 6 dígitos via Cloudflare Worker (KV expira em 5 min e apaga na primeira leitura). Para builds sideload existe também um servidor HTTP local opcional (`LOCAL_SETUP=false` por padrão) que aceita upload `.m3u`/`.m3u8` em chunks.
-5. **Testes sem TV física:** 225 testes unitários rodando via `brs-cli` + simulador no navegador com proxy CORS local. (Ainda estou coletando testes em TVs reais antes de enviar à loja.)
+5. **Testes sem TV física:** 249 testes unitários rodando via `brs-cli` + simulador no navegador com proxy CORS local. (Ainda estou coletando testes em TVs reais antes de enviar à loja.)
 
 Código e guia de instalação: https://github.com/melocalex/tv_project
 
@@ -64,7 +64,7 @@ Queria compartilhar o que mais me deu trabalho na arquitetura da Roku:
 - **Isolamento de threads no SceneGraph:** tocar `roUrlTransfer` ou `roFileSystem` na render thread mata o canal já no splash. Resolvi criando um plugin pro compilador BrighterScript (`tools/bsc-plugin-libretv-guard.js`) que quebra o build se um módulo seguro importar `Net.bs`.
 - **Registry minúsculo:** o limite seguro que adotei foi 16 KB (a Roku documenta 32 KB comprimido por dev ID), então progresso, favoritos e perfis passam por compactação e trim automático.
 - **Playlists gigantes em 512 MB:** baixar um M3U inteiro derruba TV de entrada; por Xtream dá para pedir uma categoria por vez e fazer cache em `cachefs:/` (que o OS pode limpar quando quiser).
-- **225 testes fora da TV:** uso `bsc` + `brs-cli` para testar parsers, catch-up (`shift`/`append`/`default`/`flussonic`), fallback de formato e servidor HTTP local (`LocalSetup`).
+- **249 testes fora da TV:** uso `bsc` + `brs-cli` para testar parsers, catch-up (`shift`/`append`/`default`/`flussonic`), fallback de formato e servidor HTTP local (`LocalSetup`).
 
 Repositório para quem quiser revisar o código ou testar em TV física: https://github.com/melocalex/tv_project
 

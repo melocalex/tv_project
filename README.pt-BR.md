@@ -86,7 +86,7 @@ Para **atualizar**, baixe o `OpenSofa.zip` mais novo em [Releases](../../release
 
 ## Limites conhecidos
 
-O OpenSofa `v1.0.0-beta.1` passa na checagem estática (`bsc`), em 225 testes unitários (`brs-cli`) e roda no simulador no navegador, **mas os itens abaixo ainda não foram testados em uma Roku física**:
+O OpenSofa `v1.0.0-beta.1` passa na checagem estática (`bsc`), em 249 testes unitários (`brs-cli`) e roda no simulador no navegador, **mas os itens abaixo ainda não foram testados em uma Roku física**:
 - Decodificação real de vídeo (incluindo streams `.ts`, 4K e sessões longas de 2 horas)
 - Uso de memória em TVs Roku de 512 MB e nos modelos `3810X` / `3921X`
 - Comportamento real de `rsg_version=1.3` e `roAppMemoryMonitor` no firmware oficial

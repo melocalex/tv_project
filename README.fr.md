@@ -32,7 +32,7 @@ Développé en **BrighterScript + SceneGraph**, conçu pour les TV Roku 512 Mo e
 - 🛟 **Lecture fiable :** erreurs expliquées en 5 langues, bascule `.m3u8` ↔ `.ts` (4 essais max), reprise de flux figé (25 s), debounce 3 s, reset après 2 min stables.
 - 📺 **Guide EPG :** `url-tvg` / `x-tvg-url` (limite 4 Mo, gzip ignoré), recherche dans le guide déjà chargé (passé/direct/à venir, filtre parental).
 - 🌙 **Confort :** marges d'overscan, jusqu'à 4 profils, contrôle parental PIN, minuterie, mode écran noir audio, photos NASA et mode Ambiance.
-- 🧑‍💻 **BrighterScript + MIT :** plugin `libretv-guard`, paquet **1,1 Mo** et **225 tests unitaires**.
+- 🧑‍💻 **BrighterScript + MIT :** plugin `libretv-guard`, paquet **1,1 Mo** et **249 tests unitaires**.
 
 ```bash
 ./tests/run.sh && ./scripts/package.sh && ./scripts/simulator.sh
