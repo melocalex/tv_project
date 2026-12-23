@@ -346,6 +346,11 @@ function settingsEntries() as Object
     if livePreviewEnabled(not isLowMemoryDevice()) then prevDetail = loc("set_preview_on")
     entries.Push({ id: "previa", title: loc("set_preview"), detail: prevDetail })
 
+    refHours = refreshIntervalHours()
+    refDetail = loc("set_refresh_manual")
+    if refHours > 0 then refDetail = loc1("set_refresh_h", refHours.ToStr())
+    entries.Push({ id: "autorefresh", title: loc("set_refresh"), detail: refDetail })
+
     parDetail = loc("set_parental_locked")
     if m.adultUnlocked then parDetail = loc("set_parental_open")
     entries.Push({ id: "parental", title: loc("set_parental"), detail: parDetail })
@@ -420,6 +425,8 @@ sub activateSettingIndex(idx as Integer)
         showSettings()
         m.settingsList.jumpToItem = idx
         m.settingsList.setFocus(true)
+    else if action = "autorefresh"
+        openAutoRefreshDialog()
     else if action = "parental"
         openParentalControl()
     else if action = "tmdb"
@@ -442,6 +449,30 @@ sub activateSettingIndex(idx as Integer)
         trackEvent("feature_use", "about")
         openAboutPanel()
     end if
+end sub
+
+sub openAutoRefreshDialog()
+    m.refreshChoices = [0, 6, 12, 24, 48]
+    cur = refreshIntervalHours()
+    buttons = []
+    for each h in m.refreshChoices
+        if h = 0 then lbl = loc("set_refresh_manual") else lbl = loc1("set_refresh_h", h.ToStr())
+        if h = cur then lbl = "• " + lbl
+        buttons.Push(lbl)
+    end for
+    dialog = CreateObject("roSGNode", "StandardMessageDialog")
+    dialog.title = loc("set_refresh")
+    dialog.buttons = buttons
+    dialog.observeField("buttonSelected", "onAutoRefreshChosen")
+    m.top.dialog = dialog
+end sub
+
+sub onAutoRefreshChosen(event as Object)
+    hours = m.refreshChoices[event.getData()]
+    closeDialog()
+    setRefreshIntervalHours(hours)
+    showSettings()
+    m.settingsList.setFocus(true)
 end sub
 
 sub openProfilesDialog()

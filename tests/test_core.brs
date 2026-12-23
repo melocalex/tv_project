@@ -223,6 +223,13 @@ sub Main()
     cu = xtreamCatchupUrl("s1", "88", 1700000000, 60, fakeSrc)
     assertTrue(cu.Instr("/timeshift/u1/p%401/60/") >= 0 and cu.Right(8) = "/88.m3u8", "xtreamCatchupUrl formato")
 
+    ' 24. Auto-refresh schedule
+    setRefreshIntervalHours(0)
+    assertEq(refreshIntervalHours(), 0, "refresh manual padrao")
+    setRefreshIntervalHours(24)
+    assertEq(refreshIntervalHours(), 24, "refresh 24h")
+    setRefreshIntervalHours(0)
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

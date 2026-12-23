@@ -709,6 +709,18 @@ sub setLivePreviewEnabled(enabled as Boolean)
     end if
 end sub
 
+function refreshIntervalHours() as Integer
+    return prefRead("refreshHours", "0").ToInt()
+end function
+
+sub setRefreshIntervalHours(hours as Integer)
+    if hours <= 0
+        prefWrite("refreshHours", "")
+    else
+        prefWrite("refreshHours", hours.ToStr())
+    end if
+end sub
+
 function preferredAudioLang() as String
     return prefRead("audioLang", "")
 end function

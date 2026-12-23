@@ -330,7 +330,10 @@ function loadSource(source as Object, config as Object) as Object
     end if
 
     if not m.top.forceRefresh
-        result.text = readCache(source.id, url, config.cacheMinutes)
+        ttlMin = config.cacheMinutes
+        userHours = refreshIntervalHours()
+        if userHours > 0 then ttlMin = userHours * 60
+        result.text = readCache(source.id, url, ttlMin)
         if result.text <> ""
             result.fromCache = true
             return result
