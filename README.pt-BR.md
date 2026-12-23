@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/opensofa_hero.png" alt="OpenSofa — Tux relaxando no sofá com controle da TV" width="100%" />
+  <img src="docs/assets/opensofa_hero.png" alt="OpenSofa — Tux relaxando no sofá com controle da TV" width="760" />
 </p>
 
 <p align="center">
@@ -10,84 +10,103 @@
   <a href="README.de.md">🇩🇪 Deutsch</a>
 </p>
 
+<h1 align="center">OpenSofa</h1>
+
 <p align="center">
-  <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-00d8ff?style=flat-square" alt="Licença MIT" />
-  <img src="https://img.shields.io/badge/Roku-BrighterScript-8b5cf6?style=flat-square" alt="Roku BrighterScript" />
-  <img src="https://img.shields.io/badge/pacote-1.1%20MB-10b981?style=flat-square" alt="Pacote 1.1 MB" />
-  <img src="https://img.shields.io/badge/idiomas-5-f59e0b?style=flat-square" alt="5 Idiomas" />
-  <img src="https://img.shields.io/badge/an%C3%BAncios-ZERO-f43f5e?style=flat-square" alt="Sem anúncios" />
+  Um player IPTV grátis e de código aberto para Roku TV — compatível com lista M3U e Xtream Codes, sem anúncios.
 </p>
 
----
+<p align="center">
+  <img src="docs/images/pt-movies.png" alt="Grade de filmes do OpenSofa na Roku (títulos de domínio público e Blender Open Movies)" width="100%" />
+</p>
 
-**Conheça o OpenSofa** — um player **M3U e Xtream Codes** gratuito, de código aberto e sem anúncios para TVs Roku.  
-Feito em **BrighterScript + SceneGraph**, otimizado para TVs de 512 MB e listas gigantes — estrelado por um pinguim bem tranquilo que se recusa a pagar R\$ 100 só para abrir a própria playlist.
+<p align="center">
+  <a href="../../releases/latest"><b>Baixar</b></a> &nbsp;·&nbsp;
+  <a href="#instalar-em-3-passos"><b>Guia de instalação</b></a>
+</p>
 
-> **Aviso (BYOC):** O OpenSofa é **apenas** um player de mídia. Ele **não** inclui, hospeda, vende nem indica canais, filmes, séries ou assinaturas. Use sua própria lista M3U/M3U8 legal ou conta Xtream Codes.
+> **Sem canais inclusos:** o OpenSofa é apenas um player de mídia. Ele **não** inclui, hospeda, vende nem indica canais, filmes, séries ou assinaturas. Use sua própria lista M3U/M3U8 legal ou conta Xtream Codes.
 
----
+## Cinco motivos para colocar no seu sofá
 
-## O que vem no sofá
+- **Grátis e sem anúncios** — código aberto (MIT), sem telas pagas e com contadores anônimos desligados por padrão.
+- **Lista M3U e Xtream Codes** — junte vários servidores e listas em uma só interface com Canais, Filmes, Séries e Música.
+- **Guia de TV (EPG) e catch-up** — lê links de guia direto do cabeçalho `#EXTM3U` (limite seguro de 4 MB), catch-up M3U/Xtream e busca no guia carregado.
+- **Busca e Continuar assistindo** — ache títulos rápido, retome de onde parou e esconda categorias +18 com PIN parental.
+- **Pareamento pelo celular com QR Code** — envie sua lista pelo navegador do celular com código de 6 dígitos sem digitar URL no controle.
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/assets/tux_popcorn.png" alt="Tux comendo pipoca no sofá" width="100%" /><br/>
-      <b>Filmes, Séries, Música e Catch-up</b><br/>
-      • <b>Xtream + M3U/M3U8 + múltiplos servidores</b> numa grade só<br/>
-      • <b>TMDB opcional</b> (com seu próprio token gratuito)<br/>
-      • <b>Continuar assistindo e próximo episódio automático</b><br/>
-      • <b>Modo Grade e Lista</b> com sinopse, ano, nota e filtro por diretor<br/>
-      • <b>Ordenação e Aleatório</b>: A–Z, Z–A, recentes, ano, nota e Surpreenda-me<br/>
-      • <b>Aba Música / Rádio</b> + tela escura só áudio<br/>
-      • <b>Catch-up M3U e Xtream</b> (<code>shift</code>, <code>append</code>, <code>default</code>, <code>flussonic</code>) + dia anterior no guia
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/assets/tux_phone.png" alt="Tux transmitindo do celular" width="100%" /><br/>
-      <b>Celular e Controle Remoto</b><br/>
-      • <b>Pareamento com QR Code (6 dígitos)</b> sem digitar URL no controle<br/>
-      • <b>Companion mobile</b>: troca perfis, navega em Filmes/Séries/Canais/Música e envia direto pra TV<br/>
-      • <b>Sessão autenticada</b> (<code>X-Companion-Token</code>), expira em 5 min e apaga na leitura<br/>
-      • <b>Teste de servidor inline</b> + perfil salvo localmente (opt-in)<br/>
-      • <b>Configuração HTTP local opcional</b> e upload <code>.m3u</code>/<code>.m3u8</code> (até 100 MB, atrás de <code>bs_const=LOCAL_SETUP=false</code> — veja <a href="docs/LOCAL_SETUP.md">docs/LOCAL_SETUP.md</a>)
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/assets/tux_sleep.png" alt="Tux dormindo no sofá" width="100%" /><br/>
-      <b>Conforto e Segurança na Sala</b><br/>
-      • <b>Recuperação inteligente</b>: erros explicados, fallback <code>.m3u8</code> ↔ <code>.ts</code> (máx. 4 tentativas), reinício de canal travado (25 s), debounce de 3 s e reset só após 2 min contínuos<br/>
-      • <b>EPG automático no cabeçalho</b> (<code>url-tvg</code> / <code>x-tvg-url</code>, limite de 4 MB, rejeita gzip)<br/>
-      • <b>Busca no guia carregado</b>: passado/ao vivo/em breve sem baixar dados extras (respeita controle parental)<br/>
-      • <b>Margens de overscan</b> (0 / 16 / 28 / 40 px — vídeo em tela cheia intacto)<br/>
-      • <b>Perfis (até 4)</b> + <b>PIN parental</b> (categorias +18 ocultas por padrão)<br/>
-      • <b>Fotos da NASA e Modo Ambiente</b> sem chave de API
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/assets/tux_builder.png" alt="Tux programando em BrighterScript" width="100%" /><br/>
-      <b>Por Baixo dos Panos</b><br/>
-      • <b>100% BrighterScript (<code>.bs</code>)</b> com namespaces, classes, herança, enums, interfaces, <code>??</code>, <code>?.</code> e template strings<br/>
-      • <b>Plugin <code>libretv-guard</code></b> (<code>LTV001</code>–<code>LTV003</code>) protegendo a thread de render e bloqueando listas privadas<br/>
-      • <b>Super leve</b>: pacote de <b>1,1 MB</b> e <b>225 testes passando</b> no <code>brs-cli</code><br/>
-      • <b>Código aberto (MIT)</b> — contribuições, traduções e testes em TV real são super bem-vindos!
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/images/pt-live.png" alt="Lista de canais ao vivo do OpenSofa com prévia do guia EPG" width="49%" />
+  <img src="docs/images/pt-movie-detail.png" alt="Tela de detalhes de filme no OpenSofa com sinopse, nota e botões" width="49%" />
+</p>
+<p align="center">
+  <img src="docs/images/pt-search.png" alt="Tela de busca do OpenSofa com resultado" width="49%" />
+  <img src="docs/images/pt-pairing.png" alt="Tela de pareamento pelo celular com código de 6 caracteres e QR Code" width="49%" />
+</p>
+
+<sub>Capturas feitas no simulador com nomes de canais inventados e filmes de domínio público / licença aberta (Blender Open Movies) — sem logos ou listas reais de provedores.</sub>
 
 ---
 
-## Como rodar
+## Instalar em 3 passos
 
-```bash
-swift tools/render_flat_opensofa.swift images   # recria ícones e splashes 2D
-./tests/run.sh                                  # checagem estática + 225 testes
-./scripts/package.sh                            # gera dist/LibreTV.zip (~1.1 MB)
-./scripts/simulator.sh                          # simulador no navegador com mouse
-ROKU_IP=192.168.1.50 ./scripts/install.sh       # sideload em TV Roku
-```
+Para rodar IPTV na Roku TV hoje, o OpenSofa usa o [Modo Desenvolvedor oficial da Roku](https://developer.roku.com/dev/docs/developer-setup). Leva cerca de 10 minutos no mesmo Wi-Fi.
 
-> **Nota honesta:** Testes unitários e simulador não provam reprodução de vídeo, memória em 512 MB nem aprovação na loja da Roku. Teste em TV real antes de publicar (`docs/ROKU_STORE_CHECKLIST.md`).
+1. **Ative o Modo Desenvolvedor na Roku:** no controle remoto, aperte `Home` × 3, `Cima` × 2, `Direita`, `Esquerda`, `Direita`, `Esquerda`, `Direita`. Anote o endereço IP que aparece na tela, ative o instalador de desenvolvimento, aceite o termo e crie uma senha **que diferencia maiúsculas de minúsculas** (a TV vai reiniciar).
+2. **Baixe o `OpenSofa.zip`:** abra [**Releases → Latest**](../../releases/latest) e baixe o arquivo `OpenSofa.zip`. **Não descompacte.**
+3. **Envie e instale:** em um computador no mesmo Wi-Fi, abra `http://<ip-da-tv>` no navegador, entre com o usuário `rokudev` e a senha do passo 1, envie `OpenSofa.zip` e clique em **Install**.
+
+Fique ligado nesses detalhes antes de instalar:
+- **Safari no Mac** pode descompactar arquivos `.zip` automaticamente. Desative em *Safari → Ajustes → Geral → Abrir arquivos "seguros" após transferência*, ou use Chrome/Firefox.
+- **Um app sideload por vez:** a Roku mantém apenas um app instalado fora da loja. Instalar o OpenSofa substitui o app sideload anterior.
+- **Mesma versão:** se você reenviar um `.zip` com o mesmo número de versão, a Roku pode pedir para apagar o app antigo primeiro na página do instalador.
+- **Sem atualização automática:** apps instalados por sideload não atualizam sozinhos — baixe novas versões em Releases quando quiser atualizar.
+- **Proteja seus dados:** nunca compartilhe sua senha de desenvolvedor, IP da TV, link da lista ou usuário/senha ao relatar um problema.
+
+---
+
+## Perguntas frequentes (FAQ)
+
+**Vem com canais?**  
+Não. O OpenSofa abre vazio e não inclui listas, canais, filmes, séries nem assinaturas.
+
+**Está na loja da Roku?**  
+Ainda não. A versão `1.0.0-beta.1` é um beta público instalado via Modo Desenvolvedor enquanto os testes em TV física e dúvidas sobre as regras da loja seguem em aberto.
+
+**Vai funcionar na minha TV?**  
+Ele foi feito para Roku OS atual (com `rsg_version=1.3` e interface 720p pensada para modelos de 512 MB), mas ainda falta testar fisicamente em TVs de 512 MB, Streaming Stick+ (`3810X`), Premiere+ (`3921X`) e TVs Roku 4K.
+
+**Quais dados saem da minha TV?**  
+Por padrão, a TV fala só com o servidor da sua lista (mais NASA/Wikimedia se você abrir Fotos/Modo Ambiente, ou TMDB se você colocar seu próprio token). Contadores anônimos ficam **desligados por padrão** (opt-in em Ajustes). Se você usar o **Pareamento pelo Celular**, os dados enviados ficam guardados temporariamente no Cloudflare KV por até **5 minutos** e são apagados imediatamente na primeira leitura. Veja [`docs/PRIVACY_POLICY.md`](docs/PRIVACY_POLICY.md).
+
+**Como atualizar ou remover?**  
+Para **atualizar**, baixe o `OpenSofa.zip` mais novo em [Releases](../../releases/latest) e envie novamente em `http://<ip-da-tv>` (apague o antigo se a versão for igual). Para **remover**, aperte `*` em cima do ícone do OpenSofa na tela inicial da Roku e escolha **Remover canal** (ou clique em **Delete** na página `http://<ip-da-tv>`).
+
+---
+
+## Limites conhecidos
+
+O OpenSofa `v1.0.0-beta.1` passa na checagem estática (`bsc`), em 225 testes unitários (`brs-cli`) e roda no simulador no navegador, **mas os itens abaixo ainda não foram testados em uma Roku física**:
+- Decodificação real de vídeo (incluindo streams `.ts`, 4K e sessões longas de 2 horas)
+- Uso de memória em TVs Roku de 512 MB e nos modelos `3810X` / `3921X`
+- Comportamento real de `rsg_version=1.3` e `roAppMemoryMonitor` no firmware oficial
+- Upload local HTTP (`LOCAL_SETUP=true`, desativado no pacote padrão via `bs_const=LOCAL_SETUP=false`)
+- Static Analysis, App Behavior Analysis e aprovação na loja da Roku
+- Verificação TLS ponta a ponta do Worker padrão de pareamento
+
+Alguns textos menores ainda aparecem em português quando o idioma está em inglês (ex.: contagem de resultados na busca e crédito de elenco/direção nos detalhes do filme).
+
+---
+
+## Mais documentação
+
+- [**Lista completa de recursos**](docs/FEATURES.md)
+- [**Guia para desenvolvedores e self-hosting**](docs/DEVELOPMENT.md)
+- [**Configuração local LAN (opcional, só sideload)**](docs/LOCAL_SETUP.md)
+- [**Política de privacidade**](docs/PRIVACY_POLICY.md)
+- [**Como contribuir**](CONTRIBUTING.md)
+- [**Changelog**](CHANGELOG.md)
+- [**Roteiro de teste de 10 minutos**](docs/launch/tester-guide.md)
+- [**Licença MIT**](LICENSE)
 
 > *Eu sinto falta da minha avó. · Jesus Cristo é o Senhor.*
-
-Licença: **[MIT](LICENSE)** · Repositório: `github.com/melocalex/tv_project`
