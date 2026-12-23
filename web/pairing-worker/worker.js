@@ -554,8 +554,19 @@ function isValidHttpUrl(value) {
 async function withinLimit(env, pathname, request) {
   const limiter = pathname === "/api/check" ? env.CHECK_LIMIT : env.API_LIMIT;
   if (!limiter) return true;
-  const { success } = await limiter.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
+  const { success } = await limiter.limit({ key: clientKey(request.headers.get("CF-Connecting-IP") || "unknown") });
   return success;
+}
+
+// One IPv6 customer usually owns a whole /64, so the limit counts the /64.
+function clientKey(ip) {
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const gap = tail === undefined ? 0 : Math.max(0, 8 - left.length - right.length);
+  const groups = [...left, ...Array(gap).fill("0"), ...right].map((g) => g.replace(/^0+(?=.)/, ""));
+  return groups.slice(0, 4).join(":") + "::/64";
 }
 
 // Follows redirects by hand so every hop goes through isBlockedHost, not only the first URL.
@@ -578,14 +589,17 @@ function isBlockedHost(rawUrl) {
   } catch {
     return true;
   }
-  const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
   if (!h || h === "localhost" || h.endsWith(".local") || h.endsWith(".internal")) return true;
-  if (h === "::1" || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd")) return true;
+  // IPv6 literal: only global unicast (2000::/3). This drops loopback, link-local,
+  // unique-local, multicast, IPv4-mapped and NAT64 addresses.
+  if (h.includes(":")) return !/^[23][0-9a-f]{3}:/.test(h) || h.startsWith("2002:");
   const ipv4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4) {
     const a = parseInt(ipv4[1], 10);
     const b = parseInt(ipv4[2], 10);
     if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
     if (a === 169 && b === 254) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
