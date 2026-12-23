@@ -341,6 +341,10 @@ function settingsEntries() as Object
     if openLastChannelEnabled() then lastDetail = loc("set_last_on")
     entries.Push({ id: "ultimocanal", title: loc("set_last"), detail: lastDetail })
 
+    prevDetail = loc("set_preview_off")
+    if livePreviewEnabled(not isLowMemoryDevice()) then prevDetail = loc("set_preview_on")
+    entries.Push({ id: "previa", title: loc("set_preview"), detail: prevDetail })
+
     parDetail = loc("set_parental_locked")
     if m.adultUnlocked then parDetail = loc("set_parental_open")
     entries.Push({ id: "parental", title: loc("set_parental"), detail: parDetail })
@@ -406,6 +410,11 @@ sub activateSettingIndex(idx as Integer)
         openSleepTimerDialog(false)
     else if action = "ultimocanal"
         setOpenLastChannel(not openLastChannelEnabled())
+        showSettings()
+        m.settingsList.jumpToItem = idx
+        m.settingsList.setFocus(true)
+    else if action = "previa"
+        setLivePreviewEnabled(not livePreviewEnabled(not isLowMemoryDevice()))
         showSettings()
         m.settingsList.jumpToItem = idx
         m.settingsList.setFocus(true)

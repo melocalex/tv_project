@@ -139,6 +139,15 @@ sub Main()
     assertEq(savedP.position, 420, "saveProgress nao sobrescreve com 0")
     clearProgress("mov-99")
 
+    ' 13. livePreviewEnabled respeita padrao por modelo e override do usuario
+    prefWrite("livePreview", "")
+    assertTrue(not livePreviewEnabled(false), "livePreview off por padrao em 512 MB")
+    assertTrue(livePreviewEnabled(true), "livePreview on por padrao em >= 1 GB")
+    setLivePreviewEnabled(true)
+    assertTrue(livePreviewEnabled(false), "livePreview override liga")
+    setLivePreviewEnabled(false)
+    assertTrue(not livePreviewEnabled(true), "livePreview override desliga")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

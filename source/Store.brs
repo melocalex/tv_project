@@ -493,6 +493,21 @@ sub setAnalyticsEnabled(enabled as Boolean)
     end if
 end sub
 
+function livePreviewEnabled(defaultOn = true as Boolean) as Boolean
+    saved = prefRead("livePreview", "")
+    if saved = "1" then return true
+    if saved = "0" then return false
+    return defaultOn
+end function
+
+sub setLivePreviewEnabled(enabled as Boolean)
+    if enabled
+        prefWrite("livePreview", "1")
+    else
+        prefWrite("livePreview", "0")
+    end if
+end sub
+
 function lastLiveChannel() as Dynamic
     raw = storeRead("lastLive")
     if raw = "" then return invalid

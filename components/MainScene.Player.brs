@@ -570,7 +570,7 @@ sub schedulePreview()
     ' pedia previa, que trocava o video de manter acordado por um canal - e
     ' gastava a tela da conta sem ninguem ver.
     if m.view <> "browse" or m.browseKind <> "canais" or m.videoMode = "full" or m.videoMode = "awake" then return
-    if not isSystemAutoPlayAllowed() then return
+    if not isSystemAutoPlayAllowed() or not livePreviewEnabled(not isLowMemoryDevice()) then return
     ' Com a busca aberta a caixa da previa nem aparece. Com o foco nas abas,
     ' Canais aberto pela passagem do foco nao gasta a tela da conta.
     if m.searchLive = true or m.tabBar.isInFocusChain() then return
@@ -579,7 +579,7 @@ end sub
 
 sub onPreviewTimer()
     if m.videoMode = "full" or m.videoMode = "awake" or m.searchLive = true then return
-    if not isSystemAutoPlayAllowed() then return
+    if not isSystemAutoPlayAllowed() or not livePreviewEnabled(not isLowMemoryDevice()) then return
 
     item = currentNode()
     if item = invalid or item.url = invalid or item.url = "" then return
