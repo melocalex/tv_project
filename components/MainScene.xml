@@ -588,22 +588,22 @@
     <Group id="welcomePanel" visible="false">
       <Rectangle width="1280" height="720" color="0x000000FF" />
       <Label id="welcomeTitle"
-             translation="[96,90]"
+             translation="[96,52]"
              width="1088"
-             height="56"
+             height="52"
              font="font:LargeBoldSystemFont"
              color="0xFFFFFFFF" />
       <Label id="welcomeBody"
-             translation="[96,158]"
+             translation="[96,112]"
              width="1020"
-             height="64"
+             height="58"
              wrap="true"
              maxLines="2"
              font="font:MediumSystemFont"
              color="0xE5E5EAFF" />
-      <Rectangle translation="[96,236]" width="1088" height="2" color="0x2C2C2EFF" />
+      <Rectangle translation="[96,184]" width="1088" height="2" color="0x2C2C2EFF" />
       <MarkupList id="welcomeList"
-                  translation="[96,264]"
+                  translation="[96,204]"
                   itemComponentName="SettingsItem"
                   itemSize="[720,72]"
                   itemSpacing="[0,10]"
@@ -611,7 +611,7 @@
                   vertFocusAnimationStyle="floatingFocus"
                   drawFocusFeedback="false" />
       <Label id="welcomeDisclaimer"
-             translation="[96,646]"
+             translation="[96,642]"
              width="1088"
              height="54"
              wrap="true"
@@ -641,16 +641,15 @@
              maxLines="3"
              font="font:MediumSystemFont"
              color="0xE5E5EAFF" />
-      <Rectangle translation="[420,286]" width="440" height="106" color="0x000000CC" />
+      <Rectangle translation="[400,286]" width="480" height="106" color="0x000000CC" />
       <Label id="pairCode"
-             translation="[420,294]"
-             width="440"
+             translation="[400,294]"
+             width="480"
              height="92"
              horizAlign="center"
              vertAlign="center"
-             color="0xF5B342FF">
-        <Font role="font" uri="font:BoldSystemFontFile" size="64" />
-      </Label>
+             font="font:LargeBoldSystemFont"
+             color="0xF5B342FF" />
       <Label id="pairStatus"
              translation="[250,418]"
              width="780"

@@ -804,7 +804,7 @@ end sub
 function settingsEntries() as Object
     entries = [
         { id: "servidores", title: loc("set_servers"), detail: loc("set_servers_d") },
-        { id: "parear", title: loc("welcome_pair"), detail: loc("pair_waiting") },
+        { id: "parear", title: loc("welcome_pair"), detail: loc("welcome_pair_d") },
         { id: "recarregar", title: loc("set_reload"), detail: loc("set_reload_d") },
         { id: "guia", title: loc("set_guide"), detail: loc("set_guide_d") }
     ]
@@ -2015,7 +2015,7 @@ sub refreshServerList()
     pairRow = content.CreateChild("ServerContent")
     pairRow.action = "pair"
     pairRow.title = loc("welcome_pair")
-    pairRow.description = loc("pair_waiting")
+    pairRow.description = loc("welcome_pair_d")
 
     add = content.CreateChild("ServerContent")
     add.action = "add"
@@ -5232,7 +5232,7 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
     ' foco e da lista.
     ' Proximo episodio na tela: OK (ou Play) assiste ja, Voltar sai.
     if m.aboutPanel.visible
-        if key = "back" or key = "OK"
+        if key = "back"
             closeAboutPanel()
         end if
         return true
@@ -5241,7 +5241,7 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
     if m.pairPanel.visible
         if key = "back"
             closePhonePairing()
-        else if key = "OK"
+        else if key = "options" or key = "play"
             askPairServerUrl()
         end if
         return true
@@ -5664,7 +5664,7 @@ sub showWelcome()
 
     content = CreateObject("roSGNode", "ContentNode")
     rows = [
-        { id: "pair", title: loc("welcome_pair"), desc: loc("pair_waiting") },
+        { id: "pair", title: loc("welcome_pair"), desc: loc("welcome_pair_d") },
         { id: "add", title: loc("welcome_add"), desc: "Xtream Codes / M3U / M3U8" },
         { id: "demo", title: loc("welcome_demo"), desc: "Public Domain HLS (Mux Test Stream)" },
         { id: "lang", title: loc("welcome_lang"), desc: "Português (BR) · Español · English" },
@@ -5918,7 +5918,7 @@ sub openPhonePairing()
 
     m.pairTitle.text = loc("pair_title")
     m.pairStep.text = loc1("pair_step", srv)
-    m.pairCode.text = m.pairActiveCode.Left(3) + " - " + m.pairActiveCode.Mid(3)
+    m.pairCode.text = m.pairActiveCode.Left(3) + "   " + m.pairActiveCode.Mid(3)
     m.pairStatus.text = loc("pair_waiting")
     m.pairHint.text = loc("pair_hint")
     m.pairPanel.visible = true
