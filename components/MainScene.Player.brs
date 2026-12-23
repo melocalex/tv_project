@@ -339,36 +339,73 @@ end sub
 
 sub openSubtitleChoice()
     tracks = m.video.availableSubtitleTracks
-    captionsOn = (m.video.globalCaptionMode <> "Off")
+    sysMode = m.video.globalCaptionMode
+    if m.deviceInfo <> invalid and FindMemberFunction(m.deviceInfo, "GetCaptionsMode") <> invalid
+        gm = m.deviceInfo.GetCaptionsMode()
+        if gm <> invalid and gm <> "" then sysMode = gm
+    end if
+    isTv = false
+    if m.deviceInfo <> invalid and FindMemberFunction(m.deviceInfo, "GetModelType") <> invalid
+        isTv = (m.deviceInfo.GetModelType() = "TV")
+    end if
+
+    m.captionActions = []
+    buttons = []
+    modes = [
+        { id: "mode:Off", label: loc("cc_off"), mode: "Off" },
+        { id: "mode:Instant replay", label: loc("cc_replay"), mode: "Instant replay" }
+    ]
+    if isTv then modes.Push({ id: "mode:When mute", label: loc("cc_mute"), mode: "When mute" })
+    if tracks.Count() = 0 then modes.Push({ id: "mode:On", label: loc("cc_on"), mode: "On" })
+
+    for each entry in modes
+        lbl = entry.label
+        if LCase(sysMode) = LCase(entry.mode) then lbl = "• " + lbl
+        buttons.Push(lbl)
+        m.captionActions.Push(entry.id)
+    end for
+
     current = m.video.currentSubtitleTrack
-    off = "Desligada"
-    if not captionsOn then off = "• " + off
-    buttons = [off]
     for index = 0 to tracks.Count() - 1
         label = trackLabel(tracks[index].Language, tracks[index].Description, index)
-        if captionsOn and tracks[index].TrackName = current then label = "• " + label
+        if LCase(sysMode) = "on" and tracks[index].TrackName = current then label = "• " + label
         buttons.Push(label)
+        m.captionActions.Push("track:" + index.ToStr())
     end for
+
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
-    dialog.title = "Legenda"
+    dialog.title = loc("cc_title")
     dialog.buttons = buttons
     dialog.observeField("buttonSelected", "onSubtitleChosen")
     dialog.observeField("wasClosed", "onPlayerDialogClosed")
     m.top.dialog = dialog
 end sub
 
+sub setSystemCaptionMode(mode as String)
+    m.video.globalCaptionMode = mode
+    if m.deviceInfo <> invalid and FindMemberFunction(m.deviceInfo, "SetCaptionsMode") <> invalid
+        m.deviceInfo.SetCaptionsMode(mode)
+    end if
+end sub
+
 sub onSubtitleChosen(event as Object)
     choice = event.getData()
     closeDialog()
-    if choice = 0
-        m.video.globalCaptionMode = "Off"
-        showOverlay("Legenda desligada", false)
+    if m.captionActions = invalid or choice < 0 or choice >= m.captionActions.Count() then return
+    action = m.captionActions[choice]
+    if action.Left(5) = "mode:"
+        mode = action.Mid(5)
+        setSystemCaptionMode(mode)
+        showOverlay(loc("cc_title") + ": " + mode, false)
         return
     end if
-    track = m.video.availableSubtitleTracks[choice - 1]
-    m.video.subtitleTrack = track.TrackName
-    m.video.globalCaptionMode = "On"
-    showOverlay("Legenda: " + trackLabel(track.Language, track.Description, choice - 1), false)
+    trackIdx = action.Mid(6).ToInt()
+    track = m.video.availableSubtitleTracks[trackIdx]
+    if track <> invalid
+        m.video.subtitleTrack = track.TrackName
+        setSystemCaptionMode("On")
+        showOverlay(loc("cc_title") + ": " + trackLabel(track.Language, track.Description, trackIdx), false)
+    end if
 end sub
 
 ' Fechado por escolha ou pelo Voltar: o controle volta para o video. Um
