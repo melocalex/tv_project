@@ -34,7 +34,7 @@ sub updatePreview()
 
     container = currentContainer()
     m.previewName.text = LibreTV.Text.titleCase(item.title)
-    m.previewMeta.text = displayCategory(container.title) + "  ·  " + Str(m.currentItem + 1).Trim() + " de " + Str(container.getChildCount()).Trim()
+    m.previewMeta.text = displayCategory(container.title) + "  ·  " + LibreTV.I18n.loc2("player_progress_of", (m.currentItem + 1).ToStr(), container.getChildCount().ToStr())
 
     ' Espera o foco parar antes de pedir EPG: passar o direcional pela lista
     ' nao pode virar uma requisicao por canal.

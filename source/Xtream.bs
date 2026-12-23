@@ -3,6 +3,7 @@ import "pkg:/source/M3U.bs"
 import "pkg:/source/Text.bs"
 import "pkg:/source/Types.bs"
 import "pkg:/source/Models.bs"
+import "pkg:/source/I18n.bs"
 
 namespace LibreTV.Xtream
 
@@ -405,7 +406,7 @@ namespace LibreTV.Xtream
         number = xtreamText(entry.episode_num)
         if number = "" then return title
 
-        label = "Episódio " + number
+        label = LibreTV.I18n.loc1("episode_n", number)
         m.episodeNameRe = m.episodeNameRe ?? CreateObject("roRegex", "S\d+\s*E\d+\s*[-:]?\s*(.*)$", "i")
         match = m.episodeNameRe.Match(title)
         if match.Count() > 1 and match[1].Trim() <> "" then label = `${label} · ${match[1].Trim()}`

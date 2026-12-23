@@ -15,9 +15,16 @@ First public **Beta** release for sideload testing on Roku TVs. Real-device test
 - **Phone Pairing & Mobile Companion:** 6-digit QR pairing via Cloudflare Worker (5-minute expiry, delete on first read), authenticated mobile browsing and TV playback control, server pre-flight test, and opt-in browser-local saved connection profiles.
 - **Optional Local LAN Setup (compile-gated):** `bs_const=LOCAL_SETUP=false` in default builds; when enabled for sideload builds, serves a temporary plain-HTTP form and `.m3u`/`.m3u8` upload server on port 8090 (`docs/LOCAL_SETUP.md`).
 - **Living-room features:** Profiles (up to 4), Parental Control PIN (adult categories hidden by default, 3-strike lockout), grid/list views, adaptive metadata filters (year, rating, director), sort & random modes, favorites, category reordering, overscan safe margins, sleep timer, audio-only night dimmer, NASA Photos, and Ambient Mode.
-- **BrighterScript architecture:** 100% `.bs` codebase with `Types.bs`, `Models.bs`, `libretv-guard` compiler plugin (`LTV001`–`LTV003`), and 225 `brs-cli` unit tests.
+- **BrighterScript architecture:** 100% `.bs` codebase with `Types.bs`, `Models.bs`, `libretv-guard` compiler plugin (`LTV001`–`LTV003`), and 249 `brs-cli` unit tests.
 - **OpenSofa rebrand & flat 2D artwork:** Tux-on-a-sofa icons, splashes, blink animation frames, and README illustrations (`docs/assets/`).
 
 ### Fixed
+- Startup no longer waits for every server in turn: category lists load in parallel with one 8-second limit, an expired playlist copy is used while the new one downloads, and the tabs and Settings become usable after 10 seconds.
+- Instant Replay key now rewinds movies and episodes 15 seconds, and reloads the playlist from lists.
+- Resume points are kept for more than 15 titles, and Xtream entries no longer repeat the username and password in saved progress.
+- Remaining Portuguese labels are translated in all five languages.
+- M3U server details show only the host, not the full link.
+- Pairing server limits requests per IP address and checks every redirect.
+- Removed `InitClientCertificates()`, deprecated since Roku OS 16.
 - Increased vertical spacing between the top navigation tab bar and category breadcrumb/action bar so category names no longer crowd the tab pills.
 - Renamed build output from `dist/LibreTV.zip` to `dist/OpenSofa.zip` while preserving legacy registry, cache, Keychain, browser storage, and Worker identifiers for existing users.

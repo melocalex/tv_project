@@ -87,7 +87,7 @@ sub runLoad()
         if source.mode = "xtream"
             added = addXtreamCategories(source, config, roots, counts, categories)
             if added = 0
-                failures.Push(`${source.name}: nenhuma categoria`)
+                failures.Push(`${source.name}: ${LibreTV.I18n.loc("pl_no_categories")}`)
             else
                 labels.Push(source.name)
             end if
@@ -122,7 +122,7 @@ sub runLoad()
     m.top.sourceLabel = joinWith(labels, " + ")
 
     if totalGroups(counts) = 0
-        m.top.status = `Nenhuma lista carregou. ${joinWith(failures, " · ")}`
+        m.top.status = `${LibreTV.I18n.loc("pl_none_loaded")} ${joinWith(failures, " · ")}`
         return
     end if
 
@@ -131,7 +131,7 @@ sub runLoad()
     publish(roots, counts, usedCache)
 
     ' Carregou em parte: mostra a grade e diz o que faltou.
-    if failures.Count() > 0 then m.top.warning = `Falhou: ${joinWith(failures, " · ")}`
+    if failures.Count() > 0 then m.top.warning = LibreTV.I18n.loc1("pl_failed", joinWith(failures, " · "))
 
     ' A grade ja esta na tela. Agora, por tras, o indice de busca das listas
     ' M3U: a SearchTask procura nele como no do Xtream, e a tela nao varre
@@ -222,7 +222,7 @@ function addXtreamCategories(source as Object, config as Object, roots as Object
             row.sourceId = source.id
             row.kind = kind
             row.categoryId = category.id
-            LibreTV.M3U.addPlaceholder(row, kind, "Carregando...")
+            LibreTV.M3U.addPlaceholder(row, kind, LibreTV.I18n.loc("ui_loading_short"))
 
             counts[kind].groups = counts[kind].groups + 1
             added = added + 1
@@ -250,7 +250,7 @@ sub loadFromPackage(config as Object)
             text = ReadAsciiFile(config.file) ?? ""
         end if
         if text = ""
-            m.top.status = `Não consegui ler a lista em ${config.file}`
+            m.top.status = LibreTV.I18n.loc1("pl_unreadable", config.file)
             return
         end if
     end if
@@ -259,7 +259,7 @@ sub loadFromPackage(config as Object)
     mergeParsed(merged, LibreTV.M3U.parseM3U(text))
 
     if merged.total = 0
-        m.top.status = `A lista foi lida mas não tem nenhum canal (${m.top.sourceLabel})`
+        m.top.status = LibreTV.I18n.loc1("pl_empty", m.top.sourceLabel)
         return
     end if
 
@@ -355,7 +355,7 @@ function loadSource(source as Object, config as Object) as Object
     result = { text: "", fromCache: false, error: "", timedOut: false }
     url = LibreTV.Settings.sourceUrlFor(source)
     if url = ""
-        result.error = "sem URL"
+        result.error = LibreTV.I18n.loc("pl_no_url")
         return result
     end if
     if url.Left(22) = "cachefs:/local-upload-"

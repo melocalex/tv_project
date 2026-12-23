@@ -1,4 +1,5 @@
 import "pkg:/source/Store.bs"
+import "pkg:/source/I18n.bs"
 
 ' PhotoMode.brs
 ' Fluxo: busca as fotos do estilo (PhotoTask), carrega a proxima na camada de
@@ -54,6 +55,8 @@ end function
 
 sub onActiveChanged()
     if m.top.active
+        LibreTV.I18n.refreshLang()
+        m.top.findNode("moodHint").text = LibreTV.I18n.loc("photo_hint")
         saved = LibreTV.Store.storeRead("photoMood")
         m.moodIndex = 0
         list = moods()
@@ -90,7 +93,7 @@ sub startMood()
     m.tint.opacity = mood.tint
     showBadge(mood.name)
     m.nextTimer.control = "stop"
-    if m.front = "" then m.statusText.text = "Buscando fotos..."
+    if m.front = "" then m.statusText.text = LibreTV.I18n.loc("photo_loading")
 
     task = CreateObject("roSGNode", "PhotoTask")
     task.queries = mood.queries
@@ -104,7 +107,7 @@ sub onPhotosStatus(event as Object)
     status = event.getData()
     if status = "" or not m.top.active then return
     if status <> "ok"
-        m.statusText.text = "Sem fotos agora: a biblioteca da NASA não respondeu."
+        m.statusText.text = LibreTV.I18n.loc("photo_no_answer")
         return
     end if
     m.photos = event.getRoSGNode().photos
@@ -141,7 +144,7 @@ sub onLayerLoaded(event as Object)
         ' Foto sem ~medium ou fora do ar: pula, ate desistir de uma volta inteira.
         m.failures = m.failures + 1
         if m.failures >= m.photos.Count()
-            m.statusText.text = "Sem fotos agora: nenhuma abriu."
+            m.statusText.text = LibreTV.I18n.loc("photo_none_open")
             return
         end if
         showNext(1)
@@ -203,9 +206,7 @@ sub tickClock()
     now = CreateObject("roDateTime")
     now.ToLocalTime()
     m.clock.text = Right("0" + now.GetHours().ToStr(), 2) + ":" + Right("0" + now.GetMinutes().ToStr(), 2)
-    days = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"]
-    months = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
-    m.day.text = days[now.GetDayOfWeek()] + ", " + now.GetDayOfMonth().ToStr() + " de " + months[now.GetMonth() - 1]
+    m.day.text = LibreTV.I18n.longDate(now)
 end sub
 
 function onKeyEvent(key as String, press as Boolean) as Boolean

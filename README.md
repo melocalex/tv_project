@@ -94,8 +94,6 @@ OpenSofa `v1.0.0-beta.1` passes `bsc` static checks and 225 `brs-cli` unit tests
 - Roku Static Analysis, App Behavior Analysis, and Streaming Store certification review
 - End-to-end TLS check on the default Cloudflare Worker pairing URL
 
-A few minor UI labels (such as `1 de 3`, `2 categorias`, `Com ... · Direção ...`, and search result counts) are still in Portuguese when the interface is set to English. They are tracked for a follow-up i18n pass.
-
 ---
 
 ## More documentation

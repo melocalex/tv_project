@@ -1,3 +1,5 @@
+import "pkg:/source/I18n.bs"
+
 ' AmbientMode.brs
 ' Apresentacao do modo Ambiente: so decide como se le. De onde vem a frase e
 ' a foto e com a AmbientTask.
@@ -39,6 +41,7 @@ end sub
 
 sub onActiveChanged()
     if m.top.active
+        LibreTV.I18n.refreshLang()
         updateTime()
         m.clockTimer.control = "start"
         m.phrase.text = ""
@@ -193,15 +196,13 @@ sub updateTime()
     hour = now.GetHours()
     m.clock.text = Right("0" + hour.ToStr(), 2) + ":" + Right("0" + now.GetMinutes().ToStr(), 2)
 
-    hello = "Boa noite"
+    hello = LibreTV.I18n.loc("greet_night")
     if hour >= 5 and hour < 12
-        hello = "Bom dia"
+        hello = LibreTV.I18n.loc("greet_morning")
     else if hour >= 12 and hour < 18
-        hello = "Boa tarde"
+        hello = LibreTV.I18n.loc("greet_afternoon")
     end if
-    days = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"]
-    months = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
-    m.greeting.text = hello + "  ·  " + days[now.GetDayOfWeek()] + ", " + now.GetDayOfMonth().ToStr() + " de " + months[now.GetMonth() - 1]
+    m.greeting.text = hello + "  ·  " + LibreTV.I18n.longDate(now)
 end sub
 
 ' ------------------------------------------------------------------- fotos

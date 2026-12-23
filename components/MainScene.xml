@@ -311,8 +311,7 @@
              height="32"
              horizAlign="center"
              font="font:SmallSystemFont"
-             color="0x8E8E93FF"
-             text="OK para assistir" />
+             color="0x8E8E93FF" />
 
       <Label id="previewName"
              translation="[0,342]"
@@ -562,7 +561,7 @@
       <Rectangle width="560" height="720" color="0x1C1C1EF7" />
       <Rectangle width="3" height="720" translation="[557,0]" color="0xFFFFFF26" />
 
-      <Label text="Grupos"
+      <Label id="groupTitle"
              translation="[40,36]"
              font="font:MediumBoldSystemFont"
              color="0xFFFFFFFF" />
@@ -597,12 +596,11 @@
               loadWidth="240"
               loadHeight="135"
               loadDisplayMode="scaleToZoom" />
-      <Label translation="[284,24]"
+      <Label id="upNextHead" translation="[284,24]"
              width="250"
              height="24"
              font="font:SmallestBoldSystemFont"
-             color="0x8E8E93FF"
-             text="PRÓXIMO EPISÓDIO" />
+             color="0x8E8E93FF" />
       <Label id="upNextTitle"
              translation="[284,52]"
              width="250"
@@ -617,12 +615,11 @@
              height="26"
              font="font:SmallSystemFont"
              color="0xE5E5EAFF" />
-      <Label translation="[24,180]"
+      <Label id="upNextHint" translation="[24,180]"
              width="510"
              height="26"
              font="font:SmallestSystemFont"
-             color="0x8E8E93FF"
-             text="OK assiste agora  ·  Voltar sai" />
+             color="0x8E8E93FF" />
     </Group>
     <Timer id="upNextTimer" duration="1" repeat="true" />
 
@@ -655,8 +652,7 @@
                width="460"
                height="24"
                font="font:SmallestSystemFont"
-               color="0x3A3A3CFF"
-               text="Qualquer tecla acende a tela" />
+               color="0x3A3A3CFF" />
       </Group>
     </Group>
     <Timer id="radioDimTimer" duration="60" repeat="true" />
@@ -681,23 +677,21 @@
                   itemSize="[64,64]"
                   itemSpacing="[10,10]"
                   drawFocusFeedback="false" />
-      <Label translation="[50,300]"
+      <Label id="letterHint" translation="[50,300]"
              width="656"
              height="24"
              font="font:SmallestSystemFont"
-             color="0x8E8E93FF"
-             text="OK vai para a letra  ·  Voltar fecha" />
+             color="0x8E8E93FF" />
     </Group>
 
     <!-- Adicionar servidor: Xtream ou Lista M3U, em dois cartoes. -->
     <Group id="typePanel" visible="false">
       <Rectangle width="1280" height="720" color="0x000000D9" />
-      <Label translation="[262,190]"
+      <Label id="typeTitle" translation="[262,190]"
              width="756"
              height="44"
              font="font:LargeBoldSystemFont"
-             color="0xFFFFFFFF"
-             text="Que tipo de servidor?" />
+             color="0xFFFFFFFF" />
       <MarkupGrid id="typeGrid"
                   translation="[262,262]"
                   itemComponentName="TypeCard"
@@ -706,12 +700,11 @@
                   itemSize="[360,210]"
                   itemSpacing="[36,0]"
                   drawFocusFeedback="false" />
-      <Label translation="[262,508]"
+      <Label id="typeHint" translation="[262,508]"
              width="756"
              height="24"
              font="font:SmallestSystemFont"
-             color="0x8E8E93FF"
-             text="OK escolhe  ·  Voltar cancela" />
+             color="0x8E8E93FF" />
     </Group>
 
     <!-- Boas-vindas (primeiro uso sem listas): aviso BYOC obrigatorio + atalhos + Tux vivo -->

@@ -94,8 +94,6 @@ O OpenSofa `v1.0.0-beta.1` passa na checagem estática (`bsc`), em 225 testes un
 - Static Analysis, App Behavior Analysis e aprovação na loja da Roku
 - Verificação TLS ponta a ponta do Worker padrão de pareamento
 
-Alguns textos menores ainda aparecem em português quando o idioma está em inglês (ex.: contagem de resultados na busca e crédito de elenco/direção nos detalhes do filme).
-
 ---
 
 ## Mais documentação

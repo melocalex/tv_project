@@ -1,4 +1,5 @@
 import "pkg:/source/Types.bs"
+import "pkg:/source/I18n.bs"
 
 namespace LibreTV.Net
 
@@ -162,7 +163,7 @@ namespace LibreTV.Net
     end function
 
     function downloadErrorText(code as Integer, timeoutSeconds as Integer) as String
-        if code = -1 then return `não respondeu em ${Str(timeoutSeconds).Trim()} s`
-        return code <= 0 ? "não consegui conectar" : `HTTP ${Str(code).Trim()}`
+        if code = -1 then return LibreTV.I18n.loc1("net_timeout", timeoutSeconds.ToStr())
+        return code <= 0 ? LibreTV.I18n.loc("net_unreachable") : `HTTP ${Str(code).Trim()}`
     end function
 end namespace

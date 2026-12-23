@@ -523,6 +523,29 @@ sub Main()
     LibreTV.Store.storeDelete("progress")
     LibreTV.Store.storeDelete("progressOld")
 
+    ' 42. Os cinco idiomas tem as mesmas chaves e os mesmos marcadores %1, %2, %3
+    baseTable = LibreTV.I18n.buildI18nTable("en")
+    for each lang in ["pt", "es", "fr", "de"]
+        table = LibreTV.I18n.buildI18nTable(lang)
+        assertEq(table.Count(), baseTable.Count(), `I18n ${lang}: mesmo numero de chaves`)
+        for each key in baseTable
+            other = table[key] ?? ""
+            same = (other <> "")
+            for each marker in ["%1", "%2", "%3"]
+                if (other.Instr(marker) >= 0) <> (baseTable[key].Instr(marker) >= 0) then same = false
+            end for
+            if not same then assertTrue(false, `I18n ${lang}: ${key}`)
+        end for
+        assertEq(table.date_days.Split(",").Count(), 7, `I18n ${lang}: dias da semana`)
+        assertEq(table.date_months.Split(",").Count(), 12, `I18n ${lang}: meses`)
+    end for
+    newYear = CreateObject("roDateTime")
+    newYear.FromISO8601String("2027-01-03T12:00:00Z")
+    LibreTV.I18n.setActiveLang("en")
+    assertEq(LibreTV.I18n.longDate(newYear), "Sunday, January 3", "longDate em ingles")
+    LibreTV.I18n.setActiveLang("de")
+    assertEq(LibreTV.I18n.longDate(newYear), "Sonntag, 3. Januar", "longDate em alemao")
+
     print `TESTES BRS: ${m.passed.ToStr()} ok, ${m.failed.ToStr()} falhas`
     if m.failed > 0 then stop
 end sub

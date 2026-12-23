@@ -404,6 +404,7 @@ sub init()
     m.lastRow = -1
     m.lastItem = -1
 
+    localizeLabels()
     m.hintLabel.text = gridHint()
     applyOverscan(false)
     m.top.setFocus(true)
@@ -494,11 +495,29 @@ end sub
 ' em sectionFor() de M3U.brs.
 function sectionDefs() as Object
     return [
-        { key: "canais", label: "Canais", noun: "canais" },
-        { key: "filmes", label: "Filmes", noun: "filmes" },
-        { key: "series", label: "Séries", noun: "séries" }
+        { key: "canais" },
+        { key: "filmes" },
+        { key: "series" }
     ]
 end function
+
+function sectionLabel(key as String) as String
+    if key = "filmes" then return LibreTV.I18n.loc("tab_movies")
+    if key = "series" then return LibreTV.I18n.loc("tab_series")
+    return LibreTV.I18n.loc("tab_live")
+end function
+
+' Textos fixos do XML. Chamado na abertura e ao trocar de idioma.
+sub localizeLabels()
+    m.previewHint.text = LibreTV.I18n.loc("ok_watch")
+    m.radioDimHint.text = LibreTV.I18n.loc("dim_hint")
+    m.top.findNode("groupTitle").text = LibreTV.I18n.loc("groups_title")
+    m.top.findNode("upNextHead").text = LibreTV.I18n.loc("upnext_title")
+    m.top.findNode("upNextHint").text = LibreTV.I18n.loc("hint_upnext")
+    m.top.findNode("letterHint").text = LibreTV.I18n.loc("hint_letter")
+    m.top.findNode("typeTitle").text = LibreTV.I18n.loc("srv_type_q")
+    m.top.findNode("typeHint").text = LibreTV.I18n.loc("hint_type")
+end sub
 
 ' Com o foco nas abas a dica e a delas, mesmo quando uma categoria aberta por
 ' tras termina de carregar e pede a dica da grade.
@@ -522,9 +541,9 @@ end function
 ' O favorito da serie fica escrito: um * sem resposta na tela e um recurso
 ' que ninguem descobre.
 function seriesHint() as String
-    star = "* favorita a série"
-    if m.seriesNode <> invalid and m.seriesNode.favorite = true then star = "★ nos favoritos (* tira)"
-    return "OK toca o episódio  ·  " + star + "  ·  Cima: temporadas  ·  Voltar sai"
+    star = LibreTV.I18n.loc("series_star_add")
+    if m.seriesNode <> invalid and m.seriesNode.favorite = true then star = LibreTV.I18n.loc("series_star_on")
+    return LibreTV.I18n.loc1("hint_series", star)
 end function
 
 function playerHint() as String
@@ -533,7 +552,7 @@ function playerHint() as String
 end function
 
 function groupsHint() as String
-    return "OK pula para o grupo  ·  Voltar sai"
+    return LibreTV.I18n.loc("hint_groups")
 end function
 
 ' ----------------------------------------------------------------- carga

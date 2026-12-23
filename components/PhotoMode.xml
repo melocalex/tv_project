@@ -45,8 +45,8 @@
       <Poster width="300" height="130" uri="pkg:/images/glass.9.png" />
       <Label id="moodName" translation="[0,14]" width="300" height="60" horizAlign="center"
              vertAlign="center" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
-      <Label translation="[0,82]" width="300" height="30" horizAlign="center"
-             text="Cima/Baixo troca o estilo" font="font:SmallestSystemFont" color="0xC7C7CCFF" />
+      <Label id="moodHint" translation="[0,82]" width="300" height="30" horizAlign="center"
+             font="font:SmallestSystemFont" color="0xC7C7CCFF" />
     </Group>
 
     <Timer id="nextTimer" repeat="false" />
