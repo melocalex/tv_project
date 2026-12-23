@@ -38,12 +38,13 @@ end sub
 sub onIndexBuilt(event as Object)
     if event.getData() <> "ok" then return
     m.indexTask = invalid
-    m.searchTask.reload = true
+    if m.searchTask <> invalid then m.searchTask.reload = true
 end sub
 
 ' Parte do indice ja gravada: a consulta relê, no maximo a cada 15 s (reler
 ' custa ~0,7 s na Task, e a tela nao espera por isso).
 sub onIndexPartial()
+    if m.searchTask = invalid then return
     if m.partialClock = invalid
         m.partialClock = CreateObject("roTimespan")
     else if m.partialClock.TotalMilliseconds() < 15000
@@ -172,6 +173,7 @@ sub openSearch()
     if m.sectionRoots = invalid then return
     stopPreview()
     closeGuide()
+    if m.searchTask = invalid then startSearch()
     if m.searchKeyboard = invalid then m.searchKeyboard = createSearchKeyboard()
     m.searchLive = true
     m.view = "search"

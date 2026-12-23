@@ -668,7 +668,6 @@ sub onPlaylistStatus(event as Object)
     else
         selectTab(m.sectionList[m.sectionIndex].key)
     end if
-    startSearch()
     ' A Roku mede a abertura do canal ate aqui (console: AppLaunchComplete).
     if m.launchSignaled <> true
         signalLaunchDone()

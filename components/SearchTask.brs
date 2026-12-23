@@ -112,10 +112,6 @@ sub buildKind(source as Object, kind as String, path as String, config as Object
         if catTotal > 0 then pct = Int((done * 100) / catTotal)
         m.top.progress = labels[kind] + " " + done.ToStr() + "/" + catTotal.ToStr()
         m.top.progressInfo = { state: "building", kind: kind, done: done, total: catTotal, pct: pct, indexed: m.indexedTotal }
-        if firstBuild and done MOD 5 = 0 and chunks.Count() > 0
-            WriteAsciiFile(path, "0" + chr(10) + chunks.Join(chr(10)))
-            m.top.partial = kind
-        end if
     end for
 
     savedAt = CreateObject("roDateTime").AsSeconds()
