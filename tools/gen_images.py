@@ -594,8 +594,16 @@ TARGETS = {
 def main():
     out_dir = sys.argv[1] if len(sys.argv) > 1 else "images"
     os.makedirs(out_dir, exist_ok=True)
+    brand_files = {
+        "mm_icon_focus_fhd.png", "mm_icon_focus_hd.png", "mm_icon_focus_sd.png",
+        "mm_icon_side_hd.png", "mm_icon_side_sd.png",
+        "splash_fhd.png", "splash_hd.png", "splash_sd.png",
+    }
     for name, (w, h, build) in TARGETS.items():
         path = os.path.join(out_dir, name)
+        # Preserve high-craft brand icons/splashes rendered by render_brand.swift or Nano Banana.
+        if name in brand_files and os.path.exists(path) and os.path.getsize(path) > 4000:
+            continue
         build(w, h).write(path)
         print(f"{path} {w}x{h} {os.path.getsize(path)}B")
 

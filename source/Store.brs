@@ -412,6 +412,18 @@ sub setOpenLastChannel(enabled as Boolean)
     end if
 end sub
 
+function analyticsEnabled() as Boolean
+    return prefRead("analytics", "1") <> "0"
+end function
+
+sub setAnalyticsEnabled(enabled as Boolean)
+    if enabled
+        prefWrite("analytics", "1")
+    else
+        prefWrite("analytics", "0")
+    end if
+end sub
+
 function lastLiveChannel() as Dynamic
     raw = storeRead("lastLive")
     if raw = "" then return invalid

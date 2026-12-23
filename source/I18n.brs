@@ -107,6 +107,9 @@ function i18nPt() as Object
         set_photos_d: "Galeria espacial em tela cheia com relógio",
         set_ambient: "Modo Ambiente",
         set_ambient_d: "Paisagens e frases calmas com relógio",
+        set_analytics: "Estatísticas anônimas",
+        set_analytics_on: "Ligado — envia apenas contagens anônimas (nunca suas listas ou títulos)",
+        set_analytics_off: "Desligado — nenhuma telemetria é enviada",
         set_about: "Sobre o LibreTV",
         set_about_d: "Gratuito, código aberto, dedicatória e aviso legal",
 
@@ -214,6 +217,9 @@ function i18nEs() as Object
         set_photos_d: "Galería espacial en pantalla completa con reloj",
         set_ambient: "Modo Ambiente",
         set_ambient_d: "Paisajes y frases tranquilas con reloj",
+        set_analytics: "Estadísticas anónimas",
+        set_analytics_on: "Encendido — solo conteos anónimos (nunca tus listas ni títulos)",
+        set_analytics_off: "Apagado — no se envía ninguna telemetría",
         set_about: "Acerca de LibreTV",
         set_about_d: "Gratis, código abierto, dedicatoria y aviso legal",
 
@@ -321,6 +327,9 @@ function i18nEn() as Object
         set_photos_d: "Full-screen space photography gallery with clock",
         set_ambient: "Ambient Mode",
         set_ambient_d: "Calm landscapes, quotes, and living-room clock",
+        set_analytics: "Anonymous Analytics",
+        set_analytics_on: "On — aggregate counts only (never your playlists, URLs, or titles)",
+        set_analytics_off: "Off — zero telemetry sent",
         set_about: "About LibreTV",
         set_about_d: "Free, open source, dedication & legal notice",
 

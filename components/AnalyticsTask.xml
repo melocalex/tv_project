@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Anonymous aggregate telemetry (opt-outable in Settings).
+     NEVER sends playlist URLs, credentials, channel/movie names, or PII. -->
+<component name="AnalyticsTask" extends="Task">
+  <interface>
+    <field id="server" type="string" value="" />
+    <field id="eventName" type="string" value="" />
+    <field id="bucket" type="string" value="" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/AnalyticsTask.brs" />
+</component>

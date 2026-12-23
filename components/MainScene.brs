@@ -369,6 +369,7 @@ sub onPlaylistStatus(event as Object)
         if m.launchSignaled <> true
             m.launchSignaled = true
             m.top.signalBeacon("AppLaunchComplete")
+            trackEvent("app_launch", activeLang())
         end if
         showWelcome()
         applyLaunchArgs()
@@ -416,6 +417,7 @@ sub onPlaylistStatus(event as Object)
     if m.launchSignaled <> true
         m.launchSignaled = true
         m.top.signalBeacon("AppLaunchComplete")
+        trackEvent("app_launch", activeLang())
         print "[registry] " + registryBytes().ToStr() + " de 16384 bytes"
     end if
 
@@ -828,6 +830,9 @@ function settingsEntries() as Object
     entries.Push({ id: "idioma", title: loc("set_lang"), detail: loc1("set_lang_d", langDisplayName(activeLang())) })
     entries.Push({ id: "fotos", title: loc("set_photos"), detail: loc("set_photos_d") })
     entries.Push({ id: "ambiente", title: loc("set_ambient"), detail: loc("set_ambient_d") })
+    anaDetail = loc("set_analytics_off")
+    if analyticsEnabled() then anaDetail = loc("set_analytics_on")
+    entries.Push({ id: "analytics", title: loc("set_analytics"), detail: anaDetail })
     entries.Push({ id: "sobre", title: loc("set_about"), detail: loc("set_about_d") })
     return entries
 end function
@@ -880,8 +885,15 @@ sub onSettingSelected(event as Object)
     else if action = "fotos"
         openPhotos()
     else if action = "ambiente"
+        trackEvent("feature_use", "ambient")
         openAmbient()
+    else if action = "analytics"
+        setAnalyticsEnabled(not analyticsEnabled())
+        showSettings()
+        m.settingsList.jumpToItem = idx
+        m.settingsList.setFocus(true)
     else if action = "sobre"
+        trackEvent("feature_use", "about")
         openAboutPanel()
     end if
 end sub
@@ -3987,6 +3999,7 @@ sub playCurrent(fresh as Boolean, startAt = -1 as Integer)
     m.video.setFocus(true)
     m.video.control = "play"
     m.previewUrl = item.url
+    trackEvent("playback_start", sectionOf(item))
 
     ' Filme e episodio guardam a posicao; canal ao vivo nao tem onde parar.
     m.nowItem = invalid
@@ -6014,9 +6027,24 @@ sub onPairStatus(event as Object)
         if valueOrEmpty(p.tmdbToken) <> "" then prefWrite("tmdbToken", p.tmdbToken)
 
         m.pairStatus.text = loc("pair_received")
+        trackEvent("pair_success", mode)
         m.pairPanel.visible = false
         m.welcomePanel.visible = false
         m.serverPanel.visible = false
         loadPlaylist(true)
     end if
+end sub
+
+' ------------------------------------------------- Estatisticas anonimas (opt-out)
+
+sub trackEvent(eventName as String, bucket = "default" as String)
+    if not analyticsEnabled() then return
+    srv = defaultPairServer()
+    if srv = "" then return
+    task = CreateObject("roSGNode", "AnalyticsTask")
+    task.server = srv
+    task.eventName = eventName
+    task.bucket = bucket
+    m.analyticsTask = task
+    task.control = "RUN"
 end sub

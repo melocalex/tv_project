@@ -1,56 +1,185 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>MeloPlayer — simulador</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LibreTV — Simulator</title>
 <style>
-  html, body { margin: 0; background: #0d0f14; color: #d8e0ee; font: 14px system-ui, sans-serif; }
-  header { padding: 8px 12px; font-weight: 600; }
-  /* O canvas desenha sempre em 1280x720, a resolucao de UI desta TV; aqui
-     so a exibicao encolhe para caber na janela, sem cortar a direita. */
-  #stage { position: relative; width: min(1280px, 100vw); aspect-ratio: 16 / 9; margin: 0 auto; background: #000; }
+  :root { color-scheme: dark; --bg: #08090c; --panel: #14161b; --btn: #1f222a; --btn-hi: #2d313c; --gold: #f5b342; --border: rgba(255,255,255,0.1); }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; background: var(--bg); color: #f2f2f7; font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 10px 18px; border-bottom: 1px solid var(--border); background: #0d0e12; }
+  header .brand { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+  header .brand span { color: var(--gold); }
+  header .tips { font-size: 12px; color: #8e8e93; }
+  .workspace { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; justify-content: center; padding: 18px; max-width: 1560px; margin: 0 auto; }
+  #stageWrap { flex: 1 1 760px; max-width: 1120px; }
+  #stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.65), 0 0 0 1px var(--border); cursor: pointer; }
   #display, #player { position: absolute; inset: 0; width: 100%; height: 100%; }
-  /* O video fica ATRAS do canvas, como a Roku compoe. Na frente, o elemento
-     preto cobre a interface inteira e a tela parece morta. */
   #player { z-index: 0; background: transparent; }
   #display { z-index: 1; }
-  #log { padding: 10px 12px; font: 12px ui-monospace, monospace; white-space: pre-wrap; max-height: 28vh; overflow: auto; border-top: 1px solid #222; }
+  .canvas-hint { margin-top: 8px; font-size: 12px; color: #8e8e93; text-align: center; }
+
+  /* Clickable Roku Remote */
+  .remote { width: 224px; flex: 0 0 224px; background: linear-gradient(180deg, #1b1d24 0%, #111318 100%); border: 1px solid var(--border); border-radius: 28px; padding: 18px 16px 20px; box-shadow: 0 18px 45px rgba(0,0,0,0.55); display: flex; flex-direction: column; gap: 14px; align-items: center; }
+  .remote-title { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #8e8e93; font-weight: 600; }
+  .row { display: flex; gap: 10px; width: 100%; }
+  .rbtn { flex: 1; height: 42px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); background: var(--btn); color: #f2f2f7; font-size: 13px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; transition: transform 0.06s, background 0.1s; }
+  .rbtn:hover { background: var(--btn-hi); }
+  .rbtn:active, .rbtn.active { transform: scale(0.95); background: #3b404e; border-color: rgba(245,179,66,0.5); }
+
+  .dpad { position: relative; width: 168px; height: 168px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #262933, #171920); border: 1px solid rgba(255,255,255,0.1); box-shadow: inset 0 2px 6px rgba(255,255,255,0.06); }
+  .dpad button { position: absolute; border: 0; background: transparent; color: #e5e5ea; cursor: pointer; font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center; border-radius: 14px; transition: background 0.1s, transform 0.06s; }
+  .dpad button:hover { background: rgba(255,255,255,0.08); }
+  .dpad button:active, .dpad button.active { background: rgba(245,179,66,0.22); color: var(--gold); }
+  .d-up    { top: 8px; left: 56px; width: 56px; height: 44px; }
+  .d-down  { bottom: 8px; left: 56px; width: 56px; height: 44px; }
+  .d-left  { left: 8px; top: 56px; width: 44px; height: 56px; }
+  .d-right { right: 8px; top: 56px; width: 44px; height: 56px; }
+  .d-ok    { top: 52px; left: 52px; width: 64px; height: 64px; border-radius: 50% !important; background: linear-gradient(180deg, #ffd175, var(--gold)) !important; color: #000 !important; font-size: 15px !important; box-shadow: 0 4px 14px rgba(245,179,66,0.35); }
+  .d-ok:hover { filter: brightness(1.06); }
+  .d-ok:active, .d-ok.active { transform: scale(0.93); filter: brightness(0.95); }
+
+  .log-wrap { max-width: 1520px; margin: 0 auto 18px; padding: 0 18px; }
+  details { background: #0e1015; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  summary { padding: 8px 14px; font-size: 12px; color: #8e8e93; cursor: pointer; font-weight: 600; }
+  #log { padding: 10px 14px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; max-height: 22vh; overflow: auto; border-top: 1px solid var(--border); color: #c7c7cc; user-select: text; -webkit-user-select: text; }
 </style>
 </head>
 <body>
-<header>MeloPlayer no brs-engine — setas e Enter controlam, Esc = Voltar</header>
+<header>
+  <div class="brand">Libre<span>TV</span> Simulator</div>
+  <div class="tips">Click the remote · Scroll wheel = Up/Down · Click screen = OK/Edges · Right-click = Back · Keyboard arrows + Enter + Esc</div>
+</header>
 
-<div id="stage">
-  <canvas id="display" width="1280" height="720"></canvas>
-  <!-- O engine procura este id ao inicializar; sem ele a deteccao de codecs
-       estoura em canPlayType de null, antes de qualquer coisa rodar. -->
-  <video id="player" playsinline></video>
+<div class="workspace">
+  <div id="stageWrap">
+    <div id="stage" title="Click center = OK · Click edges = Arrows · Right-click = Back · Scroll = Up/Down">
+      <canvas id="display" width="1280" height="720"></canvas>
+      <video id="player" playsinline></video>
+    </div>
+    <div class="canvas-hint">Tip: Use your mouse wheel to scroll lists, click center for OK, right-click for Back, or click the remote buttons.</div>
+  </div>
+
+  <aside class="remote" aria-label="Roku Remote Control">
+    <div class="remote-title">Remote</div>
+    <div class="row">
+      <button class="rbtn" data-key="back" title="Back (Esc)">← Back</button>
+      <button class="rbtn" data-key="home" title="Home">⌂ Home</button>
+    </div>
+    <div class="dpad">
+      <button class="d-up"    data-key="up"     title="Up">▲</button>
+      <button class="d-down"  data-key="down"   title="Down">▼</button>
+      <button class="d-left"  data-key="left"   title="Left">◀</button>
+      <button class="d-right" data-key="right"  title="Right">▶</button>
+      <button class="d-ok"    data-key="select" title="OK (Enter)">OK</button>
+    </div>
+    <div class="row">
+      <button class="rbtn" data-key="instantreplay" title="Replay (Backspace)">↺ Replay</button>
+      <button class="rbtn" data-key="info" title="Options (*)">✱ Opts</button>
+    </div>
+    <div class="row">
+      <button class="rbtn" data-key="rev"  title="Rewind">«</button>
+      <button class="rbtn" data-key="play" title="Play / Pause">▶❚❚</button>
+      <button class="rbtn" data-key="fwd"  title="Fast Forward">»</button>
+    </div>
+  </aside>
 </div>
-<div id="log"></div>
+
+<div class="log-wrap">
+  <details open>
+    <summary>BrightScript Console Log</summary>
+    <div id="log"></div>
+  </details>
+</div>
 
 <script src="lib/brs.api.js"></script>
 <script>
 const out = document.getElementById('log');
+let brsReady = false;
 function log() {
   const line = Array.prototype.map.call(arguments, String).join(' ');
   out.textContent += line + '\n';
   out.scrollTop = out.scrollHeight;
   console.log(line);
 }
-window.addEventListener('error', function (e) { log('ERRO JS:', e.message); });
-window.addEventListener('unhandledrejection', function (e) { log('REJEICAO:', e.reason); });
+window.addEventListener('error', function (e) { log('JS ERROR:', e.message); });
+window.addEventListener('unhandledrejection', function (e) { log('REJECTION:', e.reason); });
+
+function tapKey(rokuKey) {
+  if (!brsReady || typeof brs === 'undefined') return;
+  const btn = document.querySelector('[data-key="' + rokuKey + '"]');
+  if (btn) {
+    btn.classList.add('active');
+    setTimeout(function () { btn.classList.remove('active'); }, 110);
+  }
+  if (typeof brs.sendKeyPress === 'function') {
+    brs.sendKeyPress(rokuKey);
+  } else if (typeof brs.sendKeyDown === 'function') {
+    brs.sendKeyDown(rokuKey);
+    setTimeout(function () { brs.sendKeyUp(rokuKey); }, 70);
+  }
+}
+
+// Wire clickable on-screen remote buttons (supports click & hold)
+document.querySelectorAll('.remote [data-key]').forEach(function (btn) {
+  const k = btn.getAttribute('data-key');
+  let down = false;
+  btn.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    if (!brsReady) return;
+    down = true;
+    btn.classList.add('active');
+    if (typeof brs.sendKeyDown === 'function') brs.sendKeyDown(k);
+  });
+  function release() {
+    if (!down) return;
+    down = false;
+    btn.classList.remove('active');
+    if (brsReady && typeof brs.sendKeyUp === 'function') brs.sendKeyUp(k);
+  }
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointerleave', release);
+  btn.addEventListener('pointercancel', release);
+});
+
+// Wire mouse click, right-click, and scroll wheel directly on the TV canvas
+const stage = document.getElementById('stage');
+stage.addEventListener('click', function (e) {
+  const r = stage.getBoundingClientRect();
+  const nx = (e.clientX - r.left) / r.width;
+  const ny = (e.clientY - r.top) / r.height;
+  if (nx < 0.16) tapKey('left');
+  else if (nx > 0.84) tapKey('right');
+  else if (ny < 0.14) tapKey('up');
+  else if (ny > 0.86) tapKey('down');
+  else tapKey('select');
+});
+stage.addEventListener('contextmenu', function (e) {
+  e.preventDefault();
+  tapKey('back');
+});
+let lastWheel = 0;
+stage.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  const now = Date.now();
+  if (now - lastWheel < 110) return;
+  lastWheel = now;
+  if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+    tapKey(e.deltaY > 0 ? 'down' : 'up');
+  } else {
+    tapKey(e.deltaX > 0 ? 'right' : 'left');
+  }
+}, { passive: false });
 
 (async function () {
   try {
-    if (typeof brs === 'undefined') { log('FALHA: global brs ausente'); return; }
+    if (typeof brs === 'undefined') { log('FAIL: brs global missing'); return; }
     log('brs-engine', brs.getVersion());
 
-    // Sem registrar a extensao, roSGScreen nao existe e o canal morre na
-    // primeira linha do main.brs. O caminho e relativo ao worker, que mora
-    // em lib/ — passar 'lib/brs-sg.js' viraria lib/lib/brs-sg.js.
     const extensions = new Map([['brs-scenegraph', 'brs-sg.js']]);
     await brs.initialize({ extensions: extensions }, { debugToConsole: true, disableKeys: false });
-    log('initialize ok (SceneGraph registrado)');
+    log('initialize ok (SceneGraph registered)');
 
     brs.subscribe('harness', function (event, data) {
       if (event === 'icon') return;
@@ -62,25 +191,20 @@ window.addEventListener('unhandledrejection', function (e) { log('REJEICAO:', e.
       }
     });
 
-    // O engine busca assets/common.zip (fontes) sem que initialize espere por
-    // ele. Executar antes de terminar deixa o buffer vazio e o canal morre em
-    // common:/fonts/system-fonts.json.
     await new Promise(function (r) { setTimeout(r, 2500); });
-    log('assets carregados');
+    log('assets loaded');
 
     const res = await fetch('MeloPlayer.zip', { cache: 'no-store' });
-    // Bytes crus: com Blob o engine responde "invalid zip data".
     const bytes = new Uint8Array(await res.arrayBuffer());
-    log('pacote', bytes.length, 'bytes');
+    log('package', bytes.length, 'bytes');
 
-    // ?view=servers na URL do simulador vira o mesmo deep link que a ECP
-    // manda para a TV: abre direto numa tela, sem navegar ate ela.
     const deepLink = new Map();
     new URLSearchParams(location.search).forEach(function (value, key) { deepLink.set(key, value); });
 
+    brsReady = true;
     brs.execute('MeloPlayer.zip', bytes, { clearDisplayOnExit: false, debugOnCrash: true }, deepLink);
   } catch (e) {
-    log('FALHA:', (e && e.message) || e);
+    log('FAIL:', (e && e.message) || e);
   }
 })();
 </script>

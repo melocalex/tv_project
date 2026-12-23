@@ -14,6 +14,14 @@
  */
 
 const CODE_RE = /^[A-Z0-9]{6}$/;
+const ALLOWED_EVENTS = new Set([
+  "app_launch",
+  "pair_success",
+  "playback_start",
+  "playback_error",
+  "feature_use",
+]);
+const BUCKET_RE = /^[a-z0-9._-]{1,32}$/;
 
 export default {
   async fetch(request, env) {
@@ -21,7 +29,7 @@ export default {
     const cors = {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
     };
 
     if (request.method === "OPTIONS") {
@@ -32,6 +40,51 @@ export default {
       return new Response(HTML_PAGE, {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" },
       });
+    }
+
+    // Anonymous aggregate analytics counter (no IP, no user ID, no URLs, no titles)
+    if (url.pathname === "/api/event" && request.method === "POST") {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "Invalid JSON" }, 400, cors);
+      }
+      const ev = String(body.event || "").trim().toLowerCase();
+      const rawBucket = String(body.bucket || "default").trim().toLowerCase();
+      const bucket = BUCKET_RE.test(rawBucket) ? rawBucket : "other";
+      if (!ALLOWED_EVENTS.has(ev)) {
+        return json({ error: "Unknown event" }, 400, cors);
+      }
+      const day = new Date().toISOString().slice(0, 10);
+      const statKey = `stat:${day}:${ev}:${bucket}`;
+      const cur = parseInt((await env.PAIR_KV.get(statKey)) || "0", 10) || 0;
+      await env.PAIR_KV.put(statKey, String(cur + 1), { expirationTtl: 60 * 60 * 24 * 90 });
+      return new Response(null, { status: 204, headers: cors });
+    }
+
+    // Protected daily stats readout (set STATS_TOKEN via `npx wrangler secret put STATS_TOKEN`)
+    if (url.pathname === "/api/stats" && request.method === "GET") {
+      const token = env.STATS_TOKEN || "";
+      const auth = request.headers.get("Authorization") || "";
+      if (!token || auth !== `Bearer ${token}`) {
+        return json({ error: "Unauthorized" }, 401, cors);
+      }
+      const days = Math.min(Math.max(parseInt(url.searchParams.get("days") || "7", 10) || 7, 1), 90);
+      const out = {};
+      const now = Date.now();
+      for (let i = 0; i < days; i++) {
+        const day = new Date(now - i * 86400000).toISOString().slice(0, 10);
+        const list = await env.PAIR_KV.list({ prefix: `stat:${day}:` });
+        if (list.keys.length > 0) {
+          out[day] = {};
+          for (const k of list.keys) {
+            const val = parseInt((await env.PAIR_KV.get(k.name)) || "0", 10) || 0;
+            out[day][k.name.slice(`stat:${day}:`.length)] = val;
+          }
+        }
+      }
+      return json({ days, stats: out }, 200, cors);
     }
 
     const m = url.pathname.match(/^\/api\/pair\/([A-Za-z0-9-]+)$/);
