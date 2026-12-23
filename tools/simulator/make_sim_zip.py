@@ -28,7 +28,7 @@ def main():
             if source.get("mode") == "xtream" and source.get("host"):
                 upstreams.append(source["host"])
                 source["host"] = f"http://127.0.0.1:{port}/xt/{len(upstreams) - 1}"
-        # Clear personal LAN endpoints not supported in LibreTV.
+        # Clear personal LAN endpoints not supported in OpenSofa.
         config.pop("multiviewUrl", None)
         config.pop("curatorUrl", None)
         config["imageProxy"] = f"http://127.0.0.1:{port}/img?u="
@@ -42,7 +42,7 @@ def main():
                 data = rewrite_config(data)
             zout.writestr(info, data)
         # Optional local-only config injected solely into the gitignored simulator zip
-        # so dist/LibreTV.zip stays 100% clean of credentials.
+        # so dist/OpenSofa.zip stays 100% clean of credentials.
         if not has_config and sim_config_path and os.path.isfile(sim_config_path):
             with open(sim_config_path, "rb") as f:
                 zout.writestr("config/playlist.json", rewrite_config(f.read()))

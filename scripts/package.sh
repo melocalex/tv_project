@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Compila BrighterScript (.bs -> .brs em dist/staging) e empacota o canal LibreTV (sem credenciais).
+# Compila BrighterScript (.bs -> .brs em dist/staging) e empacota o canal OpenSofa (sem credenciais).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-OUT="dist/LibreTV.zip"
+OUT="dist/OpenSofa.zip"
 STAGING="dist/staging"
 mkdir -p dist
 rm -f "$OUT"

@@ -123,7 +123,7 @@ Do not guess. Record Roku's answer in `docs/ROKU_STORE_CHECKLIST.md`.
 npx bsc --project bsconfig.json   # compile .bs -> dist/staging + run libretv-guard plugin
 ./tests/run.sh                    # compile, plugin check, and brs-cli unit tests
 ./scripts/simulator.sh            # browser simulator (packages from dist/staging)
-./scripts/package.sh              # compiles and writes dist/LibreTV.zip
+./scripts/package.sh              # compiles and writes dist/OpenSofa.zip
 ```
 
 `scripts/install.sh` and `scripts/package-beta.sh` control a real TV. Ask first.

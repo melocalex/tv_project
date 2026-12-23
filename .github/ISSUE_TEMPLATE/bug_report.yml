@@ -1,0 +1,74 @@
+name: Bug report / Relatar erro
+description: Report a bug in OpenSofa (EN / PT-BR)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **PRIVACY WARNING / AVISO DE PRIVACIDADE**
+        > **Do NOT paste your playlist URL, Xtream username, password, server address, TV IP address, serial number, or Roku developer password.**
+        > **NÃO cole link da sua lista, usuário, senha, endereço do servidor, IP ou serial da TV, nem senha de desenvolvedor da Roku.**
+
+  - type: input
+    id: tv_model
+    attributes:
+      label: TV / Roku device model · Modelo da TV ou Roku
+      placeholder: "e.g. Roku TV 43\" (T100X), Streaming Stick+ 3810X"
+    validations:
+      required: true
+
+  - type: input
+    id: roku_os
+    attributes:
+      label: Roku OS version · Versão do Roku OS
+      placeholder: "Settings > System > About (e.g. 15.1.0 build 4123)"
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: OpenSofa version · Versão do OpenSofa
+      value: "1.0.0-beta.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: source_type
+    attributes:
+      label: Playlist source type · Tipo de lista
+      options:
+        - M3U / M3U8 URL
+        - Xtream Codes
+        - Local uploaded M3U file (LOCAL_SETUP)
+        - Demo / No playlist yet
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce · Passos para reproduzir
+      description: Explain what you did and what happened instead. · Explique o que você fez e o que aconteceu.
+      placeholder: |
+        1. Opened Live TV
+        2. Selected a category
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior · Comportamento esperado
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Extra info (no URLs or passwords) · Informações extras (sem URLs nem senhas)
+      description: Optional error text shown on screen or BrightScript console snippet (redacted).
+    validations:
+      required: false

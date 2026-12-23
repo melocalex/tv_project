@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera as imagens do MeloPlayer sem dependencia externa (so zlib + struct).
+"""Gera as imagens do OpenSofa sem dependencia externa (so zlib + struct).
 
 Uso: python3 tools/gen_images.py [diretorio_de_saida]
 Padrao: images/
