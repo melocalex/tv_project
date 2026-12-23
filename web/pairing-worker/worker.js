@@ -267,10 +267,11 @@ export default {
           const section = String(body.section || "filmes").trim().toLowerCase();
           if (!ALLOWED_BROWSE.has(section)) return json({ error: "Invalid section" }, 400, cors);
           const hasIdx = body.categoryIdx !== undefined && body.categoryIdx !== null && body.categoryIdx !== "";
+          const parsedIdx = hasIdx ? parseInt(body.categoryIdx, 10) : -1;
           cmd = {
             action: "browse",
             section,
-            categoryIdx: hasIdx ? Math.max(0, parseInt(body.categoryIdx, 10) || 0) : -1,
+            categoryIdx: Number.isNaN(parsedIdx) ? -1 : Math.max(-1, parsedIdx),
             ts: Date.now(),
           };
         } else if (action === "series_detail") {
