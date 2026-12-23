@@ -16,7 +16,7 @@ namespace LibreTV.M3U
         attrPattern = `([a-zA-Z0-9_\-]+)\s*=\s*${quote}([^${quote}]*)${quote}`
         reAttr = CreateObject("roRegex", attrPattern, "")
 
-        result = { groupOrder: [], groups: {}, total: 0, epgUrl: "" }
+        result = { groupOrder: [], groups: {}, total: 0, epgUrl: "", catchupDefaults: { kind: "", source: "", days: 0 } }
         pending = invalid
         extGroup = ""
         lines = text.Replace(chr(13), chr(10)).Split(chr(10))
@@ -30,6 +30,7 @@ namespace LibreTV.M3U
             if line <> ""
                 if LCase(line.Left(7)) = "#extm3u"
                     if result.epgUrl = "" then result.epgUrl = parseHeaderTvgUrl(line)
+                    result.catchupDefaults = parseCatchupAttrs(line)
                 else if line.Left(8) = "#EXTINF:"
                     pending = parseExtInf(line.Mid(8), reAttr, quote)
                 else if line.Left(8) = "#EXTGRP:"
@@ -46,7 +47,7 @@ namespace LibreTV.M3U
                         pending.httpReferrer = opt.Mid(13).Trim()
                     end if
                 else if line.Left(1) <> "#"
-                    addChannel(result, pending, extGroup, line)
+                    addChannel(result, pending, extGroup, line, result.catchupDefaults)
                     pending = invalid
                     if progressNode <> invalid and (result.total MOD 500) = 0
                         pct = 20
@@ -131,9 +132,94 @@ namespace LibreTV.M3U
         return ""
     end function
 
+    ' ------------------------------------------------- catch-up M3U
+    ' Referencia de formatos e placeholders: ShaGa IPTV Player (MIT License,
+    ' Copyright (c) Shamil Ganiev, github.com/shamilganiev/shaga-iptv-player).
+
+    function parseCatchupAttrs(line as String) as Object
+        rawKind = extractHeaderAttr(line, "catchup")
+        if rawKind = "" then rawKind = extractHeaderAttr(line, "catchup-type")
+        rawSrc = extractHeaderAttr(line, "catchup-source")
+        rawDays = extractHeaderAttr(line, "catchup-days")
+        if rawDays = "" then rawDays = extractHeaderAttr(line, "tvg-rec")
+        days = rawDays.ToInt()
+        if days < 0 then days = 0
+        return { kind: LCase(rawKind), source: rawSrc, days: days }
+    end function
+
+    function normCatchupType(rawKind as String, rawSrc as String) as String
+        k = LCase((rawKind ?? "").Trim())
+        if k = "fs" or k.Left(9) = "flussonic" then return "flussonic"
+        if k = "append" or k = "default" or k = "shift" then return k
+        if k <> "" and (rawSrc ?? "") <> "" then return "default"
+        if k <> "" then return "shift"
+        return ""
+    end function
+
+    function catchupPad(n as Integer) as String
+        return n < 10 ? `0${n.ToStr()}` : n.ToStr()
+    end function
+
+    function catchupCovers(days as Integer, startAt as Integer, nowEpoch as Integer) as Boolean
+        if startAt <= 0 or nowEpoch <= 0 then return false
+        effDays = days > 0 ? days : 3
+        return startAt < nowEpoch and startAt >= nowEpoch - (effDays * 86400)
+    end function
+
+    function fillCatchupTemplate(tpl as String, startAt as Integer, endAt as Integer, nowEpoch as Integer) as String
+        dur = endAt - startAt
+        if dur < 60 then dur = 60
+        dt = CreateObject("roDateTime")
+        dt.FromSeconds(startAt)
+        s = tpl
+        pairs = [
+            ["${start}", startAt.ToStr()], ["{utc}", startAt.ToStr()], ["{start}", startAt.ToStr()],
+            ["${end}", endAt.ToStr()], ["{utcend}", endAt.ToStr()], ["{end}", endAt.ToStr()],
+            ["${duration}", dur.ToStr()], ["{duration}", dur.ToStr()],
+            ["${now}", nowEpoch.ToStr()], ["{lutc}", nowEpoch.ToStr()], ["{now}", nowEpoch.ToStr()],
+            ["${timestamp}", nowEpoch.ToStr()], ["{timestamp}", nowEpoch.ToStr()],
+            ["${offset}", (nowEpoch - startAt).ToStr()], ["{offset}", (nowEpoch - startAt).ToStr()],
+            ["{Y}", dt.GetYear().ToStr()], ["{m}", catchupPad(dt.GetMonth())], ["{d}", catchupPad(dt.GetDayOfMonth())],
+            ["{H}", catchupPad(dt.GetHours())], ["{M}", catchupPad(dt.GetMinutes())], ["{S}", catchupPad(dt.GetSeconds())]
+        ]
+        for each p in pairs
+            s = s.Replace(p[0], p[1])
+        end for
+        return s
+    end function
+
+    function flussonicCatchupUrl(url as String, startAt as Integer, durSec as Integer) as String
+        qIdx = url.Instr("?")
+        base = qIdx >= 0 ? url.Left(qIdx) : url
+        query = qIdx >= 0 ? url.Mid(qIdx) : ""
+        baseLow = LCase(base)
+        if baseLow.Right(7) = "/mpegts"
+            return `${base.Left(base.Len() - 7)}/timeshift_abs-${startAt.ToStr()}.ts${query}`
+        end if
+        if baseLow.Right(5) = ".m3u8"
+            return `${base.Left(base.Len() - 5)}-${startAt.ToStr()}-${durSec.ToStr()}.m3u8${query}`
+        end if
+        return `${base}/index-${startAt.ToStr()}-${durSec.ToStr()}.m3u8${query}`
+    end function
+
+    function m3uCatchupUrl(url as String, catchupType as String, catchupSource as String, days as Integer, startAt as Integer, endAt as Integer, nowEpoch = 0 as Integer) as String
+        if (url ?? "") = "" or startAt <= 0 then return ""
+        nowVal = nowEpoch > 0 ? nowEpoch : CreateObject("roDateTime").AsSeconds()
+        if not catchupCovers(days, startAt, nowVal) then return ""
+        kind = normCatchupType(catchupType, catchupSource)
+        if kind = "" then return ""
+        dur = endAt - startAt
+        if dur < 60 then dur = 60
+        if kind = "append" then return `${url}${fillCatchupTemplate(catchupSource ?? "", startAt, endAt, nowVal)}`
+        if kind = "default" and (catchupSource ?? "") <> "" then return fillCatchupTemplate(catchupSource, startAt, endAt, nowVal)
+        if kind = "flussonic" then return flussonicCatchupUrl(url, startAt, dur)
+        sep = url.Instr("?") >= 0 ? "&" : "?"
+        return `${url}${sep}utc=${startAt.ToStr()}&lutc=${nowVal.ToStr()}`
+    end function
+
     ' Recebe o que vem depois de "#EXTINF:", ou seja duracao, atributos e nome.
     function parseExtInf(info as String, reAttr as Object, quote as String) as Object
-        entry = { name: "", logo: "", group: "", id: "" }
+        entry = { name: "", logo: "", group: "", id: "", catchupType: "", catchupSource: "", catchupDays: 0 }
 
         for each pair in reAttr.MatchAll(info)
             key = LCase(pair[1])
@@ -147,6 +233,13 @@ namespace LibreTV.M3U
                 entry.id = value
             else if key = "tvg-name"
                 entry.name = value
+            else if key = "catchup" or key = "catchup-type"
+                entry.catchupType = LCase(value.Trim())
+            else if key = "catchup-source"
+                entry.catchupSource = value.Trim()
+            else if key = "catchup-days" or key = "tvg-rec"
+                dVal = value.ToInt()
+                if dVal > 0 then entry.catchupDays = dVal
             end if
         end for
 
@@ -164,13 +257,18 @@ namespace LibreTV.M3U
         return entry
     end function
 
-    sub addChannel(result as Object, pending as Object, extGroup as String, url as String)
+    sub addChannel(result as Object, pending as Object, extGroup as String, url as String, headerCatchup = invalid as Dynamic)
         name = pending?.name ?? ""
         logo = pending?.logo ?? ""
         group = pending?.group ?? ""
         id = pending?.id ?? ""
         ua = pending?.httpUserAgent ?? ""
         ref = pending?.httpReferrer ?? ""
+        cuRawKind = (pending?.catchupType ?? "") <> "" ? pending.catchupType : (headerCatchup?.kind ?? "")
+        cuSrc = (pending?.catchupSource ?? "") <> "" ? pending.catchupSource : (headerCatchup?.source ?? "")
+        cuDays = (pending?.catchupDays ?? 0) > 0 ? pending.catchupDays : (headerCatchup?.days ?? 0)
+        cuNorm = normCatchupType(cuRawKind, cuSrc)
+        if cuNorm = "" and cuDays > 0 then cuNorm = "shift"
 
         if group = "" then group = extGroup
         if group = "" then group = "Sem grupo"
@@ -186,6 +284,12 @@ namespace LibreTV.M3U
         item = { name: name, logo: logo, url: url, group: group, id: id, epgId: id, sourceId: "" }
         if ua <> "" then item.httpUserAgent = ua
         if ref <> "" then item.httpReferrer = ref
+        if cuNorm <> ""
+            item.tvArchive = true
+            item.tvArchiveDuration = cuDays > 0 ? cuDays : 3
+            item.catchupType = cuNorm
+            item.catchupSource = cuSrc
+        end if
         result.groups[group].Push(item)
         result.total = result.total + 1
     end sub
@@ -379,6 +483,8 @@ namespace LibreTV.M3U
         if entry.httpReferrer <> invalid and entry.httpReferrer <> "" then fields.httpReferrer = entry.httpReferrer
         if entry.tvArchive = true then fields.tvArchive = true
         if entry.tvArchiveDuration <> invalid and entry.tvArchiveDuration > 0 then fields.tvArchiveDuration = entry.tvArchiveDuration
+        if entry.catchupType <> invalid and entry.catchupType <> "" then fields.catchupType = entry.catchupType
+        if entry.catchupSource <> invalid and entry.catchupSource <> "" then fields.catchupSource = entry.catchupSource
 
         item = row.CreateChild("ChannelContent")
         item.setFields(fields)

@@ -41,5 +41,7 @@
     <field id="httpReferrer" type="string" value="" />
     <field id="tvArchive" type="boolean" value="false" />
     <field id="tvArchiveDuration" type="integer" value="0" />
+    <field id="catchupType" type="string" value="" />
+    <field id="catchupSource" type="string" value="" />
   </interface>
 </component>

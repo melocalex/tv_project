@@ -522,16 +522,22 @@ sub onGuideProgramSelected()
     if item <> invalid and item.tvArchive = true and prog <> invalid and prog.PLAYSTART > 0 and prog.PLAYDURATION > 0 and prog.PLAYSTART < nowSec - 120
         durMin = Int(prog.PLAYDURATION / 60)
         if durMin < 5 then durMin = 60
-        cuUrl = LibreTV.Store.xtreamCatchupUrl(valueOrEmpty(item.sourceId), valueOrEmpty(item.streamId), Int(prog.PLAYSTART), durMin)
+        cuUrl = ""
+        if valueOrEmpty(item.streamId) <> ""
+            cuUrl = LibreTV.Store.xtreamCatchupUrl(valueOrEmpty(item.sourceId), valueOrEmpty(item.streamId), Int(prog.PLAYSTART), durMin)
+        else if valueOrEmpty(item.catchupType) <> ""
+            cuDays = (item.tvArchiveDuration ?? 0) > 0 ? item.tvArchiveDuration : 3
+            cuUrl = LibreTV.M3U.m3uCatchupUrl(valueOrEmpty(item.url), valueOrEmpty(item.catchupType), valueOrEmpty(item.catchupSource), cuDays, Int(prog.PLAYSTART), Int(prog.PLAYSTART + prog.PLAYDURATION), nowSec)
+        end if
         if cuUrl <> ""
             cuNode = CreateObject("roSGNode", "ChannelContent")
             cuNode.setFields({
-                title: LibreTV.Text.titleCase(item.title) + " · " + prog.title,
+                title: `${LibreTV.Text.titleCase(item.title)} · ${prog.title}`,
                 url: cuUrl,
                 HDPOSTERURL: posterOf(item),
                 groupName: groupOf(item),
                 sectionName: "filmes",
-                streamFormat: "hls",
+                streamFormat: LibreTV.M3U.streamFormatFor(cuUrl, "hls"),
                 sourceId: valueOrEmpty(item.sourceId)
             })
             playDirectNode(cuNode, 0)
