@@ -36,4 +36,88 @@ namespace LibreTV.Playback
         return "err_play_generic"
     end function
 
+    function inferFormat(url as String) as String
+        clean = LCase(url)
+        qIdx = clean.Instr("?")
+        if qIdx >= 0 then clean = clean.Left(qIdx)
+        if clean.Right(5) = ".m3u8" then return "hls"
+        if clean.Right(4) = ".mpd" then return "dash"
+        if clean.Right(4) = ".ism" then return "ism"
+        if clean.Right(4) = ".mp4" or clean.Right(4) = ".mov" or clean.Right(4) = ".m4v" then return "mp4"
+        if clean.Right(4) = ".mkv" then return "mkv"
+        if clean.Right(4) = ".mp3" then return "mp3"
+        if clean.Right(3) = ".ts" then return "ts"
+        return ""
+    end function
+
+    function isXtreamLiveUrl(url as String) as Boolean
+        clean = LCase(url)
+        qIdx = clean.Instr("?")
+        if qIdx >= 0 then clean = clean.Left(qIdx)
+        if clean.Instr("/live/") < 0 then return false
+        return clean.Right(5) = ".m3u8" or clean.Right(3) = ".ts"
+    end function
+
+    sub pushUniqueAttempt(out as Object, seen as Object, url as String, streamFormat as String)
+        if url = "" or streamFormat = "" or out.Count() >= 4 then return
+        key = `${url}|${LCase(streamFormat)}`
+        if seen.DoesExist(key) then return
+        seen[key] = true
+        out.Push({ url: url, streamFormat: LCase(streamFormat) })
+    end sub
+
+    ' Lista ordenada de tentativas { url, streamFormat }, sem duplicatas (max 4).
+    ' So gera variante .m3u8/.ts para URLs Xtream ao vivo; nas demais troca apenas streamFormat.
+    function streamAttempts(url as String, declaredFormat as Dynamic, isLive as Boolean) as Object
+        out = []
+        seen = {}
+        rawUrl = (url ?? "").Trim()
+        if rawUrl = "" then return out
+
+        primaryFmt = LCase((declaredFormat ?? "").Trim())
+        if primaryFmt = "" or primaryFmt = "unsupported"
+            inferred = inferFormat(rawUrl)
+            if inferred <> "" then primaryFmt = inferred
+        end if
+        if primaryFmt = "" then primaryFmt = isLive ? "hls" : "mp4"
+
+        pushUniqueAttempt(out, seen, rawUrl, primaryFmt)
+
+        if isLive and isXtreamLiveUrl(rawUrl)
+            qIdx = rawUrl.Instr("?")
+            base = qIdx >= 0 ? rawUrl.Left(qIdx) : rawUrl
+            query = qIdx >= 0 ? rawUrl.Mid(qIdx) : ""
+            baseLow = LCase(base)
+            if baseLow.Right(5) = ".m3u8"
+                tsUrl = `${base.Left(base.Len() - 5)}.ts${query}`
+                pushUniqueAttempt(out, seen, tsUrl, "ts")
+                pushUniqueAttempt(out, seen, tsUrl, "hls")
+            else if baseLow.Right(3) = ".ts"
+                m3uUrl = `${base.Left(base.Len() - 3)}.m3u8${query}`
+                pushUniqueAttempt(out, seen, m3uUrl, "hls")
+                pushUniqueAttempt(out, seen, rawUrl, "hls")
+            end if
+        end if
+
+        if primaryFmt = "hls"
+            fallbacks = isLive ? ["ts"] : ["mp4", "mkv"]
+        else if primaryFmt = "ts"
+            fallbacks = ["hls"]
+        else if primaryFmt = "dash"
+            fallbacks = ["hls"]
+        else if primaryFmt = "mp4"
+            fallbacks = ["mkv", "hls"]
+        else if primaryFmt = "mkv"
+            fallbacks = ["mp4", "hls"]
+        else
+            fallbacks = isLive ? ["hls", "ts"] : ["mp4", "mkv", "hls"]
+        end if
+
+        for each fb in fallbacks
+            pushUniqueAttempt(out, seen, rawUrl, fb)
+        end for
+
+        return out
+    end function
+
 end namespace

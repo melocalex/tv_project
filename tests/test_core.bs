@@ -356,6 +356,37 @@ sub Main()
     assertEq(LibreTV.Playback.classifyError(""), "unknown", "classifyError empty")
     assertEq(LibreTV.Playback.errorI18nKey("404 not found"), "err_play_not_found", "errorI18nKey 404")
 
+    ' 34. Playback.streamAttempts (live Xtream, VOD, uppercase, query, sem extensao)
+    aXt = LibreTV.Playback.streamAttempts("http://h/live/u/p/42.m3u8?token=abc", "hls", true)
+    assertTrue(aXt.Count() >= 2 and aXt.Count() <= 4, "streamAttempts xtream live count")
+    assertEq(aXt[0].url, "http://h/live/u/p/42.m3u8?token=abc", "streamAttempts xtream primary url")
+    assertEq(aXt[0].streamFormat, "hls", "streamAttempts xtream primary fmt")
+    assertEq(aXt[1].url, "http://h/live/u/p/42.ts?token=abc", "streamAttempts xtream swaps to .ts preserving query")
+    assertEq(aXt[1].streamFormat, "ts", "streamAttempts xtream .ts fmt")
+
+    aXtTs = LibreTV.Playback.streamAttempts("http://h/live/u/p/99.TS", "ts", true)
+    assertEq(aXtTs[1].url, "http://h/live/u/p/99.m3u8", "streamAttempts uppercase .TS swaps to .m3u8")
+    assertEq(aXtTs[1].streamFormat, "hls", "streamAttempts uppercase .TS fallback hls")
+
+    aMpd = LibreTV.Playback.streamAttempts("http://h/ch/stream.mpd", "dash", true)
+    assertEq(aMpd[0].streamFormat, "dash", "streamAttempts .mpd primary")
+    assertEq(aMpd[1].url, "http://h/ch/stream.mpd", "streamAttempts non-xtream keeps url")
+    assertEq(aMpd[1].streamFormat, "hls", "streamAttempts .mpd fallback hls")
+
+    aMp4 = LibreTV.Playback.streamAttempts("http://h/movie/u/p/7.MP4?k=1", "mp4", false)
+    assertEq(aMp4[0].streamFormat, "mp4", "streamAttempts .MP4 primary")
+    assertEq(aMp4[1].url, "http://h/movie/u/p/7.MP4?k=1", "streamAttempts vod keeps url")
+    assertEq(aMp4[1].streamFormat, "mkv", "streamAttempts .MP4 fallback mkv")
+
+    aMkv = LibreTV.Playback.streamAttempts("http://h/movie/u/p/8.mkv", "", false)
+    assertEq(aMkv[0].streamFormat, "mkv", "streamAttempts .mkv inferred")
+    assertEq(aMkv[1].streamFormat, "mp4", "streamAttempts .mkv fallback mp4")
+
+    aNoExt = LibreTV.Playback.streamAttempts("http://h/stream/channel/uuid", "", true)
+    assertEq(aNoExt[0].streamFormat, "hls", "streamAttempts no ext live primary hls")
+    assertEq(aNoExt[1].url, "http://h/stream/channel/uuid", "streamAttempts no ext keeps url")
+    assertEq(aNoExt[1].streamFormat, "ts", "streamAttempts no ext live fallback ts")
+
     print `TESTES BRS: ${m.passed.ToStr()} ok, ${m.failed.ToStr()} falhas`
     if m.failed > 0 then stop
 end sub

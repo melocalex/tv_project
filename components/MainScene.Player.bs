@@ -20,6 +20,12 @@ sub playCurrent(fresh as Boolean, startAt = -1 as Integer)
 
     if fresh
         m.retries = 0
+        m.attemptIndex = 0
+        m.maxAttempts = 4
+        m.sessionFormats = m.sessionFormats ?? {}
+        savedFmt = m.sessionFormats[channelSessionKey(item)] ?? item.streamFormat
+        m.attemptList = LibreTV.Playback.streamAttempts(item.url, savedFmt, isLivePlayback())
+        if m.attemptList.Count() = 0 then m.attemptList = [{ url: item.url, streamFormat: item.streamFormat }]
         if m.triedBackupSwitch <> true then m.triedBackupUrls = {}
         m.triedBackupSwitch = false
         ' Recente so depois de 5 s tocando (recentTimer): zapear passava por
@@ -64,15 +70,19 @@ sub playCurrent(fresh as Boolean, startAt = -1 as Integer)
         return
     end if
 
+    attempt = (m.attemptList <> invalid and m.attemptIndex < m.attemptList.Count()) ? m.attemptList[m.attemptIndex] : { url: item.url, streamFormat: item.streamFormat }
+    activeUrl = attempt.url
+    activeFormat = attempt.streamFormat
+
     content = CreateObject("roSGNode", "ContentNode")
     content.title = LibreTV.Text.titleCase(item.title)
-    content.url = item.url
-    content.streamFormat = item.streamFormat
+    content.url = activeUrl
+    content.streamFormat = activeFormat
     applyStreamHeaders(content, item)
     ' Retomar: a Roku comeca do segundo pedido, sem tocar o inicio antes.
     if startAt > 0 then content.PlayStart = startAt
     if fresh
-        if startAt > 0 then m.lastGoodPos = startAt else m.lastGoodPos = 0
+        m.lastGoodPos = startAt > 0 ? startAt : 0
     end if
 
     placeVideo("full")
@@ -80,7 +90,8 @@ sub playCurrent(fresh as Boolean, startAt = -1 as Integer)
     m.video.visible = true
     m.video.setFocus(true)
     m.video.control = "play"
-    m.previewUrl = item.url
+    m.previewUrl = activeUrl
+    m.activeStreamFormat = activeFormat
     trackEvent("playback_start", sectionOf(item))
 
     ' Filme e episodio guardam a posicao; canal ao vivo nao tem onde parar.
@@ -733,6 +744,11 @@ sub onVideoState(event as Object)
         showOverlay(LibreTV.I18n.loc("ui_loading_short"), false)
     else if state = "playing"
         m.retries = 0
+        playItem = currentNode()
+        if playItem <> invalid and (m.activeStreamFormat ?? "") <> ""
+            m.sessionFormats = m.sessionFormats ?? {}
+            m.sessionFormats[channelSessionKey(playItem)] = m.activeStreamFormat
+        end if
         applyPreferredTracks()
         ' Em filme e serie, a faixa ensina onde estao audio, legenda e timer.
         note = ""
@@ -787,20 +803,32 @@ function videoErrorText() as String
     return LibreTV.I18n.loc(key)
 end function
 
+function channelSessionKey(item as Dynamic) as String
+    if item = invalid then return ""
+    sid = valueOrEmpty(item.sourceId)
+    stId = valueOrEmpty(item.streamId)
+    if sid <> "" and stId <> "" then return `${sid}:${stId}`
+    return LibreTV.Store.mediaKey(valueOrEmpty(item.url))
+end function
+
 sub scheduleRetry(reason as String)
-    if m.retries >= m.maxRetries
+    maxAttempts = m.maxAttempts ?? 4
+    if m.retries >= maxAttempts - 1
         ' Fora da tela cheia a faixa do player nao pode ficar: ela tem a
         ' largura da tela e cobria a barra lateral. O aviso vai para o rodape.
         item = currentNode()
         if isLivePlayback() and trySiblingBackupChannel(item) then return
         stopPlayback()
         name = item <> invalid ? `${LibreTV.Text.titleCase(item.title)}: ` : ""
-        m.hintLabel.text = `${name}${reason}  ·  ${LibreTV.I18n.loc1("err_gave_up", m.maxRetries.ToStr())}`
+        m.hintLabel.text = `${name}${reason}  ·  ${LibreTV.I18n.loc1("err_gave_up", maxAttempts.ToStr())}`
         return
     end if
 
     m.retries = m.retries + 1
-    showOverlay(`${reason}  ·  ${LibreTV.I18n.loc2("err_reconnecting", m.retries.ToStr(), m.maxRetries.ToStr())}`, true)
+    if m.attemptList <> invalid and m.attemptIndex + 1 < m.attemptList.Count()
+        m.attemptIndex = m.attemptIndex + 1
+    end if
+    showOverlay(`${reason}  ·  ${LibreTV.I18n.loc2("err_reconnecting", (m.retries + 1).ToStr(), maxAttempts.ToStr())}`, true)
 
     if not isLivePlayback() and m.video.position > 0 then m.lastGoodPos = Int(m.video.position)
     m.video.control = "stop"
