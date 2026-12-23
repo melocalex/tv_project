@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Local HTTP setup server (LAN only, gated behind bs_const=LOCAL_SETUP). -->
+<component name="LocalSetupTask" extends="Task">
+  <interface>
+    <field id="code" type="string" value="" />
+    <field id="address" type="string" value="" />
+    <field id="status" type="string" value="idle" />
+    <field id="error" type="string" value="" />
+    <field id="wrongAttempts" type="integer" value="0" />
+    <field id="payload" type="assocarray" />
+    <field id="stop" type="boolean" value="false" alwaysNotify="true" />
+  </interface>
+</component>

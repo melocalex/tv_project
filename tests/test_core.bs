@@ -442,6 +442,41 @@ sub Main()
     cappedHits = LibreTV.Xmltv.searchLoadedProgrammes(epgFixtures, "futebol", eNow%, ["adulto"], true, 2)
     assertEq(cappedHits.Count(), 2, "searchLoadedProgrammes enforces limit")
 
+    ' 39. LocalSetup parsing, size limits, code TTL & lockout, safe upload path
+    crlf = chr(13) + chr(10)
+    okHead = LibreTV.LocalSetup.parseHttpRequestHead(`POST /api/upload HTTP/1.1${crlf}Content-Length: 2048${crlf}X-Setup-Code: 123456`)
+    assertTrue(okHead.ok and okHead.method = "POST" and okHead.path = "/api/upload" and okHead.hasValidLength and okHead.contentLength = 2048, "LocalSetup parseHttpRequestHead valid")
+    assertEq(okHead.headers["x-setup-code"], "123456", "LocalSetup header lowercase")
+    badPath = LibreTV.LocalSetup.parseHttpRequestHead(`GET /../secret HTTP/1.1${crlf}Host: tv`)
+    assertTrue(not badPath.ok and badPath.reason = "bad_path", "LocalSetup blocks path traversal")
+    badReq = LibreTV.LocalSetup.parseHttpRequestHead("INVALID")
+    assertTrue(not badReq.ok, "LocalSetup rejects malformed request line")
+    badLenHead = LibreTV.LocalSetup.parseHttpRequestHead(`POST /api/setup HTTP/1.1${crlf}Content-Length: abc`)
+    assertTrue(badLenHead.ok and not badLenHead.hasValidLength, "LocalSetup rejects non-numeric Content-Length")
+
+    assertEq(LibreTV.LocalSetup.validateContentLength("POST", "/api/setup", false, -1).httpCode, 411, "LocalSetup rejects missing Content-Length")
+    assertEq(LibreTV.LocalSetup.validateContentLength("POST", "/api/setup", true, 16385).httpCode, 413, "LocalSetup rejects form > 16 KB")
+    assertTrue(LibreTV.LocalSetup.validateContentLength("POST", "/api/setup", true, 16384).ok, "LocalSetup accepts form at 16 KB")
+    assertEq(LibreTV.LocalSetup.validateContentLength("POST", "/api/upload", true, 104857601).httpCode, 413, "LocalSetup rejects file > 100 MB")
+    assertTrue(LibreTV.LocalSetup.validateContentLength("POST", "/api/upload", true, 104857600).ok, "LocalSetup accepts file at 100 MB")
+
+    cWrong4 = LibreTV.LocalSetup.checkSetupCode("000000", "654321", 1000, 1010, 3)
+    assertTrue(not cWrong4.ok and not cWrong4.closeServer and cWrong4.wrongAttempts = 4 and cWrong4.httpCode = 401, "LocalSetup 4th wrong attempt stays open")
+    cWrong5 = LibreTV.LocalSetup.checkSetupCode("000000", "654321", 1000, 1010, 4)
+    assertTrue(not cWrong5.ok and cWrong5.closeServer and cWrong5.wrongAttempts = 5 and cWrong5.httpCode = 429, "LocalSetup 5th wrong attempt closes server")
+    cExp = LibreTV.LocalSetup.checkSetupCode("654321", "654321", 1000, 1301, 0)
+    assertTrue(not cExp.ok and cExp.closeServer and cExp.httpCode = 410, "LocalSetup expired code rejected")
+    cOk = LibreTV.LocalSetup.checkSetupCode("654321", "654321", 1000, 1299, 2)
+    assertTrue(cOk.ok and cOk.wrongAttempts = 0, "LocalSetup valid code accepted")
+
+    assertTrue(LibreTV.LocalSetup.isAllowedUploadExt("my.M3U8"), "LocalSetup allows .m3u8")
+    assertTrue(LibreTV.LocalSetup.isAllowedUploadExt("list.m3u"), "LocalSetup allows .m3u")
+    assertTrue(not LibreTV.LocalSetup.isAllowedUploadExt("evil.sh"), "LocalSetup rejects non-m3u")
+    assertEq(LibreTV.LocalSetup.chooseUploadPath("../../pwn_1"), "cachefs:/local-upload-pwn_1.m3u", "LocalSetup safe upload path")
+    parsedForm = LibreTV.LocalSetup.parseSetupForm(`{"mode":"m3u","name":"Home","url":"http://example.com/list.m3u"}`)
+    assertTrue(parsedForm.ok and parsedForm.mode = "m3u" and parsedForm.url = "http://example.com/list.m3u", "LocalSetup parseSetupForm m3u")
+    assertTrue(not LibreTV.LocalSetup.parseSetupForm(`{"mode":"m3u","url":"javascript:alert(1)"}`).ok, "LocalSetup rejects non-http URL")
+
     print `TESTES BRS: ${m.passed.ToStr()} ok, ${m.failed.ToStr()} falhas`
     if m.failed > 0 then stop
 end sub

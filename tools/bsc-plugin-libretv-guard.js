@@ -19,6 +19,7 @@ const RENDER_SAFE_MODULES = new Set([
   "types.bs",
   "models.bs",
   "playback.bs",
+  "localsetup.bs",
 ]);
 
 const FORBIDDEN_PRIVATE_PATHS = [

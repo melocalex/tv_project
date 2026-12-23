@@ -5,6 +5,7 @@ import "pkg:/source/Net.bs"
 import "pkg:/source/Xtream.bs"
 import "pkg:/source/Text.bs"
 import "pkg:/source/Types.bs"
+import "pkg:/source/I18n.bs"
 
 ' PlaylistTask.brs
 ' Monta as tres secoes. Roda fora da thread de render.
@@ -331,6 +332,20 @@ function loadSource(source as Object, config as Object) as Object
     url = LibreTV.Settings.sourceUrlFor(source)
     if url = ""
         result.error = "sem URL"
+        return result
+    end if
+    if url.Left(22) = "cachefs:/local-upload-"
+        if not LibreTV.Net.fileExists(url)
+            result.error = LibreTV.I18n.loc("local_file_missing")
+            return result
+        end if
+        body = ReadAsciiFile(url) ?? ""
+        if body = ""
+            result.error = LibreTV.I18n.loc("local_file_missing")
+            return result
+        end if
+        result.text = body
+        result.fromCache = true
         return result
     end if
 

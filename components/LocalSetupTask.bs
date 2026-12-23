@@ -1,0 +1,259 @@
+import "pkg:/source/LocalSetup.bs"
+
+' LocalSetupTask.bs
+' Servidor HTTP local (porta 8090) ativo apenas enquanto a tela esta aberta.
+' Sem TLS: usar somente em rede domestica confiavel.
+
+sub init()
+    m.top.functionName = "serveLocalSetup"
+end sub
+
+function generateSixDigitCode() as String
+    digits = ""
+    for i = 0 to 5
+        digits = `${digits}${(Rnd(10) - 1).ToStr()}`
+    end for
+    return digits
+end function
+
+function detectLanIp() as String
+    di = CreateObject("roDeviceInfo")
+    if di <> invalid
+        ips = di.GetIPAddrs()
+        if ips <> invalid
+            for each iface in ips
+                ip = ips[iface]
+                if ip <> invalid and ip <> "" and ip <> "127.0.0.1" then return ip
+            end for
+        end if
+    end if
+    return ""
+end function
+
+sub sendHttpReply(sock as Object, statusCode as Integer, statusText as String, contentType as String, body as String)
+    if sock = invalid then return
+    crlf = chr(13) + chr(10)
+    resp = `HTTP/1.1 ${statusCode.ToStr()} ${statusText}${crlf}Content-Type: ${contentType}${crlf}Content-Length: ${body.Len().ToStr()}${crlf}Connection: close${crlf}Cache-Control: no-store${crlf}X-Content-Type-Options: nosniff${crlf}${crlf}${body}`
+    sock.SendStr(resp)
+end sub
+
+sub serveLocalSetup()
+    portNum = LibreTV.LocalSetup.DEFAULT_PORT
+    setupCode = generateSixDigitCode()
+    createdSec = CreateObject("roDateTime").AsSeconds()
+    wrongCount = 0
+
+    lanIp = detectLanIp()
+    m.top.code = setupCode
+    m.top.address = lanIp <> "" ? `http://${lanIp}:${portNum.ToStr()}/` : `http://<tv-ip>:${portNum.ToStr()}/`
+
+    msgPort = CreateObject("roMessagePort")
+    server = CreateObject("roStreamSocket")
+    addr = CreateObject("roSocketAddress")
+    if server = invalid or addr = invalid
+        m.top.error = "socket_unavailable"
+        m.top.status = "error"
+        return
+    end if
+
+    addr.SetPort(portNum)
+    server.SetMessagePort(msgPort)
+    server.SetAddress(addr)
+    server.NotifyReadable(true)
+    if not server.Listen(2)
+        m.top.error = "listen_failed"
+        m.top.status = "error"
+        server.Close()
+        return
+    end if
+
+    m.top.observeField("stop", msgPort)
+    m.top.status = "listening"
+    keepRunning = true
+
+    while keepRunning
+        nowSec = CreateObject("roDateTime").AsSeconds()
+        if (nowSec - createdSec) > LibreTV.LocalSetup.CODE_TTL_SECONDS
+            m.top.status = "expired"
+            exit while
+        end if
+
+        msg = wait(250, msgPort)
+        if type(msg) = "roSGNodeEvent" and msg.getField() = "stop" and msg.getData() = true
+            exit while
+        end if
+        if type(msg) = "roSocketEvent" and server.IsReadable()
+            client = server.Accept()
+            if client <> invalid
+                res = handleClient(client, setupCode, createdSec, wrongCount)
+                wrongCount = res.wrongAttempts
+                m.top.wrongAttempts = wrongCount
+                client.Close()
+                if res.closeServer
+                    m.top.status = res.reason
+                    keepRunning = false
+                else if res.received <> invalid
+                    m.top.payload = res.received
+                    m.top.status = "received"
+                end if
+            end if
+        end if
+    end while
+
+    server.Close()
+    if m.top.status = "listening" then m.top.status = "closed"
+end sub
+
+function handleClient(client as Object, setupCode as String, createdSec as Integer, wrongAttempts as Integer) as Object
+    outcome = { wrongAttempts: wrongAttempts, closeServer: false, reason: "", received: invalid }
+    headBuf = ""
+    bodyStart = ""
+    foundEnd = false
+    delim = chr(13) + chr(10) + chr(13) + chr(10)
+    clock = CreateObject("roTimespan")
+
+    while not foundEnd and clock.TotalMilliseconds() < 5000 and headBuf.Len() < 16384
+        if client.IsReadable()
+            chunk = client.ReceiveStr(4096)
+            if chunk = "" then exit while
+            headBuf = `${headBuf}${chunk}`
+            cut = headBuf.Instr(delim)
+            if cut >= 0
+                bodyStart = headBuf.Mid(cut + 4)
+                headBuf = headBuf.Left(cut)
+                foundEnd = true
+            end if
+        else
+            sleep(20)
+        end if
+    end while
+
+    if not foundEnd
+        sendHttpReply(client, 400, "Bad Request", "text/plain", "Malformed request")
+        return outcome
+    end if
+
+    req = LibreTV.LocalSetup.parseHttpRequestHead(headBuf)
+    if not req.ok
+        sendHttpReply(client, 400, "Bad Request", "text/plain", "Bad request")
+        return outcome
+    end if
+
+    if req.method = "GET" and (req.path = "/" or req.path = "/index.html")
+        sendHttpReply(client, 200, "OK", "text/html; charset=utf-8", LibreTV.LocalSetup.buildLocalSetupHtml())
+        return outcome
+    end if
+
+    if req.method <> "POST" or (req.path <> "/api/setup" and req.path <> "/api/upload")
+        sendHttpReply(client, 404, "Not Found", "text/plain", "Not found")
+        return outcome
+    end if
+
+    lenCheck = LibreTV.LocalSetup.validateContentLength(req.method, req.path, req.hasValidLength, req.contentLength)
+    if not lenCheck.ok
+        sendHttpReply(client, lenCheck.httpCode, "Error", "text/plain", lenCheck.reason)
+        return outcome
+    end if
+
+    ' Verifica codigo de 6 digitos ANTES de aceitar bytes do upload.
+    nowSec = CreateObject("roDateTime").AsSeconds()
+    codeCheck = LibreTV.LocalSetup.checkSetupCode(req.headers["x-setup-code"] ?? "", setupCode, createdSec, nowSec, wrongAttempts)
+    outcome.wrongAttempts = codeCheck.wrongAttempts
+    if not codeCheck.ok
+        sendHttpReply(client, codeCheck.httpCode, "Forbidden", "text/plain", codeCheck.reason)
+        outcome.closeServer = codeCheck.closeServer
+        outcome.reason = codeCheck.reason
+        return outcome
+    end if
+
+    if req.path = "/api/setup"
+        body = bodyStart
+        while body.Len() < req.contentLength and clock.TotalMilliseconds() < 10000
+            if client.IsReadable()
+                chunk = client.ReceiveStr(4096)
+                if chunk = "" then exit while
+                body = `${body}${chunk}`
+                if body.Len() > LibreTV.LocalSetup.FORM_MAX_BYTES then exit while
+            else
+                sleep(20)
+            end if
+        end while
+        if body.Len() <> req.contentLength
+            sendHttpReply(client, 400, "Bad Request", "text/plain", "Incomplete body")
+            return outcome
+        end if
+        form = LibreTV.LocalSetup.parseSetupForm(body)
+        if not form.ok
+            sendHttpReply(client, 400, "Bad Request", "text/plain", form.reason)
+            return outcome
+        end if
+        outcome.received = form
+        sendHttpReply(client, 200, "OK", "application/json", `{${chr(34)}ok${chr(34)}:true}`)
+        return outcome
+    end if
+
+    ' Upload de arquivo .m3u / .m3u8 em blocos, com nome escolhido pelo app.
+    clientFileName = req.headers["x-file-name"] ?? ""
+    if not LibreTV.LocalSetup.isAllowedUploadExt(clientFileName)
+        sendHttpReply(client, 400, "Bad Request", "text/plain", "Only .m3u or .m3u8 allowed")
+        return outcome
+    end if
+
+    uploadId = `${nowSec.ToStr()}-${Rnd(99999).ToStr()}`
+    targetPath = LibreTV.LocalSetup.chooseUploadPath(uploadId)
+    fs = CreateObject("roFileSystem")
+    if fs <> invalid and fs.Exists(targetPath) then fs.Delete(targetPath)
+
+    written = 0
+    if bodyStart.Len() > 0
+        initBa = CreateObject("roByteArray")
+        initBa.FromAsciiString(bodyStart)
+        if not initBa.AppendFile(targetPath)
+            if fs <> invalid and fs.Exists(targetPath) then fs.Delete(targetPath)
+            sendHttpReply(client, 507, "Insufficient Storage", "text/plain", "Write failed")
+            return outcome
+        end if
+        written = initBa.Count()
+    end if
+
+    buf = CreateObject("roByteArray")
+    buf[65535] = 0
+    uploadClock = CreateObject("roTimespan")
+    failed = false
+    while written < req.contentLength
+        if uploadClock.TotalMilliseconds() > 120000 or written > LibreTV.LocalSetup.FILE_MAX_BYTES
+            failed = true
+            exit while
+        end if
+        if client.IsReadable()
+            remaining = req.contentLength - written
+            want = remaining < 65536 ? remaining : 65536
+            got = client.Receive(buf, 0, want)
+            if got <= 0
+                failed = true
+                exit while
+            end if
+            slice = CreateObject("roByteArray")
+            slice.Append(buf)
+            if got < slice.Count() then slice.SetResize(got, false)
+            if not slice.AppendFile(targetPath)
+                failed = true
+                exit while
+            end if
+            written = written + got
+            uploadClock.Mark()
+        else
+            sleep(10)
+        end if
+    end while
+
+    if failed or written <> req.contentLength
+        if fs <> invalid and fs.Exists(targetPath) then fs.Delete(targetPath)
+        sendHttpReply(client, 400, "Bad Request", "text/plain", "Upload incomplete")
+        return outcome
+    end if
+
+    outcome.received = { mode: "file", id: uploadId, name: "Local M3U", url: targetPath }
+    sendHttpReply(client, 200, "OK", "application/json", `{${chr(34)}ok${chr(34)}:true}`)
+    return outcome
+end function
