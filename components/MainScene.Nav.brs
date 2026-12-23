@@ -247,19 +247,19 @@ function homeContent() as Object
     end if
     shown = {}
     progress = homeEntries(rawProgress, false, shown)
-    row = addHomeRow(root, "Continuar assistindo", progress, "continueRow", favSet)
+    row = addHomeRow(root, loc("home_continue"), progress, "continueRow", favSet)
     if row <> invalid
         for index = 0 to row.getChildCount() - 1
             entry = progress[index]
             if entry.duration > 0 then row.getChild(index).progressPct = entry.position / entry.duration
         end for
     end if
-    addHomeRow(root, "Canais favoritos", homeEntries(favorites, true, invalid), "canaisFavoritos", favSet)
-    addHomeRow(root, "Filmes e séries favoritos", homeEntries(favorites, false, invalid), "favoritos", favSet)
+    addHomeRow(root, loc("home_fav_live"), homeEntries(favorites, true, invalid), "canaisFavoritos", favSet)
+    addHomeRow(root, loc("home_fav_vod"), homeEntries(favorites, false, invalid), "favoritos", favSet)
     addHomeRow(root, loc("wl_row"), homeEntries(watchlistList(), false, invalid), "watchlist", favSet)
-    addHomeRow(root, "Canais recentes", homeEntries(recents, true, invalid), "canaisRecentes", favSet)
+    addHomeRow(root, loc("home_rec_live"), homeEntries(recents, true, invalid), "canaisRecentes", favSet)
     ' O que ja esta em Continuar nao se repete aqui.
-    addHomeRow(root, "Vistos recentemente", homeEntries(recents, false, shown), "recentes", favSet)
+    addHomeRow(root, loc("home_rec_vod"), homeEntries(recents, false, shown), "recentes", favSet)
     return root
 end function
 
@@ -310,17 +310,18 @@ sub applyHomeShape(root as Object)
     for index = 0 to root.getChildCount() - 1
         if root.getChild(index).id.Left(6) = "canais"
             sizes.Push([260, 140])
-            heights.Push(176)
+            heights.Push(196)
         else
             sizes.Push([160, 256])
-            heights.Push(286)
+            heights.Push(308)
         end if
     end for
-    m.rowList.translation = [48, 96]
+    m.rowList.translation = [48, 92]
     m.rowList.showRowLabel = [true]
     m.rowList.rowItemSize = sizes
     m.rowList.rowHeights = heights
-    m.rowList.itemSize = [1184, 286]
+    m.rowList.rowLabelOffset = [[0, 22]]
+    m.rowList.itemSize = [1184, 308]
     m.rowList.numRows = 2
 end sub
 
