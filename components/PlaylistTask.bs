@@ -405,7 +405,6 @@ function fetchUrlWithTick(url as String, headers as Object, timeoutSeconds as In
     transfer.SetUrl(url)
     transfer.SetRequest("GET")
     transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
-    transfer.InitClientCertificates()
     transfer.EnableEncodings(true)
 
     if headers <> invalid

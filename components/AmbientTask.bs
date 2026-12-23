@@ -178,7 +178,6 @@ function fetchToFile(url as String, name as String, fs as Object, config as Obje
     transfer.SetMessagePort(port)
     transfer.SetUrl(url)
     transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
-    transfer.InitClientCertificates()
     transfer.AddHeader("User-Agent", userAgent())
     if not transfer.AsyncGetToFile(partPath) then return false
 

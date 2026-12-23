@@ -135,7 +135,6 @@ function fetchEpgWithLimit(url as String, headers as Object, timeoutSeconds as I
     transfer.SetUrl(url)
     transfer.SetRequest("GET")
     transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
-    transfer.InitClientCertificates()
     transfer.EnableEncodings(true)
     if headers <> invalid
         for each name in headers

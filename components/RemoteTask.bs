@@ -65,7 +65,6 @@ function postRemoteJson(url as String, bodyStr as String, token as String, timeo
     transfer.AddHeader("Content-Type", "application/json")
     transfer.AddHeader("X-Companion-Token", token)
     transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
-    transfer.InitClientCertificates()
 
     if not transfer.AsyncPostFromString(bodyStr) then return 0
     event = wait(timeoutSeconds * 1000, port)

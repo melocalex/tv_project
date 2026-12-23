@@ -93,9 +93,8 @@ namespace LibreTV.Net
         transfer.SetMessagePort(port)
         transfer.SetUrl(url)
         transfer.SetRequest("GET")
-        ' Sem estas duas linhas todo https falha no Roku.
+        ' Sem esta linha todo https falha no Roku.
         transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
-        transfer.InitClientCertificates()
         transfer.EnableEncodings(true)
 
         if headers <> invalid
