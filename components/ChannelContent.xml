@@ -39,5 +39,7 @@
     <field id="extText" type="string" value="" />
     <field id="httpUserAgent" type="string" value="" />
     <field id="httpReferrer" type="string" value="" />
+    <field id="tvArchive" type="boolean" value="false" />
+    <field id="tvArchiveDuration" type="integer" value="0" />
   </interface>
 </component>

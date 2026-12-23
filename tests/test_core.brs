@@ -219,6 +219,10 @@ sub Main()
     assertTrue(isFuzzyMatch("batman", "batmen"), "fuzzy substituicao batman->batmen")
     assertTrue(not isFuzzyMatch("batman", "superman"), "fuzzy rejeita palavras distantes")
 
+    ' 23. Xtream Catch-up / Timeshift URL
+    cu = xtreamCatchupUrl("s1", "88", 1700000000, 60, fakeSrc)
+    assertTrue(cu.Instr("/timeshift/u1/p%401/60/") >= 0 and cu.Right(8) = "/88.m3u8", "xtreamCatchupUrl formato")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

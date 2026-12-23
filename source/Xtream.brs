@@ -194,6 +194,10 @@ function xtreamItems(source as Object, kind as String, categoryId as String, cat
                 item.epgId = xtreamText(entry.epg_channel_id)
                 item.streamId = id
                 item.channelNumber = xtreamText(entry.num)
+                if kind = "canais"
+                    item.tvArchive = (xtreamText(entry.tv_archive) = "1")
+                    item.tvArchiveDuration = xtreamText(entry.tv_archive_duration).ToInt()
+                end if
             end if
 
             out.Push(item)

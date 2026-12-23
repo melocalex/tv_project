@@ -484,14 +484,43 @@ sub fillGuide(first = 0 as Integer, last = -1 as Integer)
     end for
 end sub
 
-' OK num programa: assiste o canal dele, agora.
+' OK num programa: se ja comecou/terminou e o canal tiver tvArchive, abre catch-up; senao ao vivo.
 sub onGuideProgramSelected()
     index = m.guide.channelFocused
     if index = invalid or index < 0 then return
+    prog = invalid
+    if m.guide.programFocused <> invalid and m.guide.programFocused >= 0 and m.guide.content <> invalid
+        chNode = m.guide.content.getChild(index)
+        if chNode <> invalid and m.guide.programFocused < chNode.getChildCount()
+            prog = chNode.getChild(m.guide.programFocused)
+        end if
+    end if
+    item = invalid
+    if m.guideRow <> invalid and index < m.guideRow.getChildCount() then item = m.guideRow.getChild(index)
+    nowSec = CreateObject("roDateTime").AsSeconds()
     closeGuide()
     m.currentItem = index
     m.lastScrollIndex = index
     m.channelList.jumpToItem = index
     m.channelList.setFocus(true)
+    if item <> invalid and item.tvArchive = true and prog <> invalid and prog.PLAYSTART > 0 and prog.PLAYDURATION > 0 and prog.PLAYSTART < nowSec - 120
+        durMin = Int(prog.PLAYDURATION / 60)
+        if durMin < 5 then durMin = 60
+        cuUrl = xtreamCatchupUrl(valueOrEmpty(item.sourceId), valueOrEmpty(item.streamId), Int(prog.PLAYSTART), durMin)
+        if cuUrl <> ""
+            cuNode = CreateObject("roSGNode", "ChannelContent")
+            cuNode.setFields({
+                title: titleCase(item.title) + " · " + prog.title,
+                url: cuUrl,
+                HDPOSTERURL: posterOf(item),
+                groupName: groupOf(item),
+                sectionName: "filmes",
+                streamFormat: "hls",
+                sourceId: valueOrEmpty(item.sourceId)
+            })
+            playDirectNode(cuNode, 0)
+            return
+        end if
+    end if
     playCurrent(true)
 end sub

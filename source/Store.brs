@@ -213,6 +213,35 @@ function basicUriEscape(text as String) as String
     return out
 end function
 
+' Monta URL padrao Xtream timeshift/catch-up (compativel com thread de render).
+function xtreamCatchupUrl(sourceId as String, streamId as String, startEpoch as Integer, durationMin as Integer, sources = invalid as Dynamic) as String
+    if sourceId = "" or streamId = "" or startEpoch <= 0 or durationMin <= 0 then return ""
+    if sources = invalid
+        rawSrc = storeRead("sources")
+        if rawSrc <> ""
+            parsedSrc = ParseJson(rawSrc)
+            if parsedSrc <> invalid and type(parsedSrc) = "roArray" then sources = parsedSrc
+        end if
+    end if
+    if sources = invalid then return ""
+    src = invalid
+    for each cand in sources
+        if cand.id = sourceId
+            src = cand
+            exit for
+        end if
+    end for
+    if src = invalid or src.mode <> "xtream" or src.host = "" or src.user = "" then return ""
+    base = src.host
+    while base.Len() > 0 and base.Right(1) = "/"
+        base = base.Left(base.Len() - 1)
+    end while
+    dt = CreateObject("roDateTime")
+    dt.FromSeconds(startEpoch)
+    stamp = dt.GetYear().ToStr() + "-" + Right("0" + dt.GetMonth().ToStr(), 2) + "-" + Right("0" + dt.GetDayOfMonth().ToStr(), 2) + ":" + Right("0" + dt.GetHours().ToStr(), 2) + "-" + Right("0" + dt.GetMinutes().ToStr(), 2)
+    return base + "/timeshift/" + basicUriEscape(src.user) + "/" + basicUriEscape(src.pass) + "/" + durationMin.ToStr() + "/" + stamp + "/" + streamId + ".m3u8"
+end function
+
 function urlExtOf(url as String) as String
     if url = invalid or url = "" then return ""
     clean = url

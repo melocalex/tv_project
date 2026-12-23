@@ -297,6 +297,8 @@ function appendChannel(row as Object, entry as Object, favSet as Object, default
     if entry.nowText <> invalid and entry.nowText <> "" then fields.nowText = entry.nowText
     if entry.httpUserAgent <> invalid and entry.httpUserAgent <> "" then fields.httpUserAgent = entry.httpUserAgent
     if entry.httpReferrer <> invalid and entry.httpReferrer <> "" then fields.httpReferrer = entry.httpReferrer
+    if entry.tvArchive = true then fields.tvArchive = true
+    if entry.tvArchiveDuration <> invalid and entry.tvArchiveDuration > 0 then fields.tvArchiveDuration = entry.tvArchiveDuration
 
     item = row.CreateChild("ChannelContent")
     item.setFields(fields)
