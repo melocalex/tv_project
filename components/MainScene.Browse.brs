@@ -327,6 +327,9 @@ end sub
 
 ' Coluna recortada (aba Musica): a linha entra? Sem recorte, todas.
 function navAccepts(row as Object) as Boolean
+    if m.navHiddenSet <> invalid and row.id <> "favoritesRow" and row.id <> "recentsRow" and row.id <> "continueRow"
+        if m.navHiddenSet.DoesExist(row.title) then return false
+    end if
     if m.navFilter <> "musica" then return true
     return isMusicCategory(row.title)
 end function
@@ -385,6 +388,10 @@ sub showCategoryNav()
 
     m.navHead = 0
     m.navInitials = []
+    m.navHiddenSet = {}
+    for each hTitle in hiddenCategories(activeSectionKey())
+        m.navHiddenSet[hTitle] = true
+    end for
     ' Na aba Musica nao: radio nao tem grade de programacao.
     if activeSectionKey() = "canais" and m.navFilter = ""
         guide = content.CreateChild("ContentNode")
@@ -960,8 +967,16 @@ sub openCategoryOptions()
                 m.categoryActions.Push("moveUp")
                 buttons.Push(loc("cat_move_down"))
                 m.categoryActions.Push("moveDown")
+                buttons.Push(loc("cat_hide"))
+                m.categoryActions.Push("hideCat")
             end if
         end if
+    end if
+
+    hidList = hiddenCategories(section)
+    if hidList.Count() > 0
+        buttons.Push(loc1("cat_show_hidden", hidList.Count().ToStr()))
+        m.categoryActions.Push("resetHidden")
     end if
 
     if categoryOrder(section).Count() > 0
@@ -1335,6 +1350,22 @@ sub onCategoryOption(event as Object)
         moveCategory(m.optionRow, -1)
     else if action = "moveDown"
         moveCategory(m.optionRow, 1)
+    else if action = "hideCat"
+        hRow = m.browseRoot.getChild(m.optionRow)
+        if hRow <> invalid
+            toggleHiddenCategory(activeSectionKey(), hRow.title)
+            showCategoryNav()
+            openCategory(firstCategoryIndex())
+            m.navList.setFocus(true)
+            m.hintLabel.text = loc("cat_hidden_ok")
+            emitSimState()
+        end if
+    else if action = "resetHidden"
+        resetHiddenCategories(activeSectionKey())
+        showCategoryNav()
+        m.navList.setFocus(true)
+        m.hintLabel.text = loc("cat_unhide_ok")
+        emitSimState()
     else if action = "resetOrder"
         resetCategoryOrder(activeSectionKey())
         showCategoryNav()

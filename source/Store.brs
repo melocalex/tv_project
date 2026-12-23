@@ -402,6 +402,38 @@ sub resetCategoryOrder(sectionKey as String)
     storeDelete("ord-" + sectionKey)
 end sub
 
+' Categorias ocultadas manualmente pelo usuario (por secao).
+function hiddenCategories(sectionKey as String) as Object
+    return storeReadList("hid-" + sectionKey)
+end function
+
+function toggleHiddenCategory(sectionKey as String, title as String) as Boolean
+    list = hiddenCategories(sectionKey)
+    found = -1
+    for i = 0 to list.Count() - 1
+        if list[i] = title
+            found = i
+            exit for
+        end if
+    end for
+    if found >= 0
+        list.Delete(found)
+    else
+        list.Push(title)
+    end if
+    if list.Count() = 0
+        storeDelete("hid-" + sectionKey)
+    else
+        m.storeWriteFailed = false
+        storeWriteList("hid-" + sectionKey, list)
+    end if
+    return found < 0
+end function
+
+sub resetHiddenCategories(sectionKey as String)
+    storeDelete("hid-" + sectionKey)
+end sub
+
 ' Valida deep link Roku (mediaType oficial; ao vivo = "livefeed").
 function validateDeepLink(args as Dynamic) as Object
     out = { ok: false, contentId: "", mediaType: "", reason: "empty" }

@@ -180,6 +180,13 @@ sub Main()
     setActiveLang("pt")
     assertEq(loc("ui_guide"), "Guia", "i18n PT ui_guide")
 
+    ' 18. hiddenCategories
+    resetHiddenCategories("canais")
+    assertTrue(toggleHiddenCategory("canais", "ARABIC"), "oculta categoria ARABIC")
+    assertEq(hiddenCategories("canais").Count(), 1, "1 categoria oculta")
+    assertTrue(not toggleHiddenCategory("canais", "ARABIC"), "reexibe categoria ARABIC")
+    assertEq(hiddenCategories("canais").Count(), 0, "0 categorias ocultas")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub
