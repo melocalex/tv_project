@@ -28,16 +28,23 @@ const ALLOWED_KEYS = new Set([
   "ok",
   "back",
   "play_pause",
+  "pause",
+  "resume",
   "replay",
+  "fwd",
+  "ch_up",
+  "ch_down",
   "mute",
 ]);
 const ALLOWED_SECTIONS = new Set(["canais", "filmes", "series"]);
+const ALLOWED_BROWSE = new Set(["canais", "filmes", "series", "favorites", "recents", "continue"]);
 const BUCKET_RE = /^[a-z0-9._-]{1,32}$/;
+const TOKEN_RE = /^[A-Za-z0-9_-]{12,64}$/;
 const MAX_PAIR_BYTES = 8192;
 const MAX_CHECK_BYTES = 4096;
 const MAX_CMD_BYTES = 2048;
-const MAX_RESULTS_BYTES = 24576;
-const MAX_SESSION_BYTES = 1024;
+const MAX_RESULTS_BYTES = 32768;
+const MAX_SESSION_BYTES = 2048;
 const MAX_EVENT_BYTES = 512;
 
 const BASE_SECURITY_HEADERS = {
@@ -48,7 +55,7 @@ const BASE_SECURITY_HEADERS = {
 
 const HTML_SECURITY_HEADERS = {
   ...BASE_SECURITY_HEADERS,
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
   "Content-Security-Policy":
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https: http:; connect-src 'self'; base-uri 'none'; form-action 'self'",
 };
@@ -59,8 +66,8 @@ export default {
     const cors = {
       ...BASE_SECURITY_HEADERS,
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, HEAD, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": "GET, POST, DELETE, HEAD, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Companion-Token",
     };
     const isRead = request.method === "GET" || request.method === "HEAD";
 
@@ -104,22 +111,27 @@ export default {
       });
     }
 
-    // Crisp 1-bit PNG QR code for Roku Poster nodes (no third-party API calls).
+    // Crisp 8-bit PNG QR code for Roku Poster nodes (no third-party API calls).
+    // Optional `t` token is placed in the URL fragment (#t=...) so it never hits HTTP logs/Referers.
     if (url.pathname === "/api/qr" && isRead) {
       const rawCode = String(url.searchParams.get("code") || "")
         .replace(/-/g, "")
         .toUpperCase();
-      const target = CODE_RE.test(rawCode)
-        ? `${url.origin}/?code=${rawCode}`
-        : `${url.origin}/`;
-      const png = renderQrPng(target, 6, 4);
+      const rawTok = String(url.searchParams.get("t") || "").trim();
+      const tab = url.searchParams.get("tab") === "remote" ? "&tab=remote" : "";
+      let target = `${url.origin}/`;
+      if (CODE_RE.test(rawCode)) {
+        target = `${url.origin}/?code=${rawCode}${tab}`;
+        if (TOKEN_RE.test(rawTok)) target += `#t=${rawTok}`;
+      }
+      const png = renderQrPng(target, 5, 4);
       return new Response(request.method === "HEAD" ? null : png, {
         status: 200,
         headers: {
           ...cors,
           "Content-Type": "image/png",
           "Content-Length": String(png.byteLength),
-          "Cache-Control": "public, max-age=86400",
+          "Cache-Control": TOKEN_RE.test(rawTok) ? "no-store" : "public, max-age=86400",
         },
       });
     }
@@ -211,8 +223,17 @@ export default {
           return json({ error: "EPG URL must start with http:// or https://" }, 400, cors);
         }
 
+        const companionToken = randomToken();
+        const tokenHash = await sha256Hex(companionToken);
+        payload.companionToken = companionToken;
         await env.PAIR_KV.put(key, JSON.stringify(payload), { expirationTtl: 300 });
-        return json({ ok: true, code, ttlSeconds: 300 }, 200, cors);
+        // Pre-seed authenticated session so only this pairing browser holds the token.
+        await env.PAIR_KV.put(
+          `sess:${code}`,
+          JSON.stringify({ active: false, pending: true, tokenHash, ts: Date.now() }),
+          { expirationTtl: 300 }
+        );
+        return json({ ok: true, code, ttlSeconds: 300, companionToken }, 200, cors);
       }
 
       if (request.method === "GET") {
@@ -223,11 +244,13 @@ export default {
       }
     }
 
-    // Remote command queue (phone -> TV, 60s TTL, deleted on first TV read).
+    // Authenticated remote command queue (phone -> TV, 60s TTL, deleted on first TV read).
     const cmdMatch = url.pathname.match(/^\/api\/cmd\/([A-Za-z0-9-]+)$/);
     if (cmdMatch) {
       const code = normalizeCode(cmdMatch[1]);
       if (!code) return json({ error: "Invalid code" }, 400, cors);
+      const auth = await verifySessionAuth(env, code, request);
+      if (!auth.ok) return json({ error: auth.error }, auth.status, cors);
       const key = `cmd:${code}`;
 
       if (request.method === "POST") {
@@ -240,6 +263,26 @@ export default {
           const query = String(body.query || "").trim().slice(0, 80);
           if (query.length < 2) return json({ error: "Query too short" }, 400, cors);
           cmd = { action: "search", query, ts: Date.now() };
+        } else if (action === "browse") {
+          const section = String(body.section || "filmes").trim().toLowerCase();
+          if (!ALLOWED_BROWSE.has(section)) return json({ error: "Invalid section" }, 400, cors);
+          const hasIdx = body.categoryIdx !== undefined && body.categoryIdx !== null && body.categoryIdx !== "";
+          cmd = {
+            action: "browse",
+            section,
+            categoryIdx: hasIdx ? Math.max(0, parseInt(body.categoryIdx, 10) || 0) : -1,
+            ts: Date.now(),
+          };
+        } else if (action === "series_detail") {
+          const seriesId = String(body.seriesId || "").trim().slice(0, 80);
+          if (!seriesId) return json({ error: "Series ID required" }, 400, cors);
+          cmd = {
+            action: "series_detail",
+            sourceId: String(body.sourceId || "").trim().slice(0, 40),
+            seriesId,
+            title: String(body.title || "").trim().slice(0, 120),
+            ts: Date.now(),
+          };
         } else if (action === "play") {
           const section = String(body.section || "filmes").trim().toLowerCase();
           if (!ALLOWED_SECTIONS.has(section)) return json({ error: "Invalid section" }, 400, cors);
@@ -255,6 +298,18 @@ export default {
           if (!cmd.streamId && !cmd.seriesId && !cmd.title) {
             return json({ error: "Item identifier or title required" }, 400, cors);
           }
+        } else if (action === "select_profile") {
+          cmd = { action: "select_profile", profileId: String(body.profileId || "").trim().slice(0, 40), ts: Date.now() };
+        } else if (action === "create_profile") {
+          const name = String(body.name || "").trim().slice(0, 32);
+          if (!name) return json({ error: "Profile name required" }, 400, cors);
+          cmd = { action: "create_profile", name, ts: Date.now() };
+        } else if (action === "delete_profile") {
+          const profileId = String(body.profileId || "").trim().slice(0, 40);
+          if (!profileId) return json({ error: "Cannot delete primary profile" }, 400, cors);
+          cmd = { action: "delete_profile", profileId, ts: Date.now() };
+        } else if (action === "disconnect") {
+          cmd = { action: "disconnect", ts: Date.now() };
         } else if (action === "key") {
           const remoteKey = String(body.key || "").trim().toLowerCase();
           if (!ALLOWED_KEYS.has(remoteKey)) return json({ error: "Unknown key" }, 400, cors);
@@ -274,40 +329,63 @@ export default {
       }
     }
 
-    // Remote search results (TV -> phone, metadata only, 60s TTL, deleted on read).
+    // Authenticated remote results (TV -> phone, metadata only, 60s TTL, deleted on read).
     const resMatch = url.pathname.match(/^\/api\/results\/([A-Za-z0-9-]+)$/);
     if (resMatch) {
       const code = normalizeCode(resMatch[1]);
       if (!code) return json({ error: "Invalid code" }, 400, cors);
+      const auth = await verifySessionAuth(env, code, request);
+      if (!auth.ok) return json({ error: auth.error }, auth.status, cors);
       const key = `res:${code}`;
 
       if (request.method === "POST") {
         const body = await readJsonLimited(request, MAX_RESULTS_BYTES);
         if (body === null) return json({ error: "Invalid JSON" }, 400, cors);
         if (body === "too_large") return json({ error: "Payload too large" }, 413, cors);
-        const query = String(body.query || "").trim().slice(0, 80);
-        const rawItems = Array.isArray(body.items) ? body.items.slice(0, 24) : [];
-        // Never allow stream URLs or credentials to be echoed through the Worker.
-        const items = rawItems
-          .filter((it) => it && typeof it === "object")
-          .map((it) => ({
-            title: String(it.title || "").trim().slice(0, 120),
-            section: ALLOWED_SECTIONS.has(String(it.section || "").toLowerCase())
-              ? String(it.section).toLowerCase()
-              : "filmes",
-            sourceId: String(it.sourceId || "").trim().slice(0, 40),
-            streamId: String(it.streamId || "").trim().slice(0, 80),
-            seriesId: String(it.seriesId || "").trim().slice(0, 80),
-            poster: isValidHttpUrl(String(it.poster || "")) ? String(it.poster).slice(0, 320) : "",
-            year: String(it.year || "").trim().slice(0, 12),
-            rating: String(it.rating || "").trim().slice(0, 12),
-            group: String(it.group || "").trim().slice(0, 60),
-          }))
-          .filter((it) => it.title);
-        await env.PAIR_KV.put(key, JSON.stringify({ query, items, ts: Date.now() }), {
-          expirationTtl: 60,
+        const kind = ["items", "categories", "series"].includes(body.kind) ? body.kind : "items";
+        const sanitizeItem = (it) => ({
+          title: String(it.title || "").trim().slice(0, 120),
+          section: ALLOWED_SECTIONS.has(String(it.section || "").toLowerCase())
+            ? String(it.section).toLowerCase()
+            : "filmes",
+          sourceId: String(it.sourceId || "").trim().slice(0, 40),
+          streamId: String(it.streamId || "").trim().slice(0, 80),
+          seriesId: String(it.seriesId || "").trim().slice(0, 80),
+          poster: isValidHttpUrl(String(it.poster || "")) ? String(it.poster).slice(0, 320) : "",
+          year: String(it.year || "").trim().slice(0, 12),
+          rating: String(it.rating || "").trim().slice(0, 12),
+          plot: String(it.plot || "").trim().slice(0, 360),
+          group: String(it.group || "").trim().slice(0, 60),
+          nowText: String(it.nowText || "").trim().slice(0, 120),
+          season: String(it.season || "").trim().slice(0, 12),
+          episode: String(it.episode || "").trim().slice(0, 12),
+          duration: String(it.duration || "").trim().slice(0, 24),
         });
-        return json({ ok: true, count: items.length }, 200, cors);
+        const items = (Array.isArray(body.items) ? body.items.slice(0, 30) : [])
+          .filter((it) => it && typeof it === "object")
+          .map(sanitizeItem)
+          .filter((it) => it.title);
+        const categories = (Array.isArray(body.categories) ? body.categories.slice(0, 80) : [])
+          .filter((c) => c && typeof c === "object")
+          .map((c) => ({
+            idx: Math.max(0, parseInt(c.idx || 0, 10) || 0),
+            title: String(c.title || "").trim().slice(0, 80),
+            count: Math.max(0, parseInt(c.count || 0, 10) || 0),
+          }))
+          .filter((c) => c.title);
+        const out = {
+          kind,
+          query: String(body.query || "").trim().slice(0, 80),
+          section: String(body.section || "").trim().slice(0, 24),
+          title: String(body.title || "").trim().slice(0, 120),
+          plot: String(body.plot || "").trim().slice(0, 420),
+          poster: isValidHttpUrl(String(body.poster || "")) ? String(body.poster).slice(0, 320) : "",
+          items,
+          categories,
+          ts: Date.now(),
+        };
+        await env.PAIR_KV.put(key, JSON.stringify(out), { expirationTtl: 60 });
+        return json({ ok: true, count: items.length || categories.length }, 200, cors);
       }
 
       if (request.method === "GET") {
@@ -318,37 +396,92 @@ export default {
       }
     }
 
-    // Lightweight TV remote session heartbeat (600s TTL, no secrets).
+    // Authenticated TV companion session heartbeat (900s TTL, no secrets stored in plaintext).
     const sessMatch = url.pathname.match(/^\/api\/session\/([A-Za-z0-9-]+)$/);
     if (sessMatch) {
       const code = normalizeCode(sessMatch[1]);
       if (!code) return json({ error: "Invalid code" }, 400, cors);
       const key = `sess:${code}`;
 
+      if (request.method === "DELETE") {
+        const auth = await verifySessionAuth(env, code, request);
+        if (!auth.ok) return json({ error: auth.error }, auth.status, cors);
+        await env.PAIR_KV.delete(key);
+        await env.PAIR_KV.delete(`cmd:${code}`);
+        await env.PAIR_KV.delete(`res:${code}`);
+        return json({ ok: true, active: false }, 200, cors);
+      }
+
       if (request.method === "POST") {
+        const token = String(request.headers.get("X-Companion-Token") || "").trim();
+        if (!TOKEN_RE.test(token)) return json({ error: "missing_token" }, 401, cors);
+        const tokenHash = await sha256Hex(token);
+        const existingRaw = await env.PAIR_KV.get(key);
+        if (existingRaw) {
+          const existing = JSON.parse(existingRaw);
+          if (existing.tokenHash && !safeEqual(existing.tokenHash, tokenHash)) {
+            return json({ error: "unauthorized" }, 401, cors);
+          }
+        }
         const body = await readJsonLimited(request, MAX_SESSION_BYTES);
         if (body === null) return json({ error: "Invalid JSON" }, 400, cors);
         if (body === "too_large") return json({ error: "Payload too large" }, 413, cors);
+        if (body.active === false) {
+          await env.PAIR_KV.delete(key);
+          await env.PAIR_KV.delete(`cmd:${code}`);
+          await env.PAIR_KV.delete(`res:${code}`);
+          return json({ ok: true, active: false }, 200, cors);
+        }
+        const profiles = (Array.isArray(body.profiles) ? body.profiles.slice(0, 4) : [])
+          .filter((p) => p && typeof p === "object")
+          .map((p) => ({
+            id: String(p.id ?? "").slice(0, 40),
+            name: String(p.name || "Principal").trim().slice(0, 32),
+          }));
+        const np = body.nowPlaying && typeof body.nowPlaying === "object"
+          ? {
+              title: String(body.nowPlaying.title || "").trim().slice(0, 120),
+              section: String(body.nowPlaying.section || "").trim().slice(0, 24),
+              state: String(body.nowPlaying.state || "").trim().slice(0, 24),
+              pos: Math.max(0, parseInt(body.nowPlaying.pos || 0, 10) || 0),
+              dur: Math.max(0, parseInt(body.nowPlaying.dur || 0, 10) || 0),
+              poster: isValidHttpUrl(String(body.nowPlaying.poster || ""))
+                ? String(body.nowPlaying.poster).slice(0, 320)
+                : "",
+            }
+          : null;
         const sess = {
-          active: Boolean(body.active !== false),
+          active: true,
+          pending: false,
+          tokenHash,
+          deviceName: String(body.deviceName || "Roku TV").trim().slice(0, 60),
           view: String(body.view || "").trim().slice(0, 32),
+          activeProfileId: String(body.activeProfileId ?? "").slice(0, 40),
+          profiles,
           canais: Math.max(0, parseInt(body.canais || 0, 10) || 0),
           filmes: Math.max(0, parseInt(body.filmes || 0, 10) || 0),
           series: Math.max(0, parseInt(body.series || 0, 10) || 0),
+          nowPlaying: np && np.title ? np : null,
           ts: Date.now(),
         };
-        if (!sess.active) {
-          await env.PAIR_KV.delete(key);
-          return json({ ok: true, active: false }, 200, cors);
-        }
-        await env.PAIR_KV.put(key, JSON.stringify(sess), { expirationTtl: 600 });
+        await env.PAIR_KV.put(key, JSON.stringify(sess), { expirationTtl: 900 });
         return json({ ok: true, active: true }, 200, cors);
       }
 
       if (request.method === "GET") {
         const raw = await env.PAIR_KV.get(key);
         if (!raw) return new Response(null, { status: 204, headers: cors });
-        return rawJson(raw, cors);
+        const sess = JSON.parse(raw);
+        const token = String(request.headers.get("X-Companion-Token") || "").trim();
+        if (!TOKEN_RE.test(token)) {
+          return json({ ok: false, error: "unauthorized" }, 401, cors);
+        }
+        const tokenHash = await sha256Hex(token);
+        if (!sess.tokenHash || !safeEqual(sess.tokenHash, tokenHash)) {
+          return json({ ok: false, error: "unauthorized" }, 401, cors);
+        }
+        const { tokenHash: _omit, ...safe } = sess;
+        return json(safe, 200, cors);
       }
     }
 
@@ -359,6 +492,47 @@ export default {
 function normalizeCode(raw) {
   const clean = String(raw || "").replace(/-/g, "").toUpperCase();
   return CODE_RE.test(clean) ? clean : "";
+}
+
+function randomToken() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789_-";
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) out += alphabet[bytes[i] % alphabet.length];
+  return out;
+}
+
+async function sha256Hex(input) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function verifySessionAuth(env, code, request) {
+  const raw = await env.PAIR_KV.get(`sess:${code}`);
+  if (!raw) return { ok: false, status: 404, error: "session_expired" };
+  let sess;
+  try {
+    sess = JSON.parse(raw);
+  } catch {
+    return { ok: false, status: 404, error: "session_expired" };
+  }
+  const token = String(request.headers.get("X-Companion-Token") || "").trim();
+  if (!TOKEN_RE.test(token)) return { ok: false, status: 401, error: "unauthorized" };
+  const tokenHash = await sha256Hex(token);
+  if (!sess.tokenHash || !safeEqual(sess.tokenHash, tokenHash)) {
+    return { ok: false, status: 401, error: "unauthorized" };
+  }
+  return { ok: true, session: sess };
 }
 
 function isValidHttpUrl(value) {
@@ -866,1354 +1040,1735 @@ const HTML_PAGE = `<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-<meta name="theme-color" content="#08090d" />
-<meta name="description" content="LibreTV companion app: pair playlists, test servers, and cast movies to your Roku TV." />
+<meta name="theme-color" content="#08090e" />
+<meta name="description" content="LibreTV mobile companion: pair IPTV playlists, switch profiles, browse movies & live TV, and control your Roku TV." />
 <link rel="icon" type="image/jpeg" href="/logo.jpg" />
 <title>LibreTV</title>
 <style>
   :root {
     color-scheme: dark;
-    --bg: #08090d;
-    --surface: #11131a;
-    --surface-2: #181b25;
-    --border: #242938;
-    --border-strong: #32394d;
+    --bg: #08090e;
+    --surface: #11131b;
+    --surface-2: #171a25;
+    --line: #202433;
+    --line-2: #2e3447;
     --text: #f3f5fa;
-    --muted: #8f96a8;
+    --muted: #8a92a6;
+    --faint: #5e667b;
     --accent: #38bdf8;
-    --accent-2: #6366f1;
-    --accent-ink: #06101a;
+    --accent-soft: rgba(56, 189, 248, 0.13);
+    --accent-ink: #04131c;
     --ok: #34d399;
+    --ok-soft: rgba(52, 211, 153, 0.12);
     --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, 0.12);
     --err: #f87171;
+    --err-soft: rgba(248, 113, 113, 0.12);
+    --r: 14px;
+    --nav-h: 64px;
   }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
-    font-size: 15px;
-    line-height: 1.45;
-    min-height: 100svh;
-    display: flex;
-    justify-content: center;
-    padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    font-size: 15px; line-height: 1.42;
+    -webkit-font-smoothing: antialiased;
   }
-  .layout { width: 100%; max-width: 460px; display: block; }
+  body { min-height: 100svh; display: flex; justify-content: center; }
+  button, input, select { font-family: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  .hidden { display: none !important; }
+
+  .shell {
+    width: 100%; max-width: 480px; min-height: 100svh;
+    display: flex; flex-direction: column;
+    padding: 10px 16px calc(var(--nav-h) + 26px + env(safe-area-inset-bottom));
+  }
   .aside { display: none; }
-  @media (min-width: 880px) {
-    body { align-items: center; padding: 36px 28px; }
-    .layout {
-      max-width: 920px;
-      display: grid;
-      grid-template-columns: 320px minmax(0, 1fr);
-      gap: 32px;
-      align-items: start;
-    }
-    .aside {
-      display: block;
-      padding: 22px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-    }
-    .topbar .brand { visibility: hidden; }
-    .topbar { justify-content: flex-end; margin-bottom: 6px; }
-    .aside-title { font-size: 15px; font-weight: 600; margin: 0 0 10px; color: var(--text); }
-    .steps { list-style: none; padding: 0; margin: 0 0 18px; display: flex; flex-direction: column; gap: 12px; }
-    .steps li { display: flex; gap: 10px; font-size: 13px; color: var(--muted); }
-    .steps b {
-      flex: 0 0 22px;
-      height: 22px;
-      border-radius: 6px;
-      border: 1px solid var(--border-strong);
-      color: var(--text);
-      font-size: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .qr-preview {
-      border-top: 1px solid var(--border);
-      padding-top: 16px;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    .qr-preview img { width: 76px; height: 76px; border-radius: 6px; background: #fff; padding: 3px; }
-    .qr-preview span { font-size: 12px; color: var(--muted); line-height: 1.4; }
-  }
+
+  /* Header */
   .topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 12px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; min-height: 44px; margin-bottom: 10px;
   }
-  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .brand img { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 9px; display: block; object-fit: cover; }
-  .brand-name { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; margin: 0; line-height: 1.1; }
-  .langs { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .brand { display: inline-flex; align-items: center; gap: 8px; }
+  .brand img { width: 26px; height: 26px; border-radius: 7px; object-fit: cover; display: block; }
+  .brand h1, .brand .bname { font-size: 16.5px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+  .langs {
+    display: inline-flex; border: 1px solid var(--line); border-radius: 8px;
+    overflow: hidden; background: var(--surface);
+  }
   .langs button {
-    background: transparent;
-    color: var(--muted);
-    border: 0;
-    border-right: 1px solid var(--border);
-    padding: 6px 9px;
-    font-size: 12px;
-    font-weight: 600;
-    min-height: 34px;
-    cursor: pointer;
+    border: 0; border-right: 1px solid var(--line); background: transparent;
+    color: var(--muted); font-size: 11px; font-weight: 600;
+    padding: 5px 8px; min-height: 30px; cursor: pointer;
   }
   .langs button:last-child { border-right: 0; }
   .langs button.on { background: var(--surface-2); color: var(--text); }
-  .sub { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
-  .tv-chip {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 9px 12px;
-    margin-bottom: 12px;
-    border: 1px solid var(--border-strong);
-    border-radius: 8px;
-    background: var(--surface);
-    font-size: 13px;
+
+  .link-btn {
+    background: none; border: 0; padding: 4px 2px; color: var(--accent);
+    font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
   }
-  .tv-chip strong { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); letter-spacing: 0.08em; }
-  .chip-live { color: var(--ok); font-size: 12px; font-weight: 600; margin-left: 6px; }
-  .seg {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 4px;
-    margin-bottom: 12px;
+  .link-btn.muted { color: var(--muted); font-weight: 500; }
+  .link-btn.danger { color: var(--err); }
+
+  /* Connected header bar */
+  .conn-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; margin-bottom: 14px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
   }
-  .seg button {
-    min-height: 38px;
-    border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
+  .conn-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; background: var(--faint); }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .conn-name { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .conn-sub { font-size: 11.5px; color: var(--muted); display: block; }
+
+  /* Stepper */
+  .stepper { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 16px; }
+  .step-btn {
+    border: 0; background: transparent; padding: 0; text-align: left;
+    display: flex; flex-direction: column; gap: 5px; color: var(--faint); cursor: pointer;
   }
-  .seg button.on { background: var(--surface-2); color: var(--text); }
-  .panel {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 16px;
+  .step-btn:disabled { cursor: default; }
+  .step-bar { height: 3px; width: 100%; border-radius: 2px; background: var(--line); }
+  .step-btn.active .step-bar { background: var(--accent); }
+  .step-btn.done .step-bar { background: var(--accent); opacity: 0.45; }
+  .step-btn span:last-child { font-size: 11.5px; font-weight: 600; }
+  .step-btn.active span:last-child { color: var(--text); }
+  .step-btn.done span:last-child { color: var(--muted); }
+
+  .h-title { font-size: 21px; font-weight: 700; letter-spacing: -0.025em; margin: 0 0 4px; }
+  .h-desc { font-size: 13.5px; color: var(--muted); margin: 0 0 16px; }
+
+  /* Saved profile card */
+  .saved-card {
+    padding: 13px 14px; margin-bottom: 14px;
+    border-radius: var(--r); background: var(--surface); border: 1px solid var(--line-2);
   }
-  .field { margin-top: 12px; }
-  .field:first-child { margin-top: 0; }
-  .label-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 5px;
+  .saved-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .saved-badge { font-size: 11.5px; font-weight: 600; color: var(--ok); }
+  .saved-meta { font-size: 13px; color: var(--text); font-weight: 500; word-break: break-all; margin-bottom: 10px; }
+  .saved-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  /* Segmented 6-slot TV code */
+  .code-wrap { position: relative; margin-bottom: 8px; }
+  .code-input {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    opacity: 0; cursor: text; font-size: 16px; caret-color: transparent;
   }
-  label { display: block; font-size: 12.5px; font-weight: 500; color: #cbd2e1; margin-bottom: 5px; }
-  .label-row label { margin-bottom: 0; }
-  .field-err { margin: 4px 0 0; font-size: 12px; color: var(--err); min-height: 0; }
-  .field-hint { margin: 4px 0 0; font-size: 11.5px; color: var(--muted); }
-  input, select {
-    width: 100%;
-    min-height: 44px;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid var(--border-strong);
-    background: var(--bg);
-    color: var(--text);
-    font-size: 16px;
-    font-family: inherit;
+  .slots { display: grid; grid-template-columns: repeat(3, 1fr) 10px repeat(3, 1fr); gap: 6px; align-items: center; }
+  .slots i { text-align: center; color: var(--faint); font-style: normal; font-weight: 700; }
+  .slot {
+    height: 54px; border-radius: 12px; border: 1.5px solid var(--line-2);
+    background: var(--surface); display: flex; align-items: center; justify-content: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 22px; font-weight: 700;
   }
-  input::placeholder { color: #565d70; }
-  input:focus, select:focus { outline: none; border-color: var(--accent); }
-  input.invalid { border-color: var(--err); }
-  input.code {
-    text-transform: uppercase;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.2em;
-    font-size: 22px;
-    font-weight: 700;
-    text-align: center;
-    color: var(--accent);
-    min-height: 48px;
+  .slot.filled { border-color: rgba(56, 189, 248, 0.55); color: var(--accent); }
+  .code-wrap.focused .slot.cur { border-color: var(--accent); background: var(--surface-2); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .code-wrap.invalid .slot { border-color: var(--err); }
+  .inline-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+  .hint { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+  .err { font-size: 12px; color: var(--err); margin: 3px 0 0; }
+  .err:empty { display: none; }
+
+  .btn-scan {
+    width: 100%; min-height: 46px; margin-top: 10px;
+    border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface);
+    color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
   }
-  .proto-row { display: grid; grid-template-columns: 98px minmax(0, 1fr); gap: 6px; }
-  .proto-row select { padding: 8px 8px; font-size: 14px; font-weight: 600; color: var(--accent); background: var(--surface-2); }
-  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .input-wrap { position: relative; display: flex; align-items: center; }
-  .input-wrap input { padding-right: 68px; }
-  .inline-btn {
-    position: absolute;
-    right: 5px;
-    background: var(--surface-2);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 600;
-    padding: 0 9px;
-    min-height: 32px;
-    cursor: pointer;
+
+  /* Type cards */
+  .type-list { display: flex; flex-direction: column; gap: 10px; }
+  .type-card {
+    width: 100%; text-align: left; padding: 15px 16px; border-radius: var(--r);
+    border: 1.5px solid var(--line); background: var(--surface); cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
   }
-  .inline-link {
-    background: none;
-    border: 0;
-    padding: 0;
-    color: var(--accent);
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
+  .type-card.on { border-color: var(--accent); background: var(--accent-soft); }
+  .type-card strong { display: block; font-size: 15px; margin-bottom: 2px; }
+  .type-card small { display: block; font-size: 12.5px; color: var(--muted); }
+  .radio {
+    width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-2);
+    flex: 0 0 20px; display: flex; align-items: center; justify-content: center;
   }
-  .tabs {
-    display: flex;
-    border-bottom: 1px solid var(--border);
-    margin: 12px 0;
-    gap: 18px;
+  .type-card.on .radio { border-color: var(--accent); background: var(--accent); }
+  .type-card.on .radio::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-ink); }
+
+  /* Grouped form card */
+  .group { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+  .row { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .row.invalid { background: var(--err-soft); }
+  .row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .row label { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+  .row input, .row select {
+    width: 100%; min-height: 36px; padding: 3px 0; border: 0; background: transparent;
+    color: var(--text); font-size: 16px;
   }
-  .tabs button {
-    background: none;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    padding: 8px 0;
-    margin-bottom: -1px;
-    color: var(--muted);
-    font-size: 13.5px;
-    font-weight: 600;
-    min-height: 38px;
-    cursor: pointer;
+  .row input:focus, .row select:focus { outline: none; }
+  .row input::placeholder { color: var(--faint); }
+  .proto-wrap { display: flex; align-items: center; gap: 8px; }
+  .proto-wrap select { width: auto; font-size: 14px; font-weight: 600; color: var(--accent); padding-right: 4px; cursor: pointer; }
+  .pw-wrap { display: flex; align-items: center; gap: 8px; }
+  .pw-wrap input { flex: 1; min-width: 0; }
+
+  /* Server test strip */
+  .test-strip {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-top: 10px; padding: 10px 14px; border-radius: 12px;
+    background: var(--surface); border: 1px solid var(--line); font-size: 13px;
   }
-  .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
-  .detect-box {
-    margin-top: 7px;
-    padding: 9px 10px;
-    background: var(--surface-2);
-    border: 1px solid var(--border-strong);
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    font-size: 12px;
-    color: #d6dce8;
+  .test-strip.ok { border-color: rgba(52, 211, 153, 0.35); background: var(--ok-soft); color: var(--ok); }
+  .test-strip.err { border-color: rgba(248, 113, 113, 0.35); background: var(--err-soft); color: var(--err); }
+  .test-msg { flex: 1; min-width: 0; color: var(--muted); }
+  .test-strip.ok .test-msg { color: var(--ok); }
+  .test-strip.err .test-msg { color: var(--err); }
+
+  /* Opt-in Remember checkbox */
+  .remember-box {
+    margin-top: 12px; padding: 12px 14px; border-radius: var(--r);
+    background: var(--surface); border: 1px solid var(--line);
   }
-  .detect-box button {
-    flex: 0 0 auto;
-    background: var(--accent);
-    color: var(--accent-ink);
-    border: 0;
-    border-radius: 6px;
-    padding: 6px 10px;
-    font-size: 12px;
-    font-weight: 700;
-    min-height: 32px;
-    cursor: pointer;
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+  .toggle-row strong { display: block; font-size: 13.5px; }
+  .toggle-row small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+  .switch {
+    width: 42px; height: 25px; border-radius: 999px; background: var(--line-2);
+    position: relative; flex: 0 0 42px; appearance: none; border: 0; cursor: pointer;
+    transition: background-color 140ms ease;
   }
-  details.opt {
-    margin-top: 12px;
-    border-top: 1px solid var(--border);
-    padding-top: 8px;
+  .switch::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px;
+    border-radius: 50%; background: #fff; transition: transform 140ms ease;
   }
-  details.opt summary {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--muted);
-    cursor: pointer;
-    min-height: 34px;
-    display: flex;
-    align-items: center;
-    list-style: none;
+  .switch:checked { background: var(--accent); }
+  .switch:checked::after { transform: translateX(17px); }
+
+  /* Collapsed advanced */
+  details.adv {
+    margin-top: 10px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--r); overflow: hidden;
   }
-  details.opt summary::-webkit-details-marker { display: none; }
-  details.opt summary::before { content: "+"; width: 16px; color: var(--accent); font-weight: 700; }
-  details.opt[open] summary::before { content: "−"; }
-  details.opt[open] summary { color: var(--text); }
-  .check-box {
-    margin-top: 10px;
-    padding: 9px 11px;
-    border-radius: 8px;
-    font-size: 12.5px;
-    border: 1px solid var(--border);
-    background: var(--bg);
+  details.adv summary {
+    padding: 12px 14px; font-size: 13px; font-weight: 600; color: var(--muted);
+    cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between;
   }
-  .check-box.ok { border-color: rgba(52, 211, 153, 0.45); color: var(--ok); }
-  .check-box.err { border-color: rgba(248, 113, 113, 0.45); color: var(--err); }
-  .btn-row { display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px; margin-top: 14px; }
-  button.primary {
-    width: 100%;
-    min-height: 46px;
-    padding: 10px 14px;
-    border-radius: 8px;
-    border: 0;
-    background: var(--accent);
-    color: var(--accent-ink);
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
+  details.adv summary::-webkit-details-marker { display: none; }
+  details.adv summary::after { content: "+"; color: var(--accent); font-size: 16px; }
+  details.adv[open] summary { color: var(--text); border-bottom: 1px solid var(--line); }
+  details.adv[open] summary::after { content: "−"; }
+
+  .toast {
+    margin-top: 10px; padding: 9px 12px; border-radius: 10px;
+    background: var(--accent-soft); border: 1px solid rgba(56, 189, 248, 0.3);
+    font-size: 12.5px; color: #d6f1ff;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
   }
-  button.primary:disabled, button.secondary:disabled { opacity: 0.55; cursor: not-allowed; }
-  button.secondary {
-    width: 100%;
-    min-height: 46px;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid var(--border-strong);
-    background: var(--surface-2);
-    color: var(--text);
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
+  .alert { margin-top: 10px; padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+  .alert:empty { display: none; }
+  .alert.err { background: var(--err-soft); color: var(--err); border: 1px solid rgba(248, 113, 113, 0.3); }
+  .alert.ok { background: var(--ok-soft); color: var(--ok); border: 1px solid rgba(52, 211, 153, 0.3); }
+  .alert.info { background: var(--surface); color: var(--muted); border: 1px solid var(--line); }
+
+  /* Buttons */
+  .btn-primary {
+    width: 100%; min-height: 48px; padding: 11px 16px; border-radius: 12px; border: 0;
+    background: var(--accent); color: var(--accent-ink); font-size: 15px; font-weight: 700;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   }
-  .msg { margin-top: 10px; font-size: 13px; min-height: 0; }
-  .msg.err { color: var(--err); }
-  .msg.ok { color: var(--ok); }
-  .done-panel h2 { margin: 0 0 6px; font-size: 18px; color: var(--ok); }
-  .done-panel p { margin: 0 0 12px; font-size: 13.5px; color: #d6dce8; }
-  .done-code {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 11px 14px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--bg);
-    margin-bottom: 12px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-variant-numeric: tabular-nums;
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-secondary {
+    width: 100%; min-height: 42px; padding: 9px 12px; border-radius: 11px;
+    border: 1px solid var(--line-2); background: var(--surface-2);
+    color: var(--text); font-size: 13.5px; font-weight: 600; cursor: pointer;
   }
-  .done-code strong { font-size: 18px; letter-spacing: 0.14em; color: var(--accent); }
-  .done-code span { font-size: 13.5px; color: var(--muted); }
+  .btn-back {
+    min-height: 48px; padding: 0 16px; border-radius: 12px;
+    border: 1px solid var(--line-2); background: var(--surface); color: var(--text);
+    font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .spinner {
+    width: 15px; height: 15px; border: 2px solid rgba(4, 19, 28, 0.25);
+    border-top-color: var(--accent-ink); border-radius: 50%; animation: spin 0.7s linear infinite;
+  }
+  .spinner.light { border-color: rgba(243, 245, 250, 0.2); border-top-color: var(--accent); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* State card (waiting / expired / disconnected) */
+  .state-card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r);
+    padding: 20px 18px; text-align: center;
+  }
+  .state-icon {
+    width: 44px; height: 44px; border-radius: 50%; margin: 0 auto 12px;
+    display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 700;
+  }
+  .state-icon.ok { background: var(--ok-soft); color: var(--ok); }
+  .state-icon.warn { background: var(--warn-soft); color: var(--warn); }
+  .state-card h2 { margin: 0 0 6px; font-size: 18px; }
+  .state-card p { margin: 0 0 14px; font-size: 13.5px; color: var(--muted); }
+  .timer-box {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line);
+    margin-bottom: 14px; font-family: ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums;
+  }
+  .timer-box strong { color: var(--accent); letter-spacing: 0.12em; font-size: 17px; }
+  .timer-box.expired span { color: var(--warn); }
   .stack { display: flex; flex-direction: column; gap: 8px; }
-  /* Remote & Movie Picker */
-  .search-row { display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: 8px; }
-  .results { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 310px; overflow-y: auto; }
-  .res-item {
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) auto;
-    gap: 10px;
-    align-items: center;
-    padding: 8px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--bg);
+
+  /* Companion: section titles, profiles, now playing, posters, skeletons */
+  .sec-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 16px 0 9px;
   }
-  .res-item img, .res-ph {
-    width: 44px;
-    height: 62px;
-    border-radius: 5px;
-    object-fit: cover;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
+  .sec-head h3 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
+  .now-card {
+    display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px;
+    padding: 12px; border-radius: var(--r);
+    background: var(--surface); border: 1px solid var(--line); margin-bottom: 14px;
   }
-  .res-title { font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .res-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
-  .res-play {
-    background: var(--accent);
-    color: var(--accent-ink);
-    border: 0;
-    border-radius: 6px;
-    padding: 8px 11px;
-    font-size: 12.5px;
-    font-weight: 700;
-    min-height: 36px;
-    cursor: pointer;
+  .now-card img, .now-ph {
+    width: 56px; height: 80px; border-radius: 8px; object-fit: cover; background: var(--surface-2);
   }
-  .dpad-wrap { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+  .now-title { font-size: 14.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .progress { height: 3px; border-radius: 2px; background: var(--line); margin: 8px 0; overflow: hidden; }
+  .progress i { display: block; height: 100%; background: var(--accent); }
+  .now-ctrl { display: flex; gap: 6px; }
+  .now-ctrl button {
+    flex: 1; min-height: 34px; border-radius: 8px; border: 1px solid var(--line-2);
+    background: var(--surface-2); font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+
+  .profiles-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+  .prof {
+    flex: 0 0 auto; width: 72px; border: 0; background: transparent; padding: 0;
+    cursor: pointer; text-align: center;
+  }
+  .avatar {
+    width: 52px; height: 52px; border-radius: 50%; margin: 0 auto 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 700; color: #fff; border: 2px solid transparent;
+  }
+  .prof.on .avatar { border-color: var(--accent); }
+  .prof span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prof.on span { color: var(--text); font-weight: 600; }
+  .prof-add .avatar { background: var(--surface-2); border: 1px dashed var(--line-2); color: var(--accent); font-size: 22px; }
+
+  .pills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; }
+  .pill {
+    flex: 0 0 auto; border: 1px solid var(--line); background: var(--surface);
+    color: var(--muted); border-radius: 999px; padding: 7px 14px; font-size: 13px;
+    font-weight: 600; cursor: pointer; min-height: 36px;
+  }
+  .pill.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+  .cat-list { display: flex; flex-direction: column; gap: 6px; }
+  .cat-row {
+    width: 100%; text-align: left; display: flex; align-items: center; justify-content: space-between;
+    padding: 13px 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--surface); cursor: pointer; font-size: 14px; font-weight: 500;
+  }
+  .cat-row span:last-child { font-size: 12px; color: var(--muted); }
+
+  .poster-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  @media (min-width: 560px) { .poster-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .card {
+    border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer;
+    display: flex; flex-direction: column; gap: 5px; min-width: 0;
+  }
+  .card-img {
+    width: 100%; aspect-ratio: 2 / 3; border-radius: 10px; object-fit: cover;
+    background: var(--surface-2); border: 1px solid var(--line); display: block;
+  }
+  .card-img.live { aspect-ratio: 16 / 10; object-fit: contain; padding: 8px; }
+  .card-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .skel {
+    border-radius: 10px;
+    background: linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 50%, var(--surface) 75%);
+    background-size: 200% 100%; animation: sh 1.2s ease-in-out infinite;
+  }
+  @keyframes sh { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+  /* Search & remote */
+  .search-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 12px; }
+  .search-bar input {
+    min-height: 46px; padding: 10px 14px; border-radius: 12px;
+    border: 1px solid var(--line-2); background: var(--surface); font-size: 16px;
+  }
+  .search-bar button {
+    min-height: 46px; padding: 0 16px; border-radius: 12px; border: 0;
+    background: var(--accent); color: var(--accent-ink); font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .remote-pad {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r);
+    padding: 18px 14px; margin-bottom: 12px;
+  }
   .dpad {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-    max-width: 240px;
-    margin: 0 auto 10px;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    max-width: 240px; margin: 0 auto 14px;
   }
   .dpad button, .media-bar button {
-    min-height: 42px;
-    border-radius: 8px;
-    border: 1px solid var(--border-strong);
-    background: var(--surface-2);
-    color: var(--text);
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
+    min-height: 48px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--surface-2); color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer;
   }
   .dpad button.ok-btn { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  .media-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .media-bar button { font-size: 12.5px; }
-  .privacy {
-    margin-top: 12px;
-    padding: 0 2px;
-    font-size: 11.5px;
-    color: var(--muted);
-    line-height: 1.45;
+  .media-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .media-bar button { font-size: 12.5px; min-height: 44px; }
+
+  /* Detail / Modal sheet */
+  .modal {
+    position: fixed; inset: 0; z-index: 60; background: rgba(4, 5, 10, 0.88);
+    display: flex; align-items: flex-end; justify-content: center; padding: 14px;
   }
-  .privacy p { margin: 0 0 4px; }
-  .hidden { display: none !important; }
+  @media (min-width: 600px) { .modal { align-items: center; } }
+  .sheet {
+    width: 100%; max-width: 440px; max-height: 86svh; overflow-y: auto;
+    background: var(--surface); border: 1px solid var(--line-2); border-radius: 18px;
+    padding: 18px;
+  }
+  .sheet-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; }
+  .sheet-head img { width: 84px; height: 126px; border-radius: 10px; object-fit: cover; flex: 0 0 84px; background: var(--surface-2); }
+  .sheet-title { font-size: 17px; font-weight: 700; margin: 0 0 4px; }
+  .sheet-meta { font-size: 12.5px; color: var(--muted); }
+  .sheet-plot { font-size: 13.5px; color: #cfd5e3; margin: 0 0 14px; line-height: 1.5; }
+  .ep-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; max-height: 260px; overflow-y: auto; }
+  .ep-row {
+    width: 100%; text-align: left; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .ep-row strong { font-size: 13px; display: block; }
+  .ep-row small { font-size: 11.5px; color: var(--muted); }
+  .modal video { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 12px; background: #000; margin-bottom: 12px; }
+
+  .trust { margin-top: 16px; font-size: 11.5px; color: var(--faint); line-height: 1.48; }
+
+  /* Sticky bottom CTA / Companion navigation bar */
+  .bottom-dock {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    background: rgba(8, 9, 14, 0.94);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--line);
+    padding: 8px 14px calc(8px + env(safe-area-inset-bottom));
+    display: flex; justify-content: center;
+  }
+  .dock-inner { width: 100%; max-width: 480px; }
+  .cta-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+  .cta-row.single { grid-template-columns: 1fr; }
+  .app-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .app-nav button {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 6px 4px; min-height: 46px; border-radius: 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .app-nav button span { font-size: 16px; line-height: 1; }
+  .app-nav button.on { color: var(--accent); background: var(--accent-soft); }
+
+  /* Desktop 2-column composition (>= 900px) */
+  @media (min-width: 900px) {
+    :root { --nav-h: 0px; }
+    body { align-items: center; padding: 36px 28px; }
+    .shell {
+      max-width: 920px; min-height: 0;
+      display: grid; grid-template-columns: 300px minmax(0, 1fr);
+      gap: 42px; align-items: start; padding: 0;
+    }
+    .aside { display: flex; flex-direction: column; gap: 18px; padding-top: 8px; }
+    .aside-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 13px; }
+    .aside-steps li { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--muted); }
+    .aside-steps li.active { color: var(--text); }
+    .aside-steps b {
+      flex: 0 0 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line-2);
+      display: flex; align-items: center; justify-content: center; font-size: 11.5px;
+    }
+    .aside-steps li.active b, .aside-steps li.done b { border-color: var(--accent); color: var(--accent); }
+    .aside-qr { display: flex; gap: 12px; align-items: center; padding-top: 14px; border-top: 1px solid var(--line); }
+    .aside-qr img { width: 68px; height: 68px; border-radius: 8px; background: #fff; padding: 3px; }
+    .aside-qr span { font-size: 12px; color: var(--muted); }
+    .aside-trust { font-size: 12px; color: var(--faint); line-height: 1.5; }
+    .main-col {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 18px; padding: 20px 24px 22px;
+    }
+    .topbar .brand { visibility: hidden; width: 0; overflow: hidden; }
+    .bottom-dock {
+      position: static; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
+      border-top: 0; padding: 14px 0 0;
+    }
+    .dock-inner { max-width: none; }
+    .trust { display: none; }
+    .group, details.adv, .remember-box, .type-card, .slot, .test-strip, .saved-card, .conn-bar, .now-card, .remote-pad, .cat-row, .pill, .ep-row { background: var(--bg); }
+  }
 </style>
 </head>
 <body>
-<div class="layout">
+<div class="shell">
+  <!-- Desktop sidebar -->
   <aside class="aside">
-    <div class="brand" style="margin-bottom:14px">
-      <img src="/logo.jpg" alt="LibreTV" width="34" height="34" />
-      <span class="brand-name">LibreTV</span>
+    <div class="brand">
+      <img src="/logo.jpg" alt="LibreTV" width="26" height="26" />
+      <span class="bname">LibreTV</span>
     </div>
-    <p class="aside-title" id="tAsideTitle"></p>
-    <ol class="steps">
-      <li><b>1</b><span id="tStep1"></span></li>
-      <li><b>2</b><span id="tStep2"></span></li>
-      <li><b>3</b><span id="tStep3"></span></li>
+    <ol class="aside-steps" id="asideSteps">
+      <li data-step="1"><b>1</b><span id="tAside1"></span></li>
+      <li data-step="2"><b>2</b><span id="tAside2"></span></li>
+      <li data-step="3"><b>3</b><span id="tAside3"></span></li>
     </ol>
-    <div class="qr-preview">
-      <img id="asideQr" alt="QR" src="/api/qr" />
+    <div class="aside-qr">
+      <img id="asideQr" src="/api/qr" alt="QR" />
       <span id="tAsideQr"></span>
     </div>
+    <div class="aside-trust" id="tAsideTrust"></div>
   </aside>
 
-  <main class="shell">
+  <div class="main-col">
     <header class="topbar">
       <div class="brand">
-        <img src="/logo.jpg" alt="LibreTV" width="34" height="34" />
-        <h1 class="brand-name">LibreTV</h1>
+        <img src="/logo.jpg" alt="LibreTV" width="26" height="26" />
+        <h1>LibreTV</h1>
       </div>
       <div class="langs" role="group" aria-label="Language">
-        <button type="button" id="l-pt">PT-BR</button>
+        <button type="button" id="l-pt">PT</button>
         <button type="button" id="l-es">ES</button>
         <button type="button" id="l-en">EN</button>
       </div>
     </header>
 
-    <p class="sub" id="tSub"></p>
-
-    <div class="tv-chip hidden" id="codeChip">
-      <div><span id="tChipLabel"></span> <strong id="chipCode"></strong><span class="chip-live hidden" id="chipLive">●</span></div>
-      <button type="button" class="inline-link" id="btnEditCode"></button>
-    </div>
-
-    <div class="seg" role="tablist">
-      <button type="button" role="tab" id="nav-pair" class="on" aria-selected="true"></button>
-      <button type="button" role="tab" id="nav-remote" aria-selected="false"></button>
-    </div>
-
-    <section class="panel" id="formPanel">
-      <form id="pairForm" novalidate>
-        <div class="field" id="codeField">
-          <div class="label-row">
-            <label for="code" id="tCode"></label>
-            <button type="button" class="inline-link" id="btnShareLink"></button>
-          </div>
-          <input id="code" class="code" maxlength="7" placeholder="ABC-123" inputmode="text" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" />
-          <p class="field-err" id="errCode"></p>
+    <!-- PAIRING FLOW -->
+    <main id="pairView">
+      <div class="conn-bar hidden" id="pairChip">
+        <div class="conn-left">
+          <span class="dot ok"></span>
+          <span class="conn-name"><span id="tPairChip"></span> <strong id="pairChipCode" style="color:var(--accent);font-family:ui-monospace,Menlo,monospace"></strong></span>
         </div>
+        <button type="button" class="link-btn" id="btnEditPairCode"></button>
+      </div>
 
-        <div class="tabs" role="tablist">
-          <button type="button" role="tab" id="m-xtream" class="on" aria-selected="true">Xtream Codes</button>
-          <button type="button" role="tab" id="m-m3u" aria-selected="false">M3U / M3U8</button>
+      <!-- Saved local connection card -->
+      <div class="saved-card hidden" id="savedCard">
+        <div class="saved-top">
+          <span class="saved-badge" id="tSavedBadge"></span>
+          <button type="button" class="link-btn danger" id="btnForget" style="font-size:12px;padding:0"></button>
         </div>
+        <div class="saved-meta" id="savedMeta"></div>
+        <div class="saved-actions">
+          <button type="button" class="btn-secondary" id="btnUseSaved"></button>
+          <button type="button" class="btn-secondary" id="btnEditSaved"></button>
+        </div>
+      </div>
 
-        <div id="f-xtream">
-          <div class="field">
-            <div class="label-row">
-              <label for="host" id="tHost"></label>
-              <button type="button" class="inline-link hidden" id="btnPasteHost"></button>
-            </div>
-            <div class="proto-row">
-              <select id="hostProto" aria-label="Protocol">
-                <option value="http://">http://</option>
-                <option value="https://">https://</option>
-              </select>
-              <input id="host" placeholder="provider.example:8080" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" />
-            </div>
-            <p class="field-err" id="errHost"></p>
+      <nav class="stepper" id="stepper" aria-label="Steps">
+        <button type="button" class="step-btn" id="st1"><span class="step-bar"></span><span id="tSt1"></span></button>
+        <button type="button" class="step-btn" id="st2"><span class="step-bar"></span><span id="tSt2"></span></button>
+        <button type="button" class="step-btn" id="st3"><span class="step-bar"></span><span id="tSt3"></span></button>
+      </nav>
+
+      <!-- Step 1: Code -->
+      <section id="step1">
+        <h2 class="h-title" id="tS1Title"></h2>
+        <p class="h-desc" id="tS1Desc"></p>
+        <div class="code-wrap" id="codeWrap">
+          <input id="code" class="code-input" type="text" maxlength="7" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" autocorrect="off" spellcheck="false" aria-label="TV pairing code" />
+          <div class="slots" aria-hidden="true">
+            <div class="slot"></div><div class="slot"></div><div class="slot"></div>
+            <i>–</i>
+            <div class="slot"></div><div class="slot"></div><div class="slot"></div>
           </div>
-          <div class="row-2 field">
-            <div>
-              <label for="user" id="tUser"></label>
-              <input id="user" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" />
-              <p class="field-err" id="errUser"></p>
-            </div>
-            <div>
-              <label for="pass" id="tPass"></label>
-              <div class="input-wrap">
-                <input id="pass" type="password" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" />
-                <button type="button" class="inline-btn" id="btnTogglePass"></button>
+        </div>
+        <p class="err" id="errCode" role="alert"></p>
+        <div class="inline-row">
+          <span class="hint" id="tS1Hint" style="margin:0"></span>
+          <button type="button" class="link-btn hidden" id="btnPasteCode"></button>
+        </div>
+        <button type="button" class="btn-scan hidden" id="btnScanQr"><span aria-hidden="true">▦</span><span id="tScanQr"></span></button>
+      </section>
+
+      <!-- Step 2: Playlist Type -->
+      <section id="step2" class="hidden">
+        <h2 class="h-title" id="tS2Title"></h2>
+        <p class="h-desc" id="tS2Desc"></p>
+        <div class="type-list" role="radiogroup" aria-labelledby="tS2Title">
+          <button type="button" class="type-card on" id="typeXtream" role="radio" aria-checked="true">
+            <span><strong>Xtream Codes</strong><small id="tXtDesc"></small></span>
+            <span class="radio"></span>
+          </button>
+          <button type="button" class="type-card" id="typeM3u" role="radio" aria-checked="false">
+            <span><strong>M3U / M3U8</strong><small id="tM3uDesc"></small></span>
+            <span class="radio"></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Step 3: Credentials -->
+      <section id="step3" class="hidden">
+        <h2 class="h-title" id="tS3Title"></h2>
+        <p class="h-desc" id="tS3Desc"></p>
+        <form id="pairForm" autocomplete="on" novalidate>
+          <div class="group" id="xtreamFields">
+            <div class="row" id="rowHost">
+              <div class="row-top">
+                <label for="host" id="tHost"></label>
+                <button type="button" class="link-btn hidden" id="btnPasteHost" style="font-size:12px;padding:0"></button>
               </div>
-              <p class="field-err" id="errPass"></p>
+              <div class="proto-wrap">
+                <select id="hostProto" aria-label="Protocol">
+                  <option value="http://">http://</option>
+                  <option value="https://">https://</option>
+                </select>
+                <input id="host" name="server" type="text" placeholder="provider.example:8080" inputmode="url" autocapitalize="none" autocomplete="url" autocorrect="off" spellcheck="false" />
+              </div>
+              <p class="err" id="errHost" role="alert"></p>
+            </div>
+            <div class="row" id="rowUser">
+              <label for="user" id="tUser"></label>
+              <input id="user" name="username" type="text" autocapitalize="none" autocomplete="username" autocorrect="off" spellcheck="false" />
+              <p class="err" id="errUser" role="alert"></p>
+            </div>
+            <div class="row" id="rowPass">
+              <label for="pass" id="tPass"></label>
+              <div class="pw-wrap">
+                <input id="pass" name="password" type="password" autocapitalize="none" autocomplete="current-password" autocorrect="off" spellcheck="false" />
+                <button type="button" class="link-btn muted" id="btnTogglePass"></button>
+              </div>
+              <p class="err" id="errPass" role="alert"></p>
+            </div>
+          </div>
+
+          <div class="group hidden" id="m3uFields">
+            <div class="row" id="rowUrl">
+              <div class="row-top">
+                <label for="url" id="tUrl"></label>
+                <button type="button" class="link-btn hidden" id="btnPasteUrl" style="font-size:12px;padding:0"></button>
+              </div>
+              <div class="proto-wrap">
+                <select id="urlProto" aria-label="Protocol">
+                  <option value="https://">https://</option>
+                  <option value="http://">http://</option>
+                </select>
+                <input id="url" name="playlist_url" type="text" placeholder="example.com/playlist.m3u8" inputmode="url" autocapitalize="none" autocomplete="url" autocorrect="off" spellcheck="false" />
+              </div>
+              <p class="err" id="errUrl" role="alert"></p>
+            </div>
+          </div>
+
+          <div class="toast hidden" id="smartToast">
+            <span id="tSmart"></span>
+            <button type="button" class="link-btn" id="btnSmartUndo"></button>
+          </div>
+
+          <div class="test-strip" id="testStrip" aria-live="polite">
+            <span class="test-msg" id="testMsg"></span>
+            <button type="button" class="link-btn" id="btnCheck"></button>
+          </div>
+
+          <details class="adv" id="advDetails">
+            <summary id="tAdv"></summary>
+            <div class="row">
+              <label for="name" id="tName"></label>
+              <input id="name" name="playlist_name" type="text" maxlength="60" autocomplete="off" />
+            </div>
+            <div class="row" id="rowEpg">
+              <label for="epg" id="tEpg"></label>
+              <input id="epg" name="epg_url" type="url" placeholder="https://example.com/guide.xml" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" />
+              <p class="hint" id="tEpgHint"></p>
+              <p class="err" id="errEpg" role="alert"></p>
+            </div>
+            <div class="row">
+              <label for="tmdbToken" id="tTmdb"></label>
+              <input id="tmdbToken" name="tmdb_token" type="password" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" />
+              <p class="hint" id="tTmdbHint"></p>
+            </div>
+          </details>
+
+          <div class="remember-box">
+            <label class="toggle-row" for="chkRemember">
+              <span>
+                <strong id="tRemember"></strong>
+                <small id="tRememberNote"></small>
+              </span>
+              <input id="chkRemember" type="checkbox" class="switch" />
+            </label>
+          </div>
+
+          <div class="alert" id="sendAlert" role="alert" aria-live="polite"></div>
+        </form>
+      </section>
+
+      <!-- Sent / Waiting for TV / Expired -->
+      <section id="waitingView" class="hidden" aria-live="polite">
+        <div class="state-card">
+          <div class="state-icon ok" id="waitIcon">✓</div>
+          <h2 id="tWaitTitle"></h2>
+          <p id="tWaitBody"></p>
+          <div class="timer-box" id="timerBox">
+            <strong id="waitCode"></strong>
+            <span id="waitTimer">05:00</span>
+          </div>
+          <div class="stack">
+            <button type="button" class="btn-primary" id="btnWaitOpenDash"></button>
+            <button type="button" class="btn-secondary" id="btnWaitRetry"></button>
+            <button type="button" class="btn-secondary" id="btnWaitCopy"></button>
+          </div>
+          <div class="alert" id="waitAlert"></div>
+        </div>
+      </section>
+
+      <div class="trust" id="tTrust"></div>
+    </main>
+
+    <!-- CONNECTED TV COMPANION DASHBOARD -->
+    <main id="dashView" class="hidden">
+      <div class="conn-bar">
+        <div class="conn-left">
+          <span class="dot ok" id="dashDot"></span>
+          <div style="min-width:0">
+            <div class="conn-name" id="dashTvName">Roku TV</div>
+            <span class="conn-sub" id="dashStatus"></span>
+          </div>
+        </div>
+        <button type="button" class="link-btn" id="btnDashSettings"></button>
+      </div>
+
+      <div class="alert" id="dashAlert" aria-live="polite"></div>
+
+      <!-- Home tab: Now Playing + Profiles + Quick Lists -->
+      <section id="tabHome">
+        <div class="now-card hidden" id="nowCard">
+          <img id="nowPoster" alt="" referrerpolicy="no-referrer" />
+          <div style="min-width:0">
+            <div class="now-title" id="nowTitle"></div>
+            <div class="now-meta" id="nowMeta"></div>
+            <div class="progress"><i id="nowProg" style="width:0%"></i></div>
+            <div class="now-ctrl">
+              <button type="button" data-k="replay">−15s</button>
+              <button type="button" data-k="play_pause">⏯</button>
+              <button type="button" data-k="fwd">+15s</button>
             </div>
           </div>
         </div>
 
-        <div id="f-m3u" class="hidden">
-          <div class="field">
-            <div class="label-row">
-              <label for="url" id="tUrl"></label>
-              <button type="button" class="inline-link hidden" id="btnPasteUrl"></button>
-            </div>
-            <div class="proto-row">
-              <select id="urlProto" aria-label="Protocol">
-                <option value="https://">https://</option>
-                <option value="http://">http://</option>
-              </select>
-              <input id="url" placeholder="example.com/playlist.m3u8" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" />
-            </div>
-            <p class="field-err" id="errUrl"></p>
-            <div id="xtreamDetect" class="detect-box hidden">
-              <span id="tDetectText"></span>
-              <button type="button" id="btnConvertXtream"></button>
-            </div>
+        <div class="sec-head">
+          <h3 id="tProfiles"></h3>
+          <button type="button" class="link-btn" id="btnReconnect" style="font-size:12px"></button>
+        </div>
+        <div class="profiles-row" id="profilesRow"></div>
+
+        <div class="sec-head"><h3 id="tQuickLists"></h3></div>
+        <div class="pills">
+          <button type="button" class="pill on" data-q="continue" id="qContinue"></button>
+          <button type="button" class="pill" data-q="favorites" id="qFavorites"></button>
+          <button type="button" class="pill" data-q="recents" id="qRecents"></button>
+        </div>
+        <div class="poster-grid" id="homeGrid"></div>
+      </section>
+
+      <!-- Browse tab: Movies / Series / Live TV -->
+      <section id="tabBrowse" class="hidden">
+        <div class="pills">
+          <button type="button" class="pill on" data-sec="filmes" id="bFilmes"></button>
+          <button type="button" class="pill" data-sec="series" id="bSeries"></button>
+          <button type="button" class="pill" data-sec="canais" id="bCanais"></button>
+        </div>
+        <div class="inline-row hidden" id="catCrumbWrap" style="margin-bottom:8px">
+          <button type="button" class="link-btn" id="btnCatBack"></button>
+          <span class="hint" id="catCrumb" style="margin:0"></span>
+        </div>
+        <div class="cat-list" id="catList"></div>
+        <div class="poster-grid hidden" id="browseGrid"></div>
+      </section>
+
+      <!-- Search tab -->
+      <section id="tabSearch" class="hidden">
+        <form id="searchForm" class="search-bar" novalidate>
+          <input id="searchQuery" type="search" autocomplete="off" />
+          <button type="submit" id="btnSearch"></button>
+        </form>
+        <div class="poster-grid" id="searchGrid"></div>
+      </section>
+
+      <!-- Remote tab -->
+      <section id="tabRemote" class="hidden">
+        <div class="remote-pad">
+          <div class="dpad">
+            <div></div>
+            <button type="button" data-k="up" aria-label="Up">▲</button>
+            <div></div>
+            <button type="button" data-k="left" aria-label="Left">◄</button>
+            <button type="button" data-k="ok" class="ok-btn">OK</button>
+            <button type="button" data-k="right" aria-label="Right">►</button>
+            <div></div>
+            <button type="button" data-k="down" aria-label="Down">▼</button>
+            <div></div>
+          </div>
+          <div class="media-bar">
+            <button type="button" data-k="back" id="kBack"></button>
+            <button type="button" data-k="replay">−15s</button>
+            <button type="button" data-k="play_pause">⏯</button>
+            <button type="button" data-k="fwd">+15s</button>
+          </div>
+          <div class="media-bar" style="margin-top:8px;grid-template-columns:1fr 1fr">
+            <button type="button" data-k="ch_up" id="kChUp"></button>
+            <button type="button" data-k="ch_down" id="kChDown"></button>
           </div>
         </div>
-
-        <details class="opt" id="optDetails">
-          <summary id="tOptTitle"></summary>
-          <div class="field">
-            <label for="name" id="tName"></label>
-            <input id="name" maxlength="60" autocomplete="off" />
-          </div>
-          <div class="field">
-            <label for="epg" id="tEpg"></label>
-            <input id="epg" type="url" placeholder="https://example.com/guide.xml" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" />
-            <p class="field-hint" id="tEpgHint"></p>
-            <p class="field-err" id="errEpg"></p>
-          </div>
-          <div class="field">
-            <label for="tmdbToken" id="tTmdb"></label>
-            <input id="tmdbToken" type="password" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" />
-            <p class="field-hint" id="tTmdbHint"></p>
-          </div>
-        </details>
-
-        <div id="checkBox" class="check-box hidden" aria-live="polite"></div>
-
-        <div class="btn-row">
-          <button type="button" class="secondary" id="btnCheck"></button>
-          <button type="submit" class="primary" id="btnSend"></button>
+        <div class="stack">
+          <button type="button" class="btn-secondary" id="btnNewPlaylist"></button>
+          <button type="button" class="btn-secondary" id="btnDisconnect" style="color:var(--err)"></button>
         </div>
-        <div class="msg" id="msg" role="alert" aria-live="polite"></div>
-      </form>
-    </section>
+      </section>
+    </main>
 
-    <section class="panel done-panel hidden" id="donePanel" aria-live="polite">
-      <h2 id="tDoneTitle"></h2>
-      <p id="tDoneBody"></p>
-      <div class="done-code">
-        <strong id="doneCode"></strong>
-        <span id="doneTimer">05:00</span>
-      </div>
-      <div class="stack">
-        <button type="button" class="primary" id="btnGoRemote"></button>
-        <button type="button" class="secondary" id="btnSendAnother"></button>
-        <button type="button" class="secondary" id="btnCopyAgain"></button>
-      </div>
-      <div class="msg" id="doneMsg"></div>
-    </section>
-
-    <section class="panel hidden" id="remotePanel">
-      <div class="field" id="remoteCodeWrap">
-        <label for="remoteCode" id="tRemoteCode"></label>
-        <input id="remoteCode" class="code" maxlength="7" placeholder="ABC-123" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" />
-      </div>
-      <p class="field-hint" id="remoteStatus" style="margin-bottom:10px"></p>
-
-      <form id="searchForm" class="search-row" novalidate>
-        <input id="searchQuery" autocomplete="off" />
-        <button type="submit" class="primary" style="min-height:44px;font-size:14px" id="btnSearch"></button>
-      </form>
-      <div id="remoteResults" class="results"></div>
-      <div class="msg" id="remoteMsg" aria-live="polite"></div>
-
-      <div class="dpad-wrap">
-        <div class="dpad">
-          <div></div>
-          <button type="button" data-k="up">▲</button>
-          <div></div>
-          <button type="button" data-k="left">◄</button>
-          <button type="button" data-k="ok" class="ok-btn">OK</button>
-          <button type="button" data-k="right">►</button>
-          <div></div>
-          <button type="button" data-k="down">▼</button>
-          <div></div>
+    <!-- Bottom dock (sticky CTA in Pairing OR 4-tab bar in Companion) -->
+    <div class="bottom-dock" id="bottomDock">
+      <div class="dock-inner">
+        <div class="cta-row single" id="ctaRow">
+          <button type="button" class="btn-back hidden" id="btnBack"></button>
+          <button type="button" class="btn-primary" id="btnNext"></button>
         </div>
-        <div class="media-bar">
-          <button type="button" data-k="back" id="kBack"></button>
-          <button type="button" data-k="replay">−15s</button>
-          <button type="button" data-k="play_pause">⏯</button>
-          <button type="button" data-k="mute" id="kMute"></button>
-        </div>
+        <nav class="app-nav hidden" id="appNav" aria-label="Companion navigation">
+          <button type="button" class="on" data-tab="Home"><span>⌂</span><b id="nHome"></b></button>
+          <button type="button" data-tab="Browse"><span>▤</span><b id="nBrowse"></b></button>
+          <button type="button" data-tab="Search"><span>⌕</span><b id="nSearch"></b></button>
+          <button type="button" data-tab="Remote"><span>⊞</span><b id="nRemote"></b></button>
+        </nav>
       </div>
-    </section>
+    </div>
+  </div>
+</div>
 
-    <footer class="privacy">
-      <p id="tNote"></p>
-      <p id="tOpen"></p>
-    </footer>
-  </main>
+<!-- Detail / Series Episodes sheet -->
+<div class="modal hidden" id="detailModal" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <div class="sheet-head">
+      <img id="dtPoster" alt="" referrerpolicy="no-referrer" />
+      <div style="min-width:0">
+        <h3 class="sheet-title" id="dtTitle"></h3>
+        <div class="sheet-meta" id="dtMeta"></div>
+      </div>
+    </div>
+    <p class="sheet-plot" id="dtPlot"></p>
+    <div class="ep-list hidden" id="dtEps"></div>
+    <div class="stack">
+      <button type="button" class="btn-primary" id="dtPlayBtn"></button>
+      <button type="button" class="btn-secondary" id="dtCloseBtn"></button>
+    </div>
+  </div>
+</div>
+
+<!-- Camera QR Scanner -->
+<div class="modal hidden" id="qrModal" role="dialog" aria-modal="true">
+  <div class="sheet" style="text-align:center">
+    <p id="tQrModal" style="margin:0 0 12px;font-weight:600"></p>
+    <video id="qrVideo" playsinline muted></video>
+    <button type="button" class="btn-secondary" id="btnCloseQr"></button>
+  </div>
 </div>
 
 <script>
+const CONN_KEY = "libretv_conn_profile_v1";
+const PREF_KEY = "libretv_ui_prefs_v1";
+const AV_COLORS = ["#38bdf8", "#818cf8", "#34d399", "#fbbf24"];
+
 const T = {
   pt: {
-    asideTitle: "Como funciona",
-    step1: "No LibreTV da TV, abra Configurações → Parear ou Controle pelo Celular.",
-    step2: "Escaneie o QR Code na tela ou digite o código de 6 caracteres.",
-    step3: "Teste seu servidor, envie a lista ou busque um filme para tocar direto na TV.",
-    asideQr: "Aponte a câmera do celular para abrir esta página já conectada.",
-    sub: "Envie sua lista, teste o servidor ou escolha um filme direto para a TV.",
-    navPair: "Enviar Lista",
-    navRemote: "Controle / Buscar",
-    chipLabel: "TV:",
-    edit: "Trocar",
-    code: "Código da TV (6 caracteres)",
-    shareLink: "Copiar link",
-    linkCopied: "Link copiado!",
-    host: "Servidor Xtream",
-    user: "Usuário",
-    pass: "Senha",
-    show: "Ver",
-    hide: "Ocultar",
-    paste: "Colar",
-    url: "Link da lista M3U / M3U8",
-    detectText: "Link Xtream detectado. Usar modo Xtream para categorias e sinopses?",
-    detectBtn: "Usar Xtream",
-    optTitle: "Opções (nome, EPG XMLTV/JSON e TMDB)",
-    name: "Nome da lista (opcional)",
-    namePh: "Minha lista",
-    epg: "Guia EPG — XMLTV (.xml) ou JSON (opcional)",
-    epgHint: "Deixe em branco para usar o EPG nativo do servidor Xtream.",
-    tmdb: "Token de leitura do TMDB (opcional)",
-    tmdbHint: "Adiciona sinopses e imagens de episódios na TV.",
-    check: "Testar servidor",
-    checking: "Testando...",
-    send: "Enviar para a TV",
-    sending: "Enviando...",
-    doneTitle: "Lista enviada para a TV",
-    doneBody: "A TV lê os dados em segundos e apaga tudo do servidor na hora.",
-    goRemote: "Buscar filme / abrir controle",
-    sendAnother: "Enviar outra lista",
-    copyLink: "Copiar link com este código",
-    remoteCode: "Código da TV",
-    searchPh: "Buscar filmes ou canais...",
-    searchBtn: "Buscar",
-    searching: "Buscando na TV...",
-    noResults: "Nenhum título encontrado na TV.",
-    playing: "Enviado para a TV: ",
-    tvOnline: "TV conectada",
-    tvHint: "Para buscar filmes aqui, deixe Controle pelo Celular aberto na TV (Configurações → Controle pelo Celular).",
-    back: "Voltar",
-    mute: "Mudo",
-    play: "Tocar",
-    checkOkXt: "Conectado ({ms} ms)",
-    checkExp: " · validade {d}",
-    checkCon: " · conexões {a}/{m}",
-    checkOkM3u: "Lista M3U válida ({ms} ms)",
-    checkBadAuth: "Servidor respondeu, mas usuário ou senha foram recusados.",
-    checkBadM3u: "O link respondeu (HTTP {s}), mas não parece uma lista M3U.",
-    checkHttp: "Servidor respondeu com erro HTTP {s}.",
-    checkTimeout: "Tempo esgotado — o servidor não respondeu.",
-    checkUnreach: "Não foi possível conectar a este endereço.",
-    errCode: "Digite os 6 caracteres mostrados na TV.",
-    errHost: "Informe o endereço do servidor (ex.: meuservidor.com:8080).",
-    errUser: "Obrigatório.",
-    errPass: "Obrigatório.",
-    errUrl: "Informe o link da lista M3U.",
-    errEpg: "O link de EPG deve começar com http:// ou https://.",
-    errNet: "Não foi possível conectar ao servidor. Tente novamente.",
-    errQuery: "Digite pelo menos 2 letras para buscar.",
-    note: "Privacidade: os dados de pareamento expiram em 5 min e são apagados assim que a TV lê. Testes e buscas não salvam credenciais.",
-    open: "LibreTV é gratuito, código aberto e não fornece conteúdo."
+    aside1: "Digite ou escaneie o código da TV", aside2: "Escolha Xtream ou M3U", aside3: "Teste e envie para a TV",
+    asideQr: "Escaneie para abrir já conectado.",
+    trust: "Credenciais trafegam via HTTPS, códigos expiram em 5 min e são apagados na 1ª leitura. O salvamento local usa localStorage do navegador (não criptografado).",
+    pairChip: "TV:", edit: "Trocar",
+    savedBadge: "Conexão salva neste navegador", forget: "Esquecer conexão",
+    useSaved: "Usar salva", editSaved: "Editar",
+    st1: "Código", st2: "Tipo", st3: "Enviar",
+    s1Title: "Código da TV", s1Desc: "Em LibreTV: Configurações → Parear pelo Celular.", s1Hint: "6 letras ou números",
+    paste: "Colar", scanQr: "Escanear QR Code da TV", qrModal: "Aponte para o QR Code na TV", close: "Fechar",
+    s2Title: "Tipo de lista", s2Desc: "Selecione o formato do seu provedor.",
+    xtDesc: "Categorias, capas, séries e catch-up", m3uDesc: "Link único .m3u ou .m3u8",
+    s3Title: "Dados da lista", s3Desc: "Cole um link Xtream completo se preferir.",
+    host: "Servidor", user: "Usuário", pass: "Senha", show: "Ver", hide: "Ocultar", url: "Link M3U",
+    smart: "Link Xtream detectado e preenchido.", smartUndo: "Usar M3U",
+    testPrompt: "Opcional: testar conexão antes de enviar", testBtn: "Testar servidor", testing: "Testando...",
+    adv: "Opções avançadas (nome, EPG, TMDB)", name: "Nome da lista (opcional)", namePh: "Minha lista",
+    epg: "EPG — XMLTV ou JSON (opcional)", epgHint: "Vazio = EPG nativo do Xtream.",
+    tmdb: "Token TMDB temporário (não salvo localmente)", tmdbHint: "Enviado só uma vez para a TV.",
+    remember: "Lembrar minha conexão",
+    rememberNote: "Opt-in: salva protocolo, servidor, usuário, senha e EPG no localStorage (não criptografado, só neste navegador). Códigos e sessões nunca são salvos.",
+    next: "Continuar", back: "Voltar", send: "Enviar para a TV", sending: "Enviando...",
+    waitTitle: "Enviado para a TV", waitBody: "Aguardando a TV ler os dados e iniciar a sessão autenticada.",
+    expTitle: "Código expirado", expBody: "O código venceu após 5 minutos. Abra Parear pelo Celular na TV para gerar outro.",
+    openDash: "Abrir painel da TV", retryNew: "Digitar novo código", sendAnother: "Editar / reenviar", copyLink: "Copiar link", copied: "Link copiado!",
+    dashSettings: "Conexão", reconnect: "Atualizar", connected: "Conectado", waitingTv: "Aguardando TV...",
+    profiles: "Perfis na TV", newProf: "Novo perfil", profPrompt: "Nome do novo perfil (máx. 4):",
+    quickLists: "Sua biblioteca", qCont: "Continuar", qFav: "Favoritos", qRec: "Recentes",
+    bFilmes: "Filmes", bSeries: "Séries", bCanais: "Ao Vivo", categories: "Categorias",
+    searchPh: "Buscar filmes, séries ou canais...", searchBtn: "Buscar",
+    kChUp: "Canal −", kChDown: "Canal +", newPlaylist: "Enviar outra lista", disconnect: "Desconectar",
+    playOnTv: "Tocar na TV", loading: "Carregando da TV...", empty: "Nada encontrado aqui.",
+    sentPlay: "Reproduzindo na TV: ", sessExpired: "Sessão expirada ou desconectada. Reconecte na TV.",
+    nHome: "Início", nBrowse: "Explorar", nSearch: "Buscar", nRemote: "Controle",
+    errCode: "Digite os 6 caracteres mostrados na TV.", errHost: "Informe um servidor válido.",
+    errUser: "Informe o usuário.", errPass: "Informe a senha.", errUrl: "Informe o link M3U.",
+    errEpg: "EPG deve começar com http:// ou https://.", errNet: "Falha de conexão. Tente novamente.",
+    okXt: "Conectado ({ms} ms)", okExp: " · até {d}", okCon: " · {a}/{m}", okM3u: "M3U válido ({ms} ms)",
+    badAuth: "Usuário ou senha recusados.", badM3u: "Respondeu (HTTP {s}), não parece M3U.",
+    badHttp: "Erro HTTP {s}.", badTimeout: "Tempo esgotado.", badReach: "Servidor inacessível."
   },
   es: {
-    asideTitle: "Cómo funciona",
-    step1: "En LibreTV en la TV, abre Ajustes → Vincular o Control por Celular.",
-    step2: "Escanea el código QR o escribe el código de 6 caracteres.",
-    step3: "Prueba tu servidor, envía la lista o busca una película para verla en la TV.",
-    asideQr: "Apunta la cámara del celular para abrir esta página ya conectada.",
-    sub: "Envía tu lista, prueba el servidor o elige una película para la TV.",
-    navPair: "Enviar Lista",
-    navRemote: "Control / Buscar",
-    chipLabel: "TV:",
-    edit: "Cambiar",
-    code: "Código de la TV (6 caracteres)",
-    shareLink: "Copiar enlace",
-    linkCopied: "¡Enlace copiado!",
-    host: "Servidor Xtream",
-    user: "Usuario",
-    pass: "Contraseña",
-    show: "Ver",
-    hide: "Ocultar",
-    paste: "Pegar",
-    url: "Enlace de la lista M3U / M3U8",
-    detectText: "Se detectó un enlace Xtream. ¿Usar modo Xtream para categorías y sinopsis?",
-    detectBtn: "Usar Xtream",
-    optTitle: "Opciones (nombre, EPG XMLTV/JSON y TMDB)",
-    name: "Nombre de la lista (opcional)",
-    namePh: "Mi lista",
-    epg: "Guía EPG — XMLTV (.xml) o JSON (opcional)",
-    epgHint: "Déjalo vacío para usar el EPG nativo de Xtream.",
-    tmdb: "Token de lectura de TMDB (opcional)",
-    tmdbHint: "Agrega sinopsis e imágenes de episodios en la TV.",
-    check: "Probar servidor",
-    checking: "Probando...",
-    send: "Enviar a la TV",
-    sending: "Enviando...",
-    doneTitle: "Lista enviada a la TV",
-    doneBody: "La TV lee los datos en segundos y los borra al instante.",
-    goRemote: "Buscar película / abrir control",
-    sendAnother: "Enviar otra lista",
-    copyLink: "Copiar enlace con este código",
-    remoteCode: "Código de la TV",
-    searchPh: "Buscar películas o canales...",
-    searchBtn: "Buscar",
-    searching: "Buscando en la TV...",
-    noResults: "No se encontraron títulos en la TV.",
-    playing: "Enviado a la TV: ",
-    tvOnline: "TV conectada",
-    tvHint: "Para buscar aquí, abre Control por Celular en tu TV (Ajustes → Control por Celular).",
-    back: "Atrás",
-    mute: "Silencio",
-    play: "Ver",
-    checkOkXt: "Conectado ({ms} ms)",
-    checkExp: " · vence {d}",
-    checkCon: " · conexiones {a}/{m}",
-    checkOkM3u: "Lista M3U válida ({ms} ms)",
-    checkBadAuth: "El servidor respondió, pero rechazó usuario o contraseña.",
-    checkBadM3u: "El enlace respondió (HTTP {s}), pero no parece una lista M3U.",
-    checkHttp: "El servidor devolvió error HTTP {s}.",
-    checkTimeout: "Tiempo agotado: el servidor no respondió.",
-    checkUnreach: "No se pudo conectar a esta dirección.",
-    errCode: "Ingresa los 6 caracteres mostrados en la TV.",
-    errHost: "Ingresa la dirección del servidor (ej.: miservidor.com:8080).",
-    errUser: "Requerido.",
-    errPass: "Requerido.",
-    errUrl: "Ingresa el enlace de la lista M3U.",
-    errEpg: "El enlace de EPG debe empezar con http:// o https://.",
-    errNet: "No se pudo conectar al servidor. Inténtalo de nuevo.",
-    errQuery: "Escribe al menos 2 letras para buscar.",
-    note: "Privacidad: los datos expiran en 5 min y se borran al instante cuando la TV los lee. Pruebas y búsquedas no guardan credenciales.",
-    open: "LibreTV es gratis, de código abierto y no proporciona contenido."
+    aside1: "Escribe o escanea el código de la TV", aside2: "Elige Xtream o M3U", aside3: "Prueba y envía a la TV",
+    asideQr: "Escanea para abrir conectado.",
+    trust: "Credenciales viajan por HTTPS, los códigos expiran en 5 min y se borran al leerse. El guardado local usa localStorage (no cifrado).",
+    pairChip: "TV:", edit: "Cambiar",
+    savedBadge: "Conexión guardada en este navegador", forget: "Olvidar conexión",
+    useSaved: "Usar guardada", editSaved: "Editar",
+    st1: "Código", st2: "Tipo", st3: "Enviar",
+    s1Title: "Código de la TV", s1Desc: "En LibreTV: Ajustes → Vincular con Celular.", s1Hint: "6 letras o números",
+    paste: "Pegar", scanQr: "Escanear QR de la TV", qrModal: "Apunta al QR en la TV", close: "Cerrar",
+    s2Title: "Tipo de lista", s2Desc: "Elige el formato de tu proveedor.",
+    xtDesc: "Categorías, portadas, series y catch-up", m3uDesc: "Enlace único .m3u o .m3u8",
+    s3Title: "Datos de la lista", s3Desc: "Pega un enlace Xtream completo si prefieres.",
+    host: "Servidor", user: "Usuario", pass: "Contraseña", show: "Ver", hide: "Ocultar", url: "Enlace M3U",
+    smart: "Enlace Xtream detectado y rellenado.", smartUndo: "Usar M3U",
+    testPrompt: "Opcional: probar conexión antes de enviar", testBtn: "Probar servidor", testing: "Probando...",
+    adv: "Opciones avanzadas (nombre, EPG, TMDB)", name: "Nombre (opcional)", namePh: "Mi lista",
+    epg: "EPG — XMLTV o JSON (opcional)", epgHint: "Vacío = EPG nativo de Xtream.",
+    tmdb: "Token TMDB temporal (no se guarda)", tmdbHint: "Enviado solo una vez a la TV.",
+    remember: "Recordar mi conexión",
+    rememberNote: "Opt-in: guarda protocolo, servidor, usuario, contraseña y EPG en localStorage (sin cifrado, solo en este navegador). Códigos y sesiones nunca se guardan.",
+    next: "Continuar", back: "Atrás", send: "Enviar a la TV", sending: "Enviando...",
+    waitTitle: "Enviado a la TV", waitBody: "Esperando que la TV lea los datos e inicie la sesión autenticada.",
+    expTitle: "Código expirado", expBody: "El código venció tras 5 minutos. Genera otro en tu TV.",
+    openDash: "Abrir panel de TV", retryNew: "Nuevo código", sendAnother: "Editar / reenviar", copyLink: "Copiar enlace", copied: "¡Copiado!",
+    dashSettings: "Conexión", reconnect: "Actualizar", connected: "Conectado", waitingTv: "Esperando TV...",
+    profiles: "Perfiles en la TV", newProf: "Nuevo perfil", profPrompt: "Nombre del nuevo perfil (máx. 4):",
+    quickLists: "Tu biblioteca", qCont: "Seguir viendo", qFav: "Favoritos", qRec: "Recientes",
+    bFilmes: "Películas", bSeries: "Series", bCanais: "En Vivo", categories: "Categorías",
+    searchPh: "Buscar películas, series o canales...", searchBtn: "Buscar",
+    kChUp: "Canal −", kChDown: "Canal +", newPlaylist: "Enviar otra lista", disconnect: "Desconectar",
+    playOnTv: "Ver en TV", loading: "Cargando desde la TV...", empty: "Sin resultados.",
+    sentPlay: "Reproduciendo en TV: ", sessExpired: "Sesión expirada o desconectada.",
+    nHome: "Inicio", nBrowse: "Explorar", nSearch: "Buscar", nRemote: "Control",
+    errCode: "Ingresa los 6 caracteres mostrados en la TV.", errHost: "Servidor inválido.",
+    errUser: "Ingresa el usuario.", errPass: "Ingresa la contraseña.", errUrl: "Ingresa el enlace M3U.",
+    errEpg: "EPG debe empezar con http:// o https://.", errNet: "Error de conexión.",
+    okXt: "Conectado ({ms} ms)", okExp: " · hasta {d}", okCon: " · {a}/{m}", okM3u: "M3U válido ({ms} ms)",
+    badAuth: "Usuario o contraseña rechazados.", badM3u: "Respondió (HTTP {s}), no parece M3U.",
+    badHttp: "Error HTTP {s}.", badTimeout: "Tiempo agotado.", badReach: "Servidor inaccesible."
   },
   en: {
-    asideTitle: "How it works",
-    step1: "In LibreTV on your TV, open Settings → Pair or Phone Remote.",
-    step2: "Scan the QR code on screen or enter the 6-character code.",
-    step3: "Test your server, send your playlist, or search a movie to play on TV.",
-    asideQr: "Scan with your phone camera to open this page pre-paired.",
-    sub: "Send your playlist, test your server, or pick a movie to play on TV.",
-    navPair: "Send Playlist",
-    navRemote: "Remote / Search",
-    chipLabel: "TV:",
-    edit: "Change",
-    code: "TV Code (6 characters)",
-    shareLink: "Copy link",
-    linkCopied: "Link copied!",
-    host: "Xtream Server",
-    user: "Username",
-    pass: "Password",
-    show: "Show",
-    hide: "Hide",
-    paste: "Paste",
-    url: "M3U / M3U8 Playlist URL",
-    detectText: "Xtream link detected. Switch to Xtream mode for categories and metadata?",
-    detectBtn: "Use Xtream",
-    optTitle: "Options (name, XMLTV/JSON EPG & TMDB)",
-    name: "Playlist name (optional)",
-    namePh: "My Playlist",
-    epg: "EPG Guide — XMLTV (.xml) or JSON (optional)",
-    epgHint: "Leave blank to use your Xtream server's built-in EPG.",
-    tmdb: "TMDB read access token (optional)",
-    tmdbHint: "Adds synopses and episode stills on the TV.",
-    check: "Test server",
-    checking: "Testing...",
-    send: "Send to TV",
-    sending: "Sending...",
-    doneTitle: "Playlist sent to TV",
-    doneBody: "Your TV reads these details in seconds and deletes them immediately.",
-    goRemote: "Pick a movie / open remote",
-    sendAnother: "Send another playlist",
-    copyLink: "Copy link with this code",
-    remoteCode: "TV Code",
-    searchPh: "Search movies or channels...",
-    searchBtn: "Search",
-    searching: "Searching on TV...",
-    noResults: "No matching titles found on TV.",
-    playing: "Sent to TV: ",
-    tvOnline: "TV connected",
-    tvHint: "To search your library here, open Phone Remote on your TV (Settings → Phone Remote).",
-    back: "Back",
-    mute: "Mute",
-    play: "Play",
-    checkOkXt: "Connected ({ms} ms)",
-    checkExp: " · expires {d}",
-    checkCon: " · connections {a}/{m}",
-    checkOkM3u: "Valid M3U playlist ({ms} ms)",
-    checkBadAuth: "Server reachable, but username or password was rejected.",
-    checkBadM3u: "Link responded (HTTP {s}), but does not look like an M3U playlist.",
-    checkHttp: "Server returned HTTP {s}.",
-    checkTimeout: "Timed out — server did not respond.",
-    checkUnreach: "Could not reach this address.",
-    errCode: "Enter the 6 characters shown on your TV.",
-    errHost: "Enter a server address (e.g. provider.example:8080).",
-    errUser: "Required.",
-    errPass: "Required.",
-    errUrl: "Enter an M3U playlist link.",
-    errEpg: "EPG URL must start with http:// or https://.",
-    errNet: "Could not reach the server. Please try again.",
-    errQuery: "Type at least 2 characters to search.",
-    note: "Privacy: pairing details expire in 5 min and delete on first TV read. Checks and searches never save credentials.",
-    open: "LibreTV is free, open source, and provides no content."
+    aside1: "Enter or scan TV pairing code", aside2: "Choose Xtream or M3U", aside3: "Test and send to TV",
+    asideQr: "Scan to open pre-paired.",
+    trust: "Credentials travel over HTTPS, pairing codes expire in 5 min and delete on first read. Saving locally uses unencrypted browser localStorage.",
+    pairChip: "TV:", edit: "Change",
+    savedBadge: "Saved connection in this browser", forget: "Forget connection",
+    useSaved: "Use saved", editSaved: "Edit",
+    st1: "Code", st2: "Type", st3: "Send",
+    s1Title: "Enter TV code", s1Desc: "In LibreTV: Settings → Pair from Phone.", s1Hint: "6 letters or numbers",
+    paste: "Paste", scanQr: "Scan QR code on TV", qrModal: "Point camera at the QR code on TV", close: "Close",
+    s2Title: "Playlist type", s2Desc: "Select the format from your provider.",
+    xtDesc: "Categories, posters, series & catch-up", m3uDesc: "Single .m3u or .m3u8 link",
+    s3Title: "Connection details", s3Desc: "Paste a full Xtream URL to auto-fill everything.",
+    host: "Server", user: "Username", pass: "Password", show: "Show", hide: "Hide", url: "M3U URL",
+    smart: "Xtream URL detected and filled.", smartUndo: "Use M3U",
+    testPrompt: "Optional: test before sending", testBtn: "Test server", testing: "Testing...",
+    adv: "Advanced (name, EPG, TMDB)", name: "Playlist name (optional)", namePh: "My Playlist",
+    epg: "EPG — XMLTV or JSON (optional)", epgHint: "Blank = built-in Xtream EPG.",
+    tmdb: "Temporary TMDB token (never saved)", tmdbHint: "Sent once to the TV only.",
+    remember: "Remember my connection",
+    rememberNote: "Opt-in: stores protocol, server, username, password & EPG in unencrypted localStorage isolated to this browser/origin. Pairing codes and session tokens are never stored.",
+    next: "Continue", back: "Back", send: "Send to TV", sending: "Sending...",
+    waitTitle: "Sent to TV", waitBody: "Waiting for your TV to read the playlist and open your authenticated session.",
+    expTitle: "Code expired", expBody: "This 5-minute code expired. Open Pair from Phone on your TV for a fresh code.",
+    openDash: "Open TV dashboard", retryNew: "Enter new code", sendAnother: "Edit / resend", copyLink: "Copy link", copied: "Copied!",
+    dashSettings: "Connection", reconnect: "Refresh", connected: "Connected", waitingTv: "Waiting for TV...",
+    profiles: "TV Profiles", newProf: "New profile", profPrompt: "New profile name (max 4):",
+    quickLists: "Your library", qCont: "Continue", qFav: "Favorites", qRec: "Recent",
+    bFilmes: "Movies", bSeries: "Series", bCanais: "Live TV", categories: "Categories",
+    searchPh: "Search movies, series or live TV...", searchBtn: "Search",
+    kChUp: "Ch −", kChDown: "Ch +", newPlaylist: "Send another playlist", disconnect: "Disconnect",
+    playOnTv: "Play on TV", loading: "Loading from TV...", empty: "Nothing found here.",
+    sentPlay: "Playing on TV: ", sessExpired: "Session expired or disconnected.",
+    nHome: "Home", nBrowse: "Browse", nSearch: "Search", nRemote: "Remote",
+    errCode: "Enter the 6 characters shown on your TV.", errHost: "Enter a valid server.",
+    errUser: "Enter your username.", errPass: "Enter your password.", errUrl: "Enter an M3U link.",
+    errEpg: "EPG must start with http:// or https://.", errNet: "Connection failed.",
+    okXt: "Connected ({ms} ms)", okExp: " · exp {d}", okCon: " · {a}/{m}", okM3u: "Valid M3U ({ms} ms)",
+    badAuth: "Username or password rejected.", badM3u: "Responded (HTTP {s}), not M3U.",
+    badHttp: "HTTP {s} error.", badTimeout: "Timed out.", badReach: "Server unreachable."
   }
 };
 
 const $ = (id) => document.getElementById(id);
-let lang = (navigator.language || "en").toLowerCase().startsWith("pt")
-  ? "pt"
-  : (navigator.language || "en").toLowerCase().startsWith("es")
-    ? "es"
-    : "en";
-let mode = "xtream";
-let nav = "pair";
-let detectedXtream = null;
-let lastSentCode = "";
-let countdownTimer = null;
-let sending = false;
-let checking = false;
-let sessionTimer = null;
-let qrPaired = false;
+const S = {
+  lang: (navigator.language || "en").toLowerCase().startsWith("pt") ? "pt" : (navigator.language || "en").toLowerCase().startsWith("es") ? "es" : "en",
+  screen: "pair", // "pair" | "dash"
+  step: 1,
+  mode: "xtream",
+  tab: "Home",
+  browseSec: "filmes",
+  quickSec: "continue",
+  pairCode: "",
+  sessionToken: "", // Memory only — NEVER stored in localStorage!
+  qrPaired: false,
+  sending: false,
+  checking: false,
+  expired: false,
+  lastM3u: "",
+  countdown: null,
+  pollTimer: null,
+  sessionData: null,
+  lastProfileId: "",
+  qrStream: null,
+  qrRaf: null,
+  detailItem: null,
+};
 
-function formatCode(raw) {
-  const clean = String(raw || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 6);
-  return clean.length > 3 ? clean.slice(0, 3) + "-" + clean.slice(3) : clean;
+function readJson(k) {
+  try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch { return null; }
 }
-function cleanCode(raw) {
-  return String(raw || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+function writeJson(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
 }
-function activeCode() {
-  const c = cleanCode($("code").value || $("remoteCode").value || lastSentCode);
-  return c.length === 6 ? c : "";
+function savePrefs() {
+  writeJson(PREF_KEY, { lang: S.lang, lastProfileId: S.lastProfileId });
 }
-function splitProto(raw, selectEl) {
-  const trimmed = String(raw || "").trim();
-  const low = trimmed.toLowerCase();
-  if (low.startsWith("https://")) {
-    selectEl.value = "https://";
-    return trimmed.slice(8);
-  }
-  if (low.startsWith("http://")) {
-    selectEl.value = "http://";
-    return trimmed.slice(7);
-  }
-  return trimmed;
+function saveConnectionIfOptIn() {
+  if (!$("chkRemember").checked) return;
+  // Never store pairing codes, session tokens, or temporary TMDB tokens.
+  writeJson(CONN_KEY, {
+    mode: S.mode,
+    hostProto: $("hostProto").value,
+    host: $("host").value.trim(),
+    user: $("user").value.trim(),
+    pass: $("pass").value,
+    urlProto: $("urlProto").value,
+    url: $("url").value.trim(),
+    name: $("name").value.trim(),
+    epg: $("epg").value.trim(),
+    savedAt: new Date().toISOString().slice(0, 10),
+  });
 }
-function fullUrl(inputEl, selectEl) {
-  const val = splitProto(inputEl.value, selectEl);
-  if (!val) return "";
-  return selectEl.value + val;
+function applySavedConnection(saved) {
+  if (!saved) return;
+  setMode(saved.mode === "m3u" ? "m3u" : "xtream");
+  if (saved.hostProto) $("hostProto").value = saved.hostProto;
+  if (saved.host) $("host").value = saved.host;
+  if (saved.user) $("user").value = saved.user;
+  if (saved.pass) $("pass").value = saved.pass;
+  if (saved.urlProto) $("urlProto").value = saved.urlProto;
+  if (saved.url) $("url").value = saved.url;
+  if (saved.name) $("name").value = saved.name;
+  if (saved.epg) $("epg").value = saved.epg;
+  $("chkRemember").checked = true;
 }
-function isHttpUrl(val) {
+function renderSavedCard() {
+  const saved = readJson(CONN_KEY);
+  const show = saved && S.screen === "pair" && $("waitingView").classList.contains("hidden");
+  $("savedCard").classList.toggle("hidden", !show);
+  if (!show) return;
+  const label = saved.mode === "m3u"
+    ? "M3U · " + (saved.url || "").slice(0, 42)
+    : "Xtream · " + (saved.host || "") + (saved.user ? " (" + saved.user + ")" : "");
+  $("savedMeta").textContent = saved.name ? saved.name + " — " + label : label;
+}
+function forgetConnection() {
+  try { localStorage.removeItem(CONN_KEY); } catch {}
+  $("chkRemember").checked = false;
+  ["host", "user", "pass", "url", "name", "epg"].forEach((id) => ($(id).value = ""));
+  renderSavedCard();
+  resetTest();
+}
+
+function cleanCode(r) { return String(r || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 6); }
+function fmtCode(r) { const c = cleanCode(r); return c.length > 3 ? c.slice(0, 3) + "-" + c.slice(3) : c; }
+function fmtTime(sec) {
+  const s = Math.max(0, parseInt(sec || 0, 10) || 0);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + String(x).padStart(2, "0") : m + ":" + String(x).padStart(2, "0");
+}
+function splitProto(raw, sel) {
+  const t = String(raw || "").trim(), l = t.toLowerCase();
+  if (l.startsWith("https://")) { sel.value = "https://"; return t.slice(8); }
+  if (l.startsWith("http://")) { sel.value = "http://"; return t.slice(7); }
+  return t;
+}
+function fullUrl(inp, sel) { const v = splitProto(inp.value, sel); return v ? sel.value + v : ""; }
+function isHttpUrl(v) { try { const u = new URL(v); return (u.protocol === "http:" || u.protocol === "https:") && Boolean(u.hostname); } catch { return false; } }
+function parseXtream(v) {
   try {
-    const u = new URL(val);
-    return (u.protocol === "http:" || u.protocol === "https:") && Boolean(u.hostname);
-  } catch {
-    return false;
-  }
-}
-function detectXtreamFromM3U(val) {
-  try {
-    const u = new URL(val);
-    const user = u.searchParams.get("username");
-    const pass = u.searchParams.get("password");
-    if ((u.protocol === "http:" || u.protocol === "https:") && user && pass) {
-      return { proto: u.protocol + "//", host: u.host, user, pass };
-    }
+    const u = new URL(v);
+    const user = u.searchParams.get("username"), pass = u.searchParams.get("password");
+    if ((u.protocol === "http:" || u.protocol === "https:") && user && pass) return { proto: u.protocol + "//", host: u.host, user, pass };
   } catch {}
   return null;
 }
-function setMsg(id, text, kind) {
-  const el = $(id);
-  el.textContent = text || "";
-  el.className = "msg" + (kind ? " " + kind : "");
+function setAlert(id, text, kind) {
+  const el = $(id); el.textContent = text || ""; el.className = "alert" + (kind ? " " + kind : "");
 }
-function clearErrors() {
+function clearErrs() {
   ["errCode", "errHost", "errUser", "errPass", "errUrl", "errEpg"].forEach((id) => ($(id).textContent = ""));
-  ["code", "host", "user", "pass", "url", "epg"].forEach((id) => $(id).classList.remove("invalid"));
-  setMsg("msg", "", "");
+  ["rowHost", "rowUser", "rowPass", "rowUrl", "rowEpg"].forEach((id) => $(id).classList.remove("invalid"));
+  $("codeWrap").classList.remove("invalid");
+  setAlert("sendAlert", "", "");
 }
-function setFieldErr(fieldId, errId, text) {
-  $(fieldId).classList.add("invalid");
-  $(errId).textContent = text;
+function resetTest() {
+  $("testStrip").className = "test-strip";
+  $("testMsg").textContent = T[S.lang].testPrompt;
+  $("btnCheck").textContent = T[S.lang].testBtn;
+  $("btnCheck").disabled = false;
 }
-function syncCodeChip() {
+
+function renderSlots() {
   const c = cleanCode($("code").value);
-  if (qrPaired && c.length === 6) {
-    $("codeChip").classList.remove("hidden");
-    $("chipCode").textContent = formatCode(c);
-    $("codeField").classList.add("hidden");
-    $("remoteCodeWrap").classList.add("hidden");
-    $("remoteCode").value = formatCode(c);
-    $("asideQr").src = "/api/qr?code=" + c;
-  } else {
-    $("codeChip").classList.add("hidden");
-    $("codeField").classList.remove("hidden");
-    $("remoteCodeWrap").classList.remove("hidden");
-    if (c.length === 6) $("asideQr").src = "/api/qr?code=" + c;
-  }
+  document.querySelectorAll("#codeWrap .slot").forEach((el, i) => {
+    const ch = c[i] || "";
+    el.textContent = ch;
+    el.classList.toggle("filled", Boolean(ch));
+    el.classList.toggle("cur", i === Math.min(c.length, 5));
+  });
+  if (c.length === 6) $("asideQr").src = "/api/qr?code=" + c;
 }
-function setLang(l) {
-  lang = l;
-  document.documentElement.lang = l === "pt" ? "pt-BR" : l;
-  ["pt", "es", "en"].forEach((k) => $("l-" + k).classList.toggle("on", k === l));
-  const d = T[l];
-  $("tAsideTitle").textContent = d.asideTitle;
-  $("tStep1").textContent = d.step1;
-  $("tStep2").textContent = d.step2;
-  $("tStep3").textContent = d.step3;
-  $("tAsideQr").textContent = d.asideQr;
-  $("tSub").textContent = d.sub;
-  $("nav-pair").textContent = d.navPair;
-  $("nav-remote").textContent = d.navRemote;
-  $("tChipLabel").textContent = d.chipLabel;
-  $("btnEditCode").textContent = d.edit;
-  $("tCode").textContent = d.code;
-  $("btnShareLink").textContent = d.shareLink;
-  $("tHost").textContent = d.host;
-  $("tUser").textContent = d.user;
-  $("tPass").textContent = d.pass;
-  $("btnTogglePass").textContent = $("pass").type === "password" ? d.show : d.hide;
-  $("btnPasteHost").textContent = d.paste;
-  $("btnPasteUrl").textContent = d.paste;
-  $("tUrl").textContent = d.url;
-  $("tDetectText").textContent = d.detectText;
-  $("btnConvertXtream").textContent = d.detectBtn;
-  $("tOptTitle").textContent = d.optTitle;
-  $("tName").textContent = d.name;
+
+function syncLang() {
+  const d = T[S.lang];
+  document.documentElement.lang = S.lang === "pt" ? "pt-BR" : S.lang;
+  ["pt", "es", "en"].forEach((k) => $("l-" + k).classList.toggle("on", k === S.lang));
+  const map = {
+    tAside1: d.aside1, tAside2: d.aside2, tAside3: d.aside3, tAsideQr: d.asideQr, tAsideTrust: d.trust, tTrust: d.trust,
+    tPairChip: d.pairChip, btnEditPairCode: d.edit, tSavedBadge: d.savedBadge, btnForget: d.forget,
+    btnUseSaved: d.useSaved, btnEditSaved: d.editSaved, tSt1: d.st1, tSt2: d.st2, tSt3: d.st3,
+    tS1Title: d.s1Title, tS1Desc: d.s1Desc, tS1Hint: d.s1Hint, btnPasteCode: d.paste, tScanQr: d.scanQr,
+    tQrModal: d.qrModal, btnCloseQr: d.close, tS2Title: d.s2Title, tS2Desc: d.s2Desc,
+    tXtDesc: d.xtDesc, tM3uDesc: d.m3uDesc, tS3Title: d.s3Title, tS3Desc: d.s3Desc,
+    tHost: d.host, tUser: d.user, tPass: d.pass, btnPasteHost: d.paste, btnPasteUrl: d.paste,
+    tUrl: d.url, tSmart: d.smart, btnSmartUndo: d.smartUndo, tAdv: d.adv, tName: d.name,
+    tEpg: d.epg, tEpgHint: d.epgHint, tTmdb: d.tmdb, tTmdbHint: d.tmdbHint,
+    tRemember: d.remember, tRememberNote: d.rememberNote, btnBack: d.back,
+    btnWaitOpenDash: d.openDash, btnWaitCopy: d.copyLink, btnDashSettings: d.dashSettings,
+    btnReconnect: d.reconnect, tProfiles: d.profiles, tQuickLists: d.quickLists,
+    qContinue: d.qCont, qFavorites: d.qFav, qRecents: d.qRec,
+    bFilmes: d.bFilmes, bSeries: d.bSeries, bCanais: d.bCanais, btnCatBack: "← " + d.categories,
+    btnSearch: d.searchBtn, kBack: d.back, kChUp: d.kChUp, kChDown: d.kChDown,
+    btnNewPlaylist: d.newPlaylist, btnDisconnect: d.disconnect, dtPlayBtn: d.playOnTv, dtCloseBtn: d.close,
+    nHome: d.nHome, nBrowse: d.nBrowse, nSearch: d.nSearch, nRemote: d.nRemote,
+  };
+  for (const k in map) if ($(k)) $(k).textContent = map[k];
   $("name").placeholder = d.namePh;
-  $("tEpg").textContent = d.epg;
-  $("tEpgHint").textContent = d.epgHint;
-  $("tTmdb").textContent = d.tmdb;
-  $("tTmdbHint").textContent = d.tmdbHint;
-  $("btnCheck").textContent = checking ? d.checking : d.check;
-  $("btnSend").textContent = sending ? d.sending : d.send;
-  $("tDoneTitle").textContent = d.doneTitle;
-  $("tDoneBody").textContent = d.doneBody;
-  $("btnGoRemote").textContent = d.goRemote;
-  $("btnSendAnother").textContent = d.sendAnother;
-  $("btnCopyAgain").textContent = d.copyLink;
-  $("tRemoteCode").textContent = d.remoteCode;
   $("searchQuery").placeholder = d.searchPh;
-  $("btnSearch").textContent = d.searchBtn;
-  $("kBack").textContent = d.back;
-  $("kMute").textContent = d.mute;
-  $("tNote").textContent = d.note;
-  $("tOpen").textContent = d.open;
-  if (!$("remoteStatus").dataset.online) $("remoteStatus").textContent = d.tvHint;
+  $("btnTogglePass").textContent = $("pass").type === "password" ? d.show : d.hide;
+  if (!S.checking && $("testStrip").className === "test-strip") resetTest();
+  syncWaitText();
+  syncDock();
 }
-function setMode(m) {
-  mode = m;
-  const isXt = m === "xtream";
-  $("m-xtream").classList.toggle("on", isXt);
-  $("m-xtream").setAttribute("aria-selected", String(isXt));
-  $("m-m3u").classList.toggle("on", !isXt);
-  $("m-m3u").setAttribute("aria-selected", String(!isXt));
-  $("f-xtream").classList.toggle("hidden", !isXt);
-  $("f-m3u").classList.toggle("hidden", isXt);
-  $("checkBox").classList.add("hidden");
-  clearErrors();
-}
-function setNav(n) {
-  nav = n;
-  const isPair = n === "pair";
-  $("nav-pair").classList.toggle("on", isPair);
-  $("nav-pair").setAttribute("aria-selected", String(isPair));
-  $("nav-remote").classList.toggle("on", !isPair);
-  $("nav-remote").setAttribute("aria-selected", String(!isPair));
-  $("formPanel").classList.toggle("hidden", !isPair || !$("donePanel").classList.contains("hidden"));
-  $("remotePanel").classList.toggle("hidden", isPair);
-  if (!isPair) {
-    $("donePanel").classList.add("hidden");
-    const c = activeCode();
-    if (c) $("remoteCode").value = formatCode(c);
-    pollSession();
+
+function syncWaitText() {
+  const d = T[S.lang];
+  if (S.expired) {
+    $("waitIcon").textContent = "!"; $("waitIcon").className = "state-icon warn";
+    $("tWaitTitle").textContent = d.expTitle; $("tWaitBody").textContent = d.expBody;
+    $("timerBox").classList.add("expired"); $("btnWaitRetry").textContent = d.retryNew;
+    $("btnWaitOpenDash").classList.add("hidden");
+  } else {
+    $("waitIcon").textContent = "✓"; $("waitIcon").className = "state-icon ok";
+    $("tWaitTitle").textContent = d.waitTitle; $("tWaitBody").textContent = d.waitBody;
+    $("timerBox").classList.remove("expired"); $("btnWaitRetry").textContent = d.sendAnother;
+    $("btnWaitOpenDash").classList.toggle("hidden", !S.sessionToken);
   }
 }
-function startCountdown(seconds) {
-  if (countdownTimer) clearInterval(countdownTimer);
-  let left = seconds;
+
+function setMode(m) {
+  S.mode = m;
+  const x = m === "xtream";
+  $("typeXtream").classList.toggle("on", x); $("typeXtream").setAttribute("aria-checked", String(x));
+  $("typeM3u").classList.toggle("on", !x); $("typeM3u").setAttribute("aria-checked", String(!x));
+  $("xtreamFields").classList.toggle("hidden", !x); $("m3uFields").classList.toggle("hidden", x);
+  resetTest(); clearErrs();
+}
+
+function setStep(n) {
+  S.step = n;
+  const waiting = !$("waitingView").classList.contains("hidden");
+  $("stepper").classList.toggle("hidden", waiting);
+  [1, 2, 3].forEach((k) => {
+    $("step" + k).classList.toggle("hidden", waiting || k !== n);
+    const b = $("st" + k);
+    b.classList.toggle("active", k === n);
+    b.classList.toggle("done", k < n);
+    b.disabled = k > 1 && cleanCode($("code").value).length !== 6;
+  });
+  document.querySelectorAll("#asideSteps li").forEach((li) => {
+    const k = Number(li.dataset.step);
+    li.classList.toggle("active", k === n);
+    li.classList.toggle("done", k < n || waiting);
+  });
+  const c = cleanCode($("code").value);
+  $("pairChip").classList.toggle("hidden", !(S.screen === "pair" && !waiting && c.length === 6 && (n > 1 || S.qrPaired)));
+  if (c.length === 6) $("pairChipCode").textContent = fmtCode(c);
+  renderSavedCard();
+  syncDock();
+}
+
+function syncDock() {
+  const d = T[S.lang];
+  const isPair = S.screen === "pair";
+  const waiting = !$("waitingView").classList.contains("hidden");
+  $("ctaRow").classList.toggle("hidden", !isPair || waiting);
+  $("appNav").classList.toggle("hidden", isPair);
+  if (isPair && !waiting) {
+    $("btnBack").classList.toggle("hidden", S.step <= 1);
+    $("ctaRow").classList.toggle("single", S.step <= 1);
+    $("btnNext").disabled = S.sending;
+    $("btnNext").innerHTML = S.step === 3
+      ? (S.sending ? '<span class="spinner"></span><span>' + d.sending + "</span>" : d.send)
+      : d.next;
+  }
+}
+
+function setScreen(scr) {
+  S.screen = scr;
+  $("pairView").classList.toggle("hidden", scr !== "pair");
+  $("dashView").classList.toggle("hidden", scr !== "dash");
+  if (scr === "dash") {
+    startSessionPoll();
+    if (S.tab === "Home") loadQuickList(S.quickSec);
+    else if (S.tab === "Browse") loadBrowseCategories(S.browseSec);
+  } else {
+    stopSessionPoll();
+    renderSavedCard();
+  }
+  syncDock();
+}
+
+function setDashTab(tab) {
+  S.tab = tab;
+  ["Home", "Browse", "Search", "Remote"].forEach((t) => $("tab" + t).classList.toggle("hidden", t !== tab));
+  document.querySelectorAll("#appNav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  if (tab === "Home") loadQuickList(S.quickSec);
+  if (tab === "Browse" && $("catList").children.length === 0) loadBrowseCategories(S.browseSec);
+}
+
+function startCountdown(sec) {
+  if (S.countdown) clearInterval(S.countdown);
+  S.expired = false; syncWaitText();
+  let left = sec;
   const draw = () => {
-    const m = String(Math.floor(left / 60)).padStart(2, "0");
-    const s = String(left % 60).padStart(2, "0");
-    $("doneTimer").textContent = m + ":" + s;
+    $("waitTimer").textContent = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
   };
   draw();
-  countdownTimer = setInterval(() => {
-    left = Math.max(0, left - 1);
-    draw();
-    if (left === 0) {
-      clearInterval(countdownTimer);
-      countdownTimer = null;
-    }
+  S.countdown = setInterval(() => {
+    left = Math.max(0, left - 1); draw();
+    if (left === 0) { clearInterval(S.countdown); S.countdown = null; S.expired = true; syncWaitText(); }
   }, 1000);
 }
-async function copyPairLink(codeStr, targetMsgId) {
-  const c = cleanCode(codeStr);
-  const link = c.length === 6 ? location.origin + "/?code=" + c : location.origin + "/";
-  try {
-    await navigator.clipboard.writeText(link);
-    setMsg(targetMsgId, T[lang].linkCopied, "ok");
-  } catch {
-    setMsg(targetMsgId, link, "");
-  }
+
+function applySmart(raw, fromM3u) {
+  const p = parseXtream(raw);
+  if (!p) return false;
+  if (fromM3u) S.lastM3u = raw;
+  $("hostProto").value = p.proto; $("host").value = p.host; $("user").value = p.user; $("pass").value = p.pass;
+  setMode("xtream");
+  $("btnSmartUndo").classList.toggle("hidden", !fromM3u);
+  $("smartToast").classList.remove("hidden");
+  return true;
 }
-async function pollSession() {
-  const c = activeCode();
-  const d = T[lang];
-  if (!c) {
-    $("chipLive").classList.add("hidden");
-    $("remoteStatus").dataset.online = "";
-    $("remoteStatus").textContent = d.tvHint;
-    return;
-  }
-  try {
-    const r = await fetch("/api/session/" + c);
-    if (r.status === 200) {
-      const s = await r.json();
-      $("chipLive").classList.remove("hidden");
-      $("remoteStatus").dataset.online = "1";
-      const parts = [d.tvOnline];
-      if (s.filmes > 0) parts.push(s.filmes + " VOD");
-      if (s.series > 0) parts.push(s.series + " Series");
-      if (s.canais > 0) parts.push(s.canais + " Live");
-      $("remoteStatus").textContent = parts.join(" · ");
-      return;
-    }
-  } catch {}
-  $("chipLive").classList.add("hidden");
-  $("remoteStatus").dataset.online = "";
-  $("remoteStatus").textContent = d.tvHint;
-}
-function renderCheckError(data) {
-  const d = T[lang];
-  const e = data && data.error;
-  if (e === "auth_failed") return d.checkBadAuth;
-  if (e === "not_m3u") return d.checkBadM3u.replace("{s}", String(data.status || "?"));
-  if (e === "http_error") return d.checkHttp.replace("{s}", String(data.status || "?"));
-  if (e === "timeout") return d.checkTimeout;
-  if (e === "invalid_url" || e === "blocked_host") return mode === "xtream" ? d.errHost : d.errUrl;
-  return d.checkUnreach;
-}
+
 async function runCheck() {
-  if (checking) return;
-  clearErrors();
-  const d = T[lang];
+  if (S.checking) return;
+  clearErrs();
+  const d = T[S.lang];
   let payload;
-  if (mode === "xtream") {
+  if (S.mode === "xtream") {
     const host = fullUrl($("host"), $("hostProto")).replace(/\\/+$/, "");
-    const user = $("user").value.trim();
-    const pass = $("pass").value.trim();
-    if (!isHttpUrl(host)) { setFieldErr("host", "errHost", d.errHost); return; }
-    if (!user) { setFieldErr("user", "errUser", d.errUser); return; }
-    if (!pass) { setFieldErr("pass", "errPass", d.errPass); return; }
-    payload = { mode, host, user, pass };
+    const user = $("user").value.trim(), pass = $("pass").value.trim();
+    if (!isHttpUrl(host)) { $("rowHost").classList.add("invalid"); $("errHost").textContent = d.errHost; return; }
+    if (!user) { $("rowUser").classList.add("invalid"); $("errUser").textContent = d.errUser; return; }
+    if (!pass) { $("rowPass").classList.add("invalid"); $("errPass").textContent = d.errPass; return; }
+    payload = { mode: "xtream", host, user, pass };
   } else {
-    const m3uUrl = fullUrl($("url"), $("urlProto"));
-    if (!isHttpUrl(m3uUrl)) { setFieldErr("url", "errUrl", d.errUrl); return; }
-    payload = { mode, url: m3uUrl };
+    const u = fullUrl($("url"), $("urlProto"));
+    if (!isHttpUrl(u)) { $("rowUrl").classList.add("invalid"); $("errUrl").textContent = d.errUrl; return; }
+    payload = { mode: "m3u", url: u };
   }
-  checking = true;
-  $("btnCheck").disabled = true;
-  $("btnCheck").textContent = d.checking;
-  const box = $("checkBox");
-  box.classList.add("hidden");
+  S.checking = true; $("btnCheck").disabled = true; $("btnCheck").textContent = d.testing;
+  $("testStrip").className = "test-strip";
+  $("testMsg").innerHTML = '<span class="spinner light" style="display:inline-block;vertical-align:-3px;margin-right:8px"></span>' + d.testing;
   try {
-    const r = await fetch("/api/check", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    const r = await fetch("/api/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     const j = await r.json().catch(() => ({}));
-    box.classList.remove("hidden", "ok", "err");
     if (j.ok) {
-      box.classList.add("ok");
-      let txt = mode === "xtream"
-        ? d.checkOkXt.replace("{ms}", String(j.latencyMs || 0))
-        : d.checkOkM3u.replace("{ms}", String(j.latencyMs || 0));
-      if (j.expDate) txt += d.checkExp.replace("{d}", j.expDate);
-      if (j.maxCons) txt += d.checkCon.replace("{a}", j.activeCons || "0").replace("{m}", j.maxCons);
-      box.textContent = "✓ " + txt;
+      $("testStrip").className = "test-strip ok";
+      let msg = S.mode === "xtream" ? d.okXt.replace("{ms}", String(j.latencyMs || 0)) : d.okM3u.replace("{ms}", String(j.latencyMs || 0));
+      if (j.expDate) msg += d.okExp.replace("{d}", j.expDate);
+      if (j.maxCons) msg += d.okCon.replace("{a}", j.activeCons || "0").replace("{m}", j.maxCons);
+      $("testMsg").textContent = "✓ " + msg;
     } else {
-      box.classList.add("err");
-      box.textContent = "✗ " + renderCheckError(j);
+      $("testStrip").className = "test-strip err";
+      const e = j.error;
+      $("testMsg").textContent = "✗ " + (e === "auth_failed" ? d.badAuth : e === "not_m3u" ? d.badM3u.replace("{s}", String(j.status || "?")) : e === "http_error" ? d.badHttp.replace("{s}", String(j.status || "?")) : e === "timeout" ? d.badTimeout : d.badReach);
     }
   } catch {
-    box.classList.remove("hidden", "ok");
-    box.classList.add("err");
-    box.textContent = "✗ " + d.checkUnreach;
+    $("testStrip").className = "test-strip err"; $("testMsg").textContent = "✗ " + d.badReach;
   } finally {
-    checking = false;
-    $("btnCheck").disabled = false;
-    $("btnCheck").textContent = T[lang].check;
+    S.checking = false; $("btnCheck").disabled = false; $("btnCheck").textContent = T[S.lang].testBtn;
   }
+}
+
+async function submitPair() {
+  if (S.sending) return;
+  clearErrs();
+  const d = T[S.lang];
+  const c = cleanCode($("code").value);
+  if (c.length !== 6) { setStep(1); $("codeWrap").classList.add("invalid"); $("errCode").textContent = d.errCode; return; }
+  const epgVal = $("epg").value.trim();
+  if (epgVal && !isHttpUrl(epgVal)) { $("advDetails").open = true; $("rowEpg").classList.add("invalid"); $("errEpg").textContent = d.errEpg; return; }
+  let payload;
+  if (S.mode === "xtream") {
+    const host = fullUrl($("host"), $("hostProto")).replace(/\\/+$/, "");
+    const user = $("user").value.trim(), pass = $("pass").value.trim();
+    if (!isHttpUrl(host)) { $("rowHost").classList.add("invalid"); $("errHost").textContent = d.errHost; return; }
+    if (!user) { $("rowUser").classList.add("invalid"); $("errUser").textContent = d.errUser; return; }
+    if (!pass) { $("rowPass").classList.add("invalid"); $("errPass").textContent = d.errPass; return; }
+    payload = { mode: "xtream", name: $("name").value.trim(), host, user, pass, epgUrl: epgVal, tmdbToken: $("tmdbToken").value.trim() };
+  } else {
+    const u = fullUrl($("url"), $("urlProto"));
+    if (!isHttpUrl(u)) { $("rowUrl").classList.add("invalid"); $("errUrl").textContent = d.errUrl; return; }
+    payload = { mode: "m3u", name: $("name").value.trim(), url: u, epgUrl: epgVal, tmdbToken: $("tmdbToken").value.trim() };
+  }
+  saveConnectionIfOptIn();
+  S.sending = true; syncDock();
+  try {
+    const r = await fetch("/api/pair/" + c, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { setAlert("sendAlert", j.error || d.errNet, "err"); return; }
+    S.pairCode = c;
+    S.sessionToken = j.companionToken || "";
+    $("waitCode").textContent = fmtCode(c);
+    $("waitingView").classList.remove("hidden");
+    setStep(3);
+    startCountdown(j.ttlSeconds || 300);
+    // Watch for TV to read payload and become active, then transition straight into dashboard.
+    startSessionPoll(true);
+  } catch {
+    setAlert("sendAlert", d.errNet, "err");
+  } finally {
+    S.sending = false; syncDock();
+  }
+}
+
+/* Authenticated Companion API helpers */
+function authHeaders() {
+  return { "Content-Type": "application/json", "X-Companion-Token": S.sessionToken };
 }
 async function sendCmd(cmd) {
-  const c = activeCode();
-  if (!c) { setMsg("remoteMsg", T[lang].errCode, "err"); return false; }
-  const r = await fetch("/api/cmd/" + c, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(cmd),
-  });
+  if (!S.pairCode || !S.sessionToken) return false;
+  const r = await fetch("/api/cmd/" + S.pairCode, { method: "POST", headers: authHeaders(), body: JSON.stringify(cmd) });
+  if (r.status === 401 || r.status === 404) {
+    setAlert("dashAlert", T[S.lang].sessExpired, "err");
+    $("dashDot").className = "dot warn";
+    return false;
+  }
   return r.ok;
 }
-function renderResults(items) {
-  const box = $("remoteResults");
-  box.innerHTML = "";
-  const d = T[lang];
-  if (!items || items.length === 0) {
-    setMsg("remoteMsg", d.noResults, "");
-    return;
+async function cmdAndAwaitResults(cmd, gridEl) {
+  if (gridEl) showSkeleton(gridEl, 6);
+  setAlert("dashAlert", "", "");
+  const ok = await sendCmd(cmd);
+  if (!ok) return null;
+  for (let i = 0; i < 12; i++) {
+    await new Promise((res) => setTimeout(res, 750));
+    try {
+      const r = await fetch("/api/results/" + S.pairCode, { headers: authHeaders() });
+      if (r.status === 200) return await r.json();
+      if (r.status === 401 || r.status === 404) { setAlert("dashAlert", T[S.lang].sessExpired, "err"); return null; }
+    } catch {}
   }
-  setMsg("remoteMsg", "", "");
-  for (const it of items) {
-    const row = document.createElement("div");
-    row.className = "res-item";
-    if (it.poster) {
-      const img = document.createElement("img");
-      img.src = it.poster;
-      img.alt = "";
-      img.referrerPolicy = "no-referrer";
-      img.loading = "lazy";
-      row.appendChild(img);
-    } else {
-      const ph = document.createElement("div");
-      ph.className = "res-ph";
-      row.appendChild(ph);
-    }
-    const info = document.createElement("div");
-    info.style.minWidth = "0";
-    const title = document.createElement("div");
-    title.className = "res-title";
-    title.textContent = it.title;
-    const meta = document.createElement("div");
-    meta.className = "res-meta";
-    const parts = [it.section === "canais" ? "Live" : it.section === "series" ? "Series" : "Movie"];
-    if (it.year) parts.push(it.year);
-    if (it.rating) parts.push("★ " + it.rating);
-    if (it.group) parts.push(it.group);
-    meta.textContent = parts.join(" · ");
-    info.appendChild(title);
-    info.appendChild(meta);
-    row.appendChild(info);
+  return { items: [], categories: [] };
+}
 
+function stopSessionPoll() { if (S.pollTimer) { clearInterval(S.pollTimer); S.pollTimer = null; } }
+function startSessionPoll(autoEnterDash) {
+  stopSessionPoll();
+  const check = async () => {
+    if (!S.pairCode || !S.sessionToken) return;
+    try {
+      const r = await fetch("/api/session/" + S.pairCode, { headers: authHeaders() });
+      if (r.status === 200) {
+        const s = await r.json();
+        S.sessionData = s;
+        if (s.active) {
+          renderSession(s);
+          if (autoEnterDash && S.screen === "pair" && !$("waitingView").classList.contains("hidden")) {
+            if (S.countdown) clearInterval(S.countdown);
+            setScreen("dash");
+          }
+        }
+      } else if (r.status === 401 || r.status === 404) {
+        $("dashDot").className = "dot warn";
+        $("dashStatus").textContent = T[S.lang].sessExpired;
+      }
+    } catch {}
+  };
+  check();
+  S.pollTimer = setInterval(check, 5000);
+}
+
+function renderSession(s) {
+  $("dashTvName").textContent = s.deviceName || "Roku TV";
+  $("dashDot").className = "dot ok";
+  const counts = [];
+  if (s.filmes > 0) counts.push(s.filmes + " VOD");
+  if (s.series > 0) counts.push(s.series + " Series");
+  if (s.canais > 0) counts.push(s.canais + " Live");
+  $("dashStatus").textContent = [T[S.lang].connected, ...counts].join(" · ");
+
+  // Now Playing
+  const np = s.nowPlaying;
+  $("nowCard").classList.toggle("hidden", !np || !np.title);
+  if (np && np.title) {
+    $("nowTitle").textContent = np.title;
+    $("nowMeta").textContent = [np.state, np.dur > 0 ? fmtTime(np.pos) + " / " + fmtTime(np.dur) : ""].filter(Boolean).join(" · ");
+    $("nowProg").style.width = np.dur > 0 ? Math.min(100, Math.round((np.pos / np.dur) * 100)) + "%" : "0%";
+    if (np.poster) { $("nowPoster").src = np.poster; $("nowPoster").classList.remove("hidden"); }
+    else { $("nowPoster").removeAttribute("src"); }
+  }
+
+  // Profiles (real TV profiles, colored monogram avatars)
+  const pRow = $("profilesRow");
+  pRow.innerHTML = "";
+  const profs = Array.isArray(s.profiles) && s.profiles.length ? s.profiles : [{ id: "", name: "Principal" }];
+  profs.forEach((pf, idx) => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "res-play";
-    btn.textContent = d.play;
+    btn.className = "prof" + (pf.id === s.activeProfileId ? " on" : "");
+    const av = document.createElement("div");
+    av.className = "avatar";
+    av.style.background = AV_COLORS[idx % AV_COLORS.length];
+    av.textContent = (pf.name || "P").trim().slice(0, 1).toUpperCase();
+    const nm = document.createElement("span");
+    nm.textContent = pf.name || "Principal";
+    btn.appendChild(av); btn.appendChild(nm);
     btn.addEventListener("click", async () => {
-      const ok = await sendCmd({
-        action: "play",
-        section: it.section,
-        sourceId: it.sourceId,
-        streamId: it.streamId,
-        seriesId: it.seriesId,
-        title: it.title,
-      });
-      if (ok) setMsg("remoteMsg", d.playing + it.title, "ok");
+      S.lastProfileId = pf.id; savePrefs();
+      await sendCmd({ action: "select_profile", profileId: pf.id });
+      setTimeout(() => startSessionPoll(false), 900);
     });
-    row.appendChild(btn);
+    pRow.appendChild(btn);
+  });
+  if (profs.length < 4) {
+    const add = document.createElement("button");
+    add.type = "button"; add.className = "prof prof-add";
+    const av = document.createElement("div"); av.className = "avatar"; av.textContent = "+";
+    const nm = document.createElement("span"); nm.textContent = T[S.lang].newProf;
+    add.appendChild(av); add.appendChild(nm);
+    add.addEventListener("click", async () => {
+      const pname = prompt(T[S.lang].profPrompt);
+      if (pname && pname.trim()) {
+        await sendCmd({ action: "create_profile", name: pname.trim().slice(0, 32) });
+        setTimeout(() => startSessionPoll(false), 900);
+      }
+    });
+    pRow.appendChild(add);
+  }
+}
+
+function showSkeleton(el, n) {
+  el.innerHTML = "";
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("div");
+    s.className = "skel"; s.style.aspectRatio = "2 / 3";
+    el.appendChild(s);
+  }
+}
+
+function renderPosterGrid(el, items, isLive) {
+  el.innerHTML = "";
+  if (!items || !items.length) {
+    const p = document.createElement("p");
+    p.className = "hint"; p.style.gridColumn = "1 / -1"; p.textContent = T[S.lang].empty;
+    el.appendChild(p); return;
+  }
+  for (const it of items) {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "card";
+    if (it.poster) {
+      const img = document.createElement("img");
+      img.className = "card-img" + (isLive || it.section === "canais" ? " live" : "");
+      img.src = it.poster; img.alt = ""; img.referrerPolicy = "no-referrer"; img.loading = "lazy";
+      btn.appendChild(img);
+    } else {
+      const ph = document.createElement("div");
+      ph.className = "card-img" + (isLive || it.section === "canais" ? " live" : "");
+      btn.appendChild(ph);
+    }
+    const t = document.createElement("div"); t.className = "card-title"; t.textContent = it.title;
+    const sub = document.createElement("div"); sub.className = "card-sub";
+    sub.textContent = it.nowText || [it.year, it.rating ? "★ " + it.rating : "", it.group].filter(Boolean).join(" · ");
+    btn.appendChild(t); btn.appendChild(sub);
+    btn.addEventListener("click", () => openItemDetail(it));
+    el.appendChild(btn);
+  }
+}
+
+async function loadQuickList(sec) {
+  S.quickSec = sec;
+  document.querySelectorAll("[data-q]").forEach((b) => b.classList.toggle("on", b.dataset.q === sec));
+  const data = await cmdAndAwaitResults({ action: "browse", section: sec }, $("homeGrid"));
+  if (data) renderPosterGrid($("homeGrid"), data.items || [], false);
+}
+
+async function loadBrowseCategories(sec) {
+  S.browseSec = sec;
+  document.querySelectorAll("[data-sec]").forEach((b) => b.classList.toggle("on", b.dataset.sec === sec));
+  $("catCrumbWrap").classList.add("hidden");
+  $("browseGrid").classList.add("hidden");
+  $("catList").classList.remove("hidden");
+  $("catList").innerHTML = '<div class="skel" style="height:44px"></div><div class="skel" style="height:44px"></div>';
+  const data = await cmdAndAwaitResults({ action: "browse", section: sec, categoryIdx: -1 }, null);
+  const box = $("catList"); box.innerHTML = "";
+  const cats = (data && data.categories) || [];
+  if (!cats.length) {
+    box.innerHTML = '<p class="hint">' + T[S.lang].empty + "</p>";
+    return;
+  }
+  for (const c of cats) {
+    const row = document.createElement("button");
+    row.type = "button"; row.className = "cat-row";
+    const t = document.createElement("span"); t.textContent = c.title;
+    const cnt = document.createElement("span"); cnt.textContent = c.count > 0 ? String(c.count) : "›";
+    row.appendChild(t); row.appendChild(cnt);
+    row.addEventListener("click", async () => {
+      $("catList").classList.add("hidden");
+      $("catCrumbWrap").classList.remove("hidden");
+      $("catCrumb").textContent = c.title;
+      $("browseGrid").classList.remove("hidden");
+      const res = await cmdAndAwaitResults({ action: "browse", section: sec, categoryIdx: c.idx }, $("browseGrid"));
+      if (res) renderPosterGrid($("browseGrid"), res.items || [], sec === "canais");
+    });
     box.appendChild(row);
   }
 }
 
-["pt", "es", "en"].forEach((k) => $("l-" + k).addEventListener("click", () => setLang(k)));
-$("m-xtream").addEventListener("click", () => setMode("xtream"));
-$("m-m3u").addEventListener("click", () => setMode("m3u"));
-$("nav-pair").addEventListener("click", () => setNav("pair"));
-$("nav-remote").addEventListener("click", () => setNav("remote"));
-$("btnCheck").addEventListener("click", runCheck);
-$("btnEditCode").addEventListener("click", () => { qrPaired = false; syncCodeChip(); $("code").focus(); });
+async function openItemDetail(it) {
+  S.detailItem = it;
+  $("dtTitle").textContent = it.title;
+  $("dtMeta").textContent = [it.section === "canais" ? "Live TV" : it.section === "series" ? "Series" : "Movie", it.year, it.rating ? "★ " + it.rating : "", it.group].filter(Boolean).join(" · ");
+  $("dtPlot").textContent = it.plot || it.nowText || "";
+  if (it.poster) { $("dtPoster").src = it.poster; $("dtPoster").classList.remove("hidden"); }
+  else { $("dtPoster").classList.add("hidden"); }
+  $("dtEps").innerHTML = "";
+  $("dtEps").classList.add("hidden");
+  $("dtPlayBtn").classList.toggle("hidden", it.section === "series" && !it.streamId);
+  $("detailModal").classList.remove("hidden");
 
+  if (it.section === "series" && it.seriesId) {
+    $("dtEps").classList.remove("hidden");
+    $("dtEps").innerHTML = '<div class="skel" style="height:44px"></div><div class="skel" style="height:44px"></div>';
+    const data = await cmdAndAwaitResults({ action: "series_detail", sourceId: it.sourceId, seriesId: it.seriesId, title: it.title }, null);
+    const epsBox = $("dtEps"); epsBox.innerHTML = "";
+    if (data && data.plot && !$("dtPlot").textContent) $("dtPlot").textContent = data.plot;
+    const eps = (data && data.items) || [];
+    if (!eps.length) { epsBox.innerHTML = '<p class="hint">' + T[S.lang].empty + "</p>"; return; }
+    for (const ep of eps) {
+      const row = document.createElement("button");
+      row.type = "button"; row.className = "ep-row";
+      const left = document.createElement("div");
+      const st = document.createElement("strong"); st.textContent = (ep.season ? ep.season + " · " : "") + (ep.episode ? "E" + ep.episode + " " : "") + ep.title;
+      const sm = document.createElement("small"); sm.textContent = ep.duration || "";
+      left.appendChild(st); left.appendChild(sm);
+      const go = document.createElement("span"); go.style.color = "var(--accent)"; go.textContent = "▶";
+      row.appendChild(left); row.appendChild(go);
+      row.addEventListener("click", async () => {
+        const ok = await sendCmd({ action: "play", section: "series", sourceId: ep.sourceId, streamId: ep.streamId, title: ep.title });
+        if (ok) { $("detailModal").classList.add("hidden"); setAlert("dashAlert", T[S.lang].sentPlay + ep.title, "ok"); }
+      });
+      epsBox.appendChild(row);
+    }
+  }
+}
+
+/* QR Scanner */
+function stopQr() {
+  if (S.qrRaf) { cancelAnimationFrame(S.qrRaf); S.qrRaf = null; }
+  if (S.qrStream) { S.qrStream.getTracks().forEach((t) => t.stop()); S.qrStream = null; }
+  $("qrModal").classList.add("hidden");
+}
+async function startQr() {
+  try {
+    const det = new BarcodeDetector({ formats: ["qr_code"] });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    S.qrStream = stream;
+    const video = $("qrVideo"); video.srcObject = stream; await video.play();
+    $("qrModal").classList.remove("hidden");
+    const tick = async () => {
+      if (!S.qrStream) return;
+      try {
+        const codes = await det.detect(video);
+        for (const item of codes) {
+          let code = "", tok = "";
+          try {
+            const u = new URL(item.rawValue || "");
+            code = cleanCode(u.searchParams.get("code") || "");
+            const hp = new URLSearchParams(u.hash.replace(/^#/, ""));
+            tok = hp.get("t") || "";
+          } catch { code = cleanCode(item.rawValue || ""); }
+          if (code.length === 6) {
+            stopQr();
+            $("code").value = fmtCode(code); S.pairCode = code; S.qrPaired = true;
+            if (tok) { S.sessionToken = tok; setScreen("dash"); return; }
+            renderSlots(); setStep(2); return;
+          }
+        }
+      } catch {}
+      S.qrRaf = requestAnimationFrame(tick);
+    };
+    S.qrRaf = requestAnimationFrame(tick);
+  } catch { stopQr(); }
+}
+
+/* Event wiring */
+["pt", "es", "en"].forEach((k) => $("l-" + k).addEventListener("click", () => { S.lang = k; savePrefs(); syncLang(); }));
+$("btnUseSaved").addEventListener("click", () => { applySavedConnection(readJson(CONN_KEY)); if (cleanCode($("code").value).length === 6) setStep(3); else { setStep(1); $("code").focus(); } });
+$("btnEditSaved").addEventListener("click", () => { applySavedConnection(readJson(CONN_KEY)); if (cleanCode($("code").value).length === 6) setStep(3); else setStep(2); });
+$("btnForget").addEventListener("click", forgetConnection);
+$("btnEditPairCode").addEventListener("click", () => { S.qrPaired = false; $("waitingView").classList.add("hidden"); setStep(1); $("code").focus(); });
+[1, 2, 3].forEach((k) => $("st" + k).addEventListener("click", () => { if (k === 1 || cleanCode($("code").value).length === 6) setStep(k); }));
+$("typeXtream").addEventListener("click", () => setMode("xtream"));
+$("typeM3u").addEventListener("click", () => setMode("m3u"));
+$("btnCheck").addEventListener("click", runCheck);
+$("btnBack").addEventListener("click", () => setStep(Math.max(1, S.step - 1)));
+$("btnNext").addEventListener("click", () => {
+  if (S.step === 1) {
+    if (cleanCode($("code").value).length !== 6) { $("codeWrap").classList.add("invalid"); $("errCode").textContent = T[S.lang].errCode; $("code").focus(); return; }
+    setStep(2);
+  } else if (S.step === 2) setStep(3);
+  else submitPair();
+});
+$("code").addEventListener("focus", () => $("codeWrap").classList.add("focused"));
+$("code").addEventListener("blur", () => $("codeWrap").classList.remove("focused"));
 $("code").addEventListener("input", () => {
-  $("code").value = formatCode($("code").value);
-  $("errCode").textContent = "";
-  $("code").classList.remove("invalid");
-  $("remoteCode").value = $("code").value;
-  if (cleanCode($("code").value).length === 6) $("asideQr").src = "/api/qr?code=" + cleanCode($("code").value);
+  const c = cleanCode($("code").value);
+  $("code").value = fmtCode(c); $("codeWrap").classList.remove("invalid"); $("errCode").textContent = "";
+  renderSlots();
+  if (c.length === 6 && S.step === 1) setStep(2);
 });
-$("remoteCode").addEventListener("input", () => {
-  $("remoteCode").value = formatCode($("remoteCode").value);
-  $("code").value = $("remoteCode").value;
-  if (cleanCode($("remoteCode").value).length === 6) pollSession();
-});
+$("code").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("btnNext").click(); } });
 $("host").addEventListener("input", () => {
-  const stripped = splitProto($("host").value, $("hostProto"));
-  if (stripped !== $("host").value) $("host").value = stripped;
-  $("errHost").textContent = "";
-  $("host").classList.remove("invalid");
-  $("checkBox").classList.add("hidden");
+  const v = $("host").value.trim();
+  if (applySmart(v, false)) return;
+  const st = splitProto(v, $("hostProto")); if (st !== v) $("host").value = st;
+  $("rowHost").classList.remove("invalid"); $("errHost").textContent = ""; resetTest();
 });
 $("url").addEventListener("input", () => {
-  const stripped = splitProto($("url").value, $("urlProto"));
-  if (stripped !== $("url").value) $("url").value = stripped;
-  $("errUrl").textContent = "";
-  $("url").classList.remove("invalid");
-  $("checkBox").classList.add("hidden");
-  const full = fullUrl($("url"), $("urlProto"));
-  detectedXtream = detectXtreamFromM3U(full);
-  $("xtreamDetect").classList.toggle("hidden", !detectedXtream);
+  const v = $("url").value.trim();
+  const full = v.toLowerCase().startsWith("http") ? v : $("urlProto").value + v;
+  if (applySmart(full, true)) return;
+  const st = splitProto(v, $("urlProto")); if (st !== v) $("url").value = st;
+  $("rowUrl").classList.remove("invalid"); $("errUrl").textContent = ""; $("smartToast").classList.add("hidden"); resetTest();
 });
-$("btnConvertXtream").addEventListener("click", () => {
-  if (!detectedXtream) return;
-  $("hostProto").value = detectedXtream.proto;
-  $("host").value = detectedXtream.host;
-  $("user").value = detectedXtream.user;
-  $("pass").value = detectedXtream.pass;
-  $("xtreamDetect").classList.add("hidden");
-  setMode("xtream");
+$("btnSmartUndo").addEventListener("click", () => { if (S.lastM3u) { $("url").value = splitProto(S.lastM3u, $("urlProto")); S.lastM3u = ""; } $("smartToast").classList.add("hidden"); setMode("m3u"); });
+["user", "pass", "epg"].forEach((id) => $(id).addEventListener("input", () => { const m = { user: ["rowUser", "errUser"], pass: ["rowPass", "errPass"], epg: ["rowEpg", "errEpg"] }; $(m[id][0]).classList.remove("invalid"); $(m[id][1]).textContent = ""; }));
+$("chkRemember").addEventListener("change", () => { if (!$("chkRemember").checked) try { localStorage.removeItem(CONN_KEY); } catch {} });
+$("btnTogglePass").addEventListener("click", () => { const sh = $("pass").type === "password"; $("pass").type = sh ? "text" : "password"; $("btnTogglePass").textContent = sh ? T[S.lang].hide : T[S.lang].show; });
+$("pairForm").addEventListener("submit", (e) => { e.preventDefault(); submitPair(); });
+$("btnWaitOpenDash").addEventListener("click", () => { if (S.countdown) clearInterval(S.countdown); setScreen("dash"); });
+$("btnWaitRetry").addEventListener("click", () => {
+  if (S.countdown) clearInterval(S.countdown);
+  $("waitingView").classList.add("hidden");
+  if (S.expired) { S.expired = false; S.qrPaired = false; $("code").value = ""; renderSlots(); setStep(1); $("code").focus(); }
+  else setStep(3);
 });
-$("btnTogglePass").addEventListener("click", () => {
-  const show = $("pass").type === "password";
-  $("pass").type = show ? "text" : "password";
-  $("btnTogglePass").textContent = show ? T[lang].hide : T[lang].show;
+$("btnWaitCopy").addEventListener("click", async () => {
+  const link = location.origin + "/?code=" + (S.pairCode || cleanCode($("code").value));
+  try { await navigator.clipboard.writeText(link); setAlert("waitAlert", T[S.lang].copied, "ok"); } catch { setAlert("waitAlert", link, "info"); }
 });
-$("btnShareLink").addEventListener("click", () => copyPairLink($("code").value, "msg"));
-$("btnCopyAgain").addEventListener("click", () => copyPairLink(lastSentCode, "doneMsg"));
-$("btnGoRemote").addEventListener("click", () => setNav("remote"));
-$("btnSendAnother").addEventListener("click", () => {
-  if (countdownTimer) clearInterval(countdownTimer);
-  $("donePanel").classList.add("hidden");
-  $("formPanel").classList.remove("hidden");
-  if (!qrPaired) $("code").value = "";
-  setMsg("msg", "", "");
-  setMsg("doneMsg", "", "");
+$("btnDashSettings").addEventListener("click", () => { $("waitingView").classList.add("hidden"); setScreen("pair"); setStep(cleanCode($("code").value).length === 6 ? 2 : 1); });
+$("btnReconnect").addEventListener("click", () => startSessionPoll(false));
+document.querySelectorAll("#appNav button").forEach((b) => b.addEventListener("click", () => setDashTab(b.dataset.tab)));
+document.querySelectorAll("[data-q]").forEach((b) => b.addEventListener("click", () => loadQuickList(b.dataset.q)));
+document.querySelectorAll("[data-sec]").forEach((b) => b.addEventListener("click", () => loadBrowseCategories(b.dataset.sec)));
+$("btnCatBack").addEventListener("click", () => loadBrowseCategories(S.browseSec));
+$("searchForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = $("searchQuery").value.trim();
+  if (q.length < 2) return;
+  const res = await cmdAndAwaitResults({ action: "search", query: q }, $("searchGrid"));
+  if (res) renderPosterGrid($("searchGrid"), res.items || [], false);
+});
+document.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => sendCmd({ action: "key", key: b.dataset.k })));
+$("btnNewPlaylist").addEventListener("click", () => { $("waitingView").classList.add("hidden"); setScreen("pair"); setStep(2); });
+$("btnDisconnect").addEventListener("click", async () => {
+  if (S.pairCode && S.sessionToken) {
+    try { await fetch("/api/session/" + S.pairCode, { method: "DELETE", headers: authHeaders() }); } catch {}
+  }
+  stopSessionPoll(); S.sessionToken = ""; S.pairCode = ""; S.qrPaired = false;
+  $("code").value = ""; renderSlots(); $("waitingView").classList.add("hidden"); setScreen("pair"); setStep(1);
+});
+$("dtPlayBtn").addEventListener("click", async () => {
+  if (!S.detailItem) return;
+  const it = S.detailItem;
+  const ok = await sendCmd({ action: "play", section: it.section, sourceId: it.sourceId, streamId: it.streamId, seriesId: it.seriesId, title: it.title });
+  if (ok) { $("detailModal").classList.add("hidden"); setAlert("dashAlert", T[S.lang].sentPlay + it.title, "ok"); }
+});
+$("dtCloseBtn").addEventListener("click", () => $("detailModal").classList.add("hidden"));
+$("btnCloseQr").addEventListener("click", stopQr);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { $("detailModal").classList.add("hidden"); stopQr(); }
 });
 
 if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
-  $("btnPasteHost").classList.remove("hidden");
-  $("btnPasteUrl").classList.remove("hidden");
-  $("btnPasteHost").addEventListener("click", async () => {
-    try {
-      $("host").value = (await navigator.clipboard.readText()).trim();
-      $("host").dispatchEvent(new Event("input"));
-    } catch {}
-  });
-  $("btnPasteUrl").addEventListener("click", async () => {
-    try {
-      $("url").value = (await navigator.clipboard.readText()).trim();
-      $("url").dispatchEvent(new Event("input"));
-    } catch {}
-  });
+  ["btnPasteCode", "btnPasteHost", "btnPasteUrl"].forEach((id) => $(id).classList.remove("hidden"));
+  $("btnPasteCode").addEventListener("click", async () => { try { $("code").value = (await navigator.clipboard.readText()).trim(); $("code").dispatchEvent(new Event("input")); } catch {} });
+  $("btnPasteHost").addEventListener("click", async () => { try { $("host").value = (await navigator.clipboard.readText()).trim(); $("host").dispatchEvent(new Event("input")); } catch {} });
+  $("btnPasteUrl").addEventListener("click", async () => { try { $("url").value = (await navigator.clipboard.readText()).trim(); $("url").dispatchEvent(new Event("input")); } catch {} });
+}
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && "BarcodeDetector" in window) {
+  $("btnScanQr").classList.remove("hidden");
+  $("btnScanQr").addEventListener("click", startQr);
 }
 
-$("pairForm").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  if (sending) return;
-  clearErrors();
-  const d = T[lang];
-
-  const c = cleanCode($("code").value);
-  if (c.length !== 6) {
-    setFieldErr("code", "errCode", d.errCode);
-    if (!qrPaired) $("code").focus();
-    return;
-  }
-  const epgVal = $("epg").value.trim();
-  if (epgVal && !isHttpUrl(epgVal)) {
-    $("optDetails").open = true;
-    setFieldErr("epg", "errEpg", d.errEpg);
-    return;
-  }
-
-  let payload;
-  if (mode === "xtream") {
-    const host = fullUrl($("host"), $("hostProto")).replace(/\\/+$/, "");
-    const user = $("user").value.trim();
-    const pass = $("pass").value.trim();
-    if (!isHttpUrl(host)) { setFieldErr("host", "errHost", d.errHost); $("host").focus(); return; }
-    if (!user) { setFieldErr("user", "errUser", d.errUser); $("user").focus(); return; }
-    if (!pass) { setFieldErr("pass", "errPass", d.errPass); $("pass").focus(); return; }
-    payload = { mode, name: $("name").value.trim(), host, user, pass, epgUrl: epgVal, tmdbToken: $("tmdbToken").value.trim() };
-  } else {
-    const m3uUrl = fullUrl($("url"), $("urlProto"));
-    if (!isHttpUrl(m3uUrl)) { setFieldErr("url", "errUrl", d.errUrl); $("url").focus(); return; }
-    payload = { mode, name: $("name").value.trim(), url: m3uUrl, epgUrl: epgVal, tmdbToken: $("tmdbToken").value.trim() };
-  }
-
-  sending = true;
-  $("btnSend").disabled = true;
-  $("btnSend").textContent = d.sending;
-  try {
-    const r = await fetch("/api/pair/" + c, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { setMsg("msg", j.error || d.errNet, "err"); return; }
-    lastSentCode = c;
-    $("doneCode").textContent = formatCode(c);
-    $("formPanel").classList.add("hidden");
-    $("donePanel").classList.remove("hidden");
-    setMsg("doneMsg", "", "");
-    startCountdown(j.ttlSeconds || 300);
-  } catch {
-    setMsg("msg", d.errNet, "err");
-  } finally {
-    sending = false;
-    $("btnSend").disabled = false;
-    $("btnSend").textContent = T[lang].send;
-  }
-});
-
-$("searchForm").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const d = T[lang];
-  const q = $("searchQuery").value.trim();
-  const c = activeCode();
-  if (!c) { setMsg("remoteMsg", d.errCode, "err"); return; }
-  if (q.length < 2) { setMsg("remoteMsg", d.errQuery, "err"); return; }
-  $("remoteResults").innerHTML = "";
-  setMsg("remoteMsg", d.searching, "");
-  const ok = await sendCmd({ action: "search", query: q });
-  if (!ok) { setMsg("remoteMsg", d.errNet, "err"); return; }
-  for (let i = 0; i < 12; i++) {
-    await new Promise((res) => setTimeout(res, 1000));
-    try {
-      const r = await fetch("/api/results/" + c);
-      if (r.status === 200) {
-        const data = await r.json();
-        renderResults(data.items || []);
-        return;
-      }
-    } catch {}
-  }
-  setMsg("remoteMsg", d.tvHint, "");
-});
-
-document.querySelectorAll("[data-k]").forEach((btn) => {
-  btn.addEventListener("click", () => sendCmd({ action: "key", key: btn.dataset.k }));
-});
+/* Boot: non-sensitive prefs + opt-in saved connection (NEVER auto-send!) + URL/fragment token */
+const prefs = readJson(PREF_KEY);
+if (prefs) {
+  if (prefs.lang && T[prefs.lang]) S.lang = prefs.lang;
+  if (typeof prefs.lastProfileId === "string") S.lastProfileId = prefs.lastProfileId;
+}
+const savedConn = readJson(CONN_KEY);
+if (savedConn) applySavedConnection(savedConn);
 
 const qs = new URLSearchParams(location.search);
-const qsCode = qs.get("code");
-if (qsCode && cleanCode(qsCode).length === 6) {
-  $("code").value = formatCode(qsCode);
-  $("remoteCode").value = formatCode(qsCode);
-  qrPaired = true;
+const qsCode = cleanCode(qs.get("code") || "");
+const fragTok = new URLSearchParams(location.hash.replace(/^#/, "")).get("t") || "";
+if (qsCode.length === 6) {
+  $("code").value = fmtCode(qsCode);
+  S.pairCode = qsCode;
+  S.qrPaired = true;
 }
-setMode("xtream");
-setLang(lang);
-syncCodeChip();
-if (qs.get("tab") === "remote") setNav("remote");
-if (qrPaired) pollSession();
-sessionTimer = setInterval(() => { if (nav === "remote" && activeCode()) pollSession(); }, 15000);
+if (fragTok && qsCode.length === 6) {
+  S.sessionToken = fragTok;
+  // Clear token from address bar immediately so screenshots/history never leak it.
+  history.replaceState(null, "", location.pathname + location.search);
+}
+
+setMode(S.mode);
+syncLang();
+renderSlots();
+if (S.sessionToken && S.pairCode && qs.get("tab") === "remote") {
+  setScreen("dash");
+} else {
+  setScreen("pair");
+  setStep(S.qrPaired ? 2 : 1);
+}
 </script>
 </body>
-</html>`;
+</html>
+`;
 
 const LOGO_JPG_B64 = "/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAARKADAAQAAAABAAAARAAAAAD/7QA4UGhvdG9zaG9wIDMuMAA4QklNBAQAAAAAAAA4QklNBCUAAAAAABDUHYzZjwCyBOmACZjs+EJ+/8AAEQgARABEAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/bAEMAAQEBAQEBAgEBAgMCAgIDBAMDAwMEBQQEBAQEBQYFBQUFBQUGBgYGBgYGBgcHBwcHBwgICAgICQkJCQkJCQkJCf/bAEMBAQEBAgICBAICBAkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCf/dAAQABf/aAAwDAQACEQMRAD8A+M/28/26dd8aazd+HNAvmisIS0btGx/eHoQDn/V9uPv/AHm7Kv4F/ED4mXN5PIzSk5PrXSfF7xtc3l5MzP1J718Xa/rEs8rZav8ARfxE4sw+UYaOU5XFQpU1ZJfm+7e7b1bP4T8MfD+pXnLMsxl7StU1lJ7t/olsktEtFobureLppmb5uteh/Dj4DfGz4weH7vxp4R0kx+HbF/Lutb1CaOw0yF/+ebXly0cTSf8ATJGaQ9lNe4f8E+f2XfBf7QnjzXviT8dbiWy+F/w3sTrPiSWJiklyqhmhsYnGCHuCjbiOQinbhiprjf2pf2ufGH7R/icXjW8eh+E9CX7LoPh+wXytO0eyziKKKJMIHYcySEb5HySTwB+Cxx9WdFY/GzahK/KlvK278knpezu9LH7BTzDnzOWTZXTTlTSdST+GHMrxjZfFNr3mrpRi023dJ+M+Ifh2+hTm1j8S6NqEqnBFrNOUz7SSwRxn67se9ee6guqaJd/Y9UjaFyN65IKsp6MrDKsp7FSRXN3usyPyTmtzQbq+1nTf7A1BJGs7iRo7SdlOyK8xlVV+g8zhXTPQhsZUVx0OJaNefsaN4Tfwu9030Tv32vey6q2q/b8myRKKU9zUsNflhYENX0L8L/ixrfhLWINV0e7e2niZWV0Yggg5H618XQX7KcSAg9Dmuu0fV3icFT0r77w/8WcXgK8ZRmz6TBuVGSlDRo/so/Zt/wCCwr2HwosdN+JUT32p2xMRuBIFMiKF2lt2SW9T375OSfef+Hx/gP8A6B8v/f8AT/Cv42dD8c3Nvp6xq/Ga1/8AhP7r+/8ArX7pLJfDnEv6zXy6PPPV2lOKu9XaKaSV9kkktlofWLN8M9ZUE38/8z//0P46PiFqzT3D4Pc189alNlzXpfiy7824bmuMtvCHiPXYUutPtm8q4mFtDK/ypLOxCrHGT/rHJIG1MkZ5xX9PeIeMqYnFy5dT8V4Vw1PD4ePM7LzP1jjvx8FP+CP39j6efI1H4k6yt7eMOGeAXHlwqf8AZ8u1yB/tn1rqPhT/AMFj/wBoj4Q6B4H/AGVf2MPB2j/8K5s9OsrHW/CN3oNpqsvjTUZ4lOrS6q5hlupjczNJHbrC6GGARhMMDXkP/BQ3UoPA/hDwL+y3opNxd6HZ2gnhiBZg0UIgiXaMktLIzsB1PHqK/oH/AOCWn/Bqh8bdX8G6Z+0t+1v8QvEHwi8R3UIutF0Xwq6W+t2Kyr8kt9eOGEEjKebaNCwBxI6tlAvpC4all+NoZNhmnPD0KcHfb2vK5Svb+9Kz0umn1Pnfo506mKy/EZzVTSxdepVT68jkow3/ALkVbyt0Py1+GX/BvD+1f8dNW1f4keKUsfgt4V1G7ubnSNH1qR9R1a3s5ZGe3glhg2hTFGVQmWRJDjJQVo/t6+Av+CkX7GP7Mz/BLxvqPhzX/gBBptrodppWlLHDaWd/GUkh1X7POiXQ1WS6Rp5LlHlZ97xswhIQf02/ED/gnJ/wWZ+AkhsvgR8dPD/xZ0IHbHa/ELTZLa/iTtm+0/e0xHUlyM+lfnz+03/wQY/aT/a18BXHi39pz4xy3vxIg3S6Za2dt5XhewyP+PaO2I8/DnAe6z5nQlGxg/w9wDwz4s4niN18zr4dYNa8sFe66KF+Wal5yk0uz2P7vxtTguGTcuEp1XiujbSSfd7prySTfdbn8OXiVLbT/FV9HOjGNpTIoUhfkl/eLyQf4WHau38Ha98JoLmOPxhpGqSwEgPJZ3sSyKO5CPblW+hYfWvR/wBor4AfEj4TeKNU8B/EfTH0rxh4I26dr+nsQW8uIBba+hYcSwSRGNS65GNj9H44v9nf4EeLv2g/iBbeC/DaGK2DK99eEZS2gzyxPQueiL1ZvbJH9mZbgMzWcwwmWUVUnWleEXCMubme3vJ2tqpfytO70PzrBYLEVcZCjh4c0pv3Va979P0fazP1b8Of8E1dI+IfhnTPHXwv8aldE1e1iu7cX9oWnCyruAYxsq8AgdAQcj3rY/4dR+Kf+h2s/wDwDk/+OV6743/b9+Df7Mmo23wN8HaRLrlt4dtIbN5baRRHE8S7DDuP3mRQpcjjcSOoNcb/AMPdvA//AEJ15/3+T/Cv9E3lPhjQ/cY6pTVWOk0qk7KS0kl72yd7eR/bdPhTwxpRVLGzgqq0mlOpZSXxW97a97H/0f5g9K/Z10D4VfAa3/a6/aRtWl0vWpntvCPhwu0UuuXEYy9zcOuHi06Dq5TDzHCIVDBjx/7PevTzeJdQ/bI+MiR3eneC3WDQtNVFhtp9WZS1rbQQoAkVtaD9/IEHGF6sxJ/XX/g4w+FPivQNe+Gni3w9YND4H0fSptDt0gUi3srhJAyREDhPMhCKmevlkDpX4i/HPVF8MfDzwN8KdLbba6bo8WozBej3mpfv5ZD6kKUUegXFf2vVwaw+OxGLqr3MNGMkv56kmuS/dL3pJbWha3vO/wDDPh7xLPifIMNjeb38bKaaT/hUYtqUI9pSSjGctJNzck0owS/bP/g2y+Dvhz9tL/gsKPip8eimtzeCtJvvGSRXIDJNqcM1vbWbFDxtt3uBLGvRWjT0r+9z/gpv8d/FHwS+ANtr/hHVJdKub7U47Z7iBykuzypZCA45XJQZxyRxX+Xf/wAEdP2/Lb/gnT+374V+P/iQufDF1HPoXiLywWZdM1DaskyqOWNvKkU+0csIyo5Nf3Lf8F3v2i9E1z9iLwb4x8E6jFqGnat4gtpra7tnEkM8E1jcPHJG65DK64KkHkV8n4G8Ky4m4/wFDELnVSqubm1vu9b73Z+++JWBq0uDMVhcvbhJQtHl91pXS0ttppp0MH4Ff8Fydb8M61H4I/aF04+JNK3CMapZhU1CEdMyRnbHcAd+Uf3Y1+vlh8XPhF8dPBA8e/CXWLfV9PfhjFlZInIzsmiYB439mA9RkV/EL+xp+y3+0P8Ataa1/anw/wBLdNFik23Os3uYbCLHUeaQTK4/uRBm9QBzX9E/h34DT/sxfCfUfA3wz8UyxavraxjU9XSJfO/dBgqWkblo4QN7fvH8xzngLgY/t76R3gVwNlGYRoZJVVLG3XNThrDfVzir+zdtkrX/AJNeZfvPhtkODocI0XjsRKeLSjZP3uZaX5m9dFs73e1nuvwW/wCC+nwo8Ba5+1D4B+M2ja9puh32l6bdWXiaaZkYm0jdWtY5Y+kjSpLPHsbkpwQRgH+e34j/ALTumfDTwivwo/Zg05vD+i36PK+rci5ulZmRjEzfMvKld7HeAMALXoH/AAVi8R+EL79q29+HPgm/n1WLwun2fUb24uHuHuNTkYyXJZ2JBMWVjOAMOHGK+YvGHhFf+GV/DfjSdNstv4hvbCJu7Qy28cxHuFkQn6sa/nTMeMvqmHzHLOF17N0otzr71J+9ThOMHtRg1uoNym4q82rJfT5PjcVCnWWDfK4xbbW9rpOz6X6tauyPBrWTMW5jkk5JPOTVjetQ2ce6AFhVryl9P1/+tX880k+VHy6P/9L85/hp/wAFtfhl8R/hr/wqT9uTw293M8AtbvUoLZL2yv1AxvurNvmSQ9WMYdS3zAL0Hy78aNF/4JOfGbPiPwv4mm0p7WCOBYbJruIJFGNsa+TcQSYCgYGK/KD4peBLzQNVns7mMqyMQcjH0P418+ut/pN19qsWMcg7juO4I5BHtX+gnEHGOY5BiJZbmuEp16N7Pni27K9tVJXtv591e5/DHDf0f8jVR5jw/iq2ElLXlpztC7392UZWv5aLorKx9b+OfDf7DXheSQ+HtR17XnXO1ExGh9Ms8UX6V+q//BLH/gqZ8O/Cl/p/7CX7THh221j4P63dJHpCa0329dKv3kzEG84EC2kkOMD/AFLtuUhWcV/PTda29z/x92q7u5Qlf05rDe9QOJIo3jYHIIPII6EH1r81zbxWaqRlldChh0mn+6pcs9HdfvJc1SO32Zo/o7hbhapg4pV69Ss+9Sd1/wCApRj98T/U61b49+H/AA34eg8N+GIoNOsLKMQ29raosUMKLwESNAqqB6ACv58/+CoH/BXXTfgl4ev/AIU/B6+j1D4g38bRF4yHj0lHGDNLjI+0YP7qLqDh3AAAb8Bvjd/wVw/ag+KWhjwn4QlTwjpxhWGSWzdpb+UKu0lrl8bC3U+UiH/ar839P13Tortr3VbKbUJXYu5ebbvYnJLNtZiSeSc5PrX0uceJmVU4PC5NK0pfFVmpaX3cUk5N+bWnRN6r9ewONcYWW/5HqPws+Fnjn4z+No9H0OKW/v76UyTTSEtgu2Xllc5PJJJJ5J9Sa+i/2zPFHgrQ9P8AC37M/wAOblL6y8GJLLqN1GQVm1K4wJACOD5YBBx0LFf4a+f3/aF+JyeHpPCPgtofDOmTDbLHpiGKWUEYIkuCWmbI6/MB7V53oXh+4uZAqrnJrwpZzl9HKp5HkMJVKle3tasly3jFqShTjdvlcknKUrN2S5Ut/ssPnVDDZfUweFjedWynJ9Ipp8sV5tJtu21rbl3T9Pna2BUZFXf7OuP7pr638Afs8eLPEvhyPVLO2PlsxAJzzjHSu1/4ZZ8bf8+386+4wfgrmMqUZez3S/I4YZJiJJNQZ//T/Fn9vP4WeDrHVm1izgMU0xkZ9pABI74x3zz789c5/FXxFp1rHOyqvc1+9/7fvVP+239K/B7xN/x8t9TX+hWXyeJ4Fy6tiPelyyV3q7RlJRV3rZJJJdEkkfzy0qedYiFPRXWi21Sb+96vzPMbmxtwx4PFZjWkHHFb91981kt2+tfgOMw9Pnfur7j9AoTdtymLK3B6da0oNNtSw4qDuPxrVt/vCuzA4Wk2rxX3HvZfUl3N3StIspGG5a+yPgL8OvDGva9FDqUbMgG7AOM47Hjp9K+StH+8K+7v2bP+Rij/ANw/0r+mPB7LsPLGR5oJ/JH6TwvBSxMFJX1P3j+FXgDwtpvgq1tbO2VEHQAD0HtXo3/CH6B/zxH6f4VmfDj/AJFK2+n9BXdV/CGa5piquKqVKlSTk5Ntttttt3bd9wr1pubbk9z/2Q==";

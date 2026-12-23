@@ -123,12 +123,15 @@ sub init()
     m.pairModeRemote = false
     m.remoteActive = false
     m.remoteCode = ""
+    m.remoteToken = ""
     m.remoteBusy = false
     m.remoteIdleTicks = 0
     m.remoteLastItems = []
     m.remoteTask = invalid
     m.remoteSessionTask = invalid
     m.remoteResultsTask = invalid
+    m.remoteSeriesTask = invalid
+    m.remoteSeriesReqTitle = ""
     m.remoteSearchPending = false
     m.remotePendingQuery = ""
     m.aboutPanel = m.top.findNode("aboutPanel")

@@ -809,16 +809,46 @@ sub onPairStatus(event as Object)
 
         if valueOrEmpty(p.tmdbToken) <> "" then prefWrite("tmdbToken", p.tmdbToken)
 
+        pairedCode = m.pairActiveCode
+        pairedTok = valueOrEmpty(p.companionToken)
+
         m.pairStatus.text = loc("pair_received")
         trackEvent("pair_success", mode)
         m.pairPanel.visible = false
         hideWelcome()
         m.serverPanel.visible = false
         loadPlaylist(true)
+
+        if pairedCode <> "" and pairedTok <> ""
+            startPhoneRemote(pairedCode, pairedTok)
+        end if
     end if
 end sub
 
-' ------------------------------------------------- Controle pelo Celular (Remote / Cast)
+' ------------------------------------------------- Companheiro Mobile Autenticado
+
+function generateCompanionToken() as String
+    chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+    out = ""
+    for i = 1 to 24
+        out = out + Mid(chars, Rnd(chars.Len()), 1)
+    end for
+    return out
+end function
+
+function tvDeviceName() as String
+    if m.deviceInfo <> invalid
+        if FindMemberFunction(m.deviceInfo, "GetModelDisplayName") <> invalid
+            nm = m.deviceInfo.GetModelDisplayName()
+            if nm <> invalid and nm <> "" then return nm
+        end if
+        if FindMemberFunction(m.deviceInfo, "GetModel") <> invalid
+            mdl = m.deviceInfo.GetModel()
+            if mdl <> invalid and mdl <> "" then return "Roku " + mdl
+        end if
+    end if
+    return "Roku TV"
+end function
 
 sub togglePhoneRemote(settingsIdx as Integer)
     if m.remoteActive = true
@@ -830,7 +860,8 @@ sub togglePhoneRemote(settingsIdx as Integer)
         return
     end if
     code = generatePairCode()
-    startPhoneRemote(code)
+    tok = generateCompanionToken()
+    startPhoneRemote(code, tok)
     m.pairReturnToWelcome = false
     m.pairModeRemote = true
     m.pairActiveCode = code
@@ -840,16 +871,17 @@ sub togglePhoneRemote(settingsIdx as Integer)
     m.pairCode.text = code.Left(3) + "   " + code.Mid(3)
     m.pairStatus.text = loc("pair_remote_status")
     m.pairHint.text = loc("pair_hint")
-    if m.pairQr <> invalid then m.pairQr.uri = srv + "/api/qr?code=" + code
+    if m.pairQr <> invalid then m.pairQr.uri = srv + "/api/qr?code=" + code + "&tab=remote&t=" + tok
     if m.pairQrCaption <> invalid then m.pairQrCaption.text = loc("pair_qr_caption")
     m.pairPanel.visible = true
     m.top.setFocus(true)
 end sub
 
-sub startPhoneRemote(code as String)
-    if code = "" then return
+sub startPhoneRemote(code as String, token as String)
+    if code = "" or token = "" then return
     m.remoteActive = true
     m.remoteCode = code
+    m.remoteToken = token
     m.remoteBusy = false
     m.remoteIdleTicks = 0
     m.remoteTimer.control = "start"
@@ -860,43 +892,74 @@ end sub
 
 sub stopPhoneRemote()
     wasCode = m.remoteCode
+    wasTok = m.remoteToken
     m.remoteActive = false
     m.remoteBusy = false
     m.remoteCode = ""
+    m.remoteToken = ""
     m.remoteTask = invalid
+    m.remoteSeriesTask = invalid
     m.remoteSearchPending = false
     m.remoteTimer.control = "stop"
     m.remoteSessionTimer.control = "stop"
-    if wasCode <> ""
+    if wasCode <> "" and wasTok <> ""
         task = CreateObject("roSGNode", "RemoteTask")
         task.mode = "session"
         task.server = defaultPairServer()
         task.code = wasCode
+        task.token = wasTok
         task.bodyJson = FormatJson({ active: false })
         m.remoteSessionTask = task
         task.control = "RUN"
     end if
 end sub
 
+function buildNowPlayingPayload() as Dynamic
+    if m.video = invalid then return invalid
+    st = valueOrEmpty(m.video.state)
+    if st = "" or st = "none" or st = "stopped" then return invalid
+    item = currentNode()
+    if item = invalid then return invalid
+    return {
+        title: valueOrEmpty(item.title),
+        section: sectionOf(item),
+        state: st,
+        pos: Int(m.video.position),
+        dur: Int(m.video.duration),
+        poster: posterOf(item)
+    }
+end function
+
 sub postRemoteSession(isActive as Boolean)
-    if m.remoteCode = "" then return
+    if m.remoteCode = "" or m.remoteToken = "" then return
     counts = { canais: 0, filmes: 0, series: 0 }
     if m.sectionCounts <> invalid
         if m.sectionCounts.canais <> invalid then counts.canais = m.sectionCounts.canais.items
         if m.sectionCounts.filmes <> invalid then counts.filmes = m.sectionCounts.filmes.items
         if m.sectionCounts.series <> invalid then counts.series = m.sectionCounts.series.items
     end if
+    profs = []
+    for each pf in profilesList()
+        profs.Push({ id: pf.id, name: pf.name })
+    end for
+    body = {
+        active: isActive,
+        deviceName: tvDeviceName(),
+        view: m.view,
+        activeProfileId: activeProfileId(),
+        profiles: profs,
+        canais: counts.canais,
+        filmes: counts.filmes,
+        series: counts.series
+    }
+    np = buildNowPlayingPayload()
+    if np <> invalid then body.nowPlaying = np
     task = CreateObject("roSGNode", "RemoteTask")
     task.mode = "session"
     task.server = defaultPairServer()
     task.code = m.remoteCode
-    task.bodyJson = FormatJson({
-        active: isActive,
-        view: m.view,
-        canais: counts.canais,
-        filmes: counts.filmes,
-        series: counts.series
-    })
+    task.token = m.remoteToken
+    task.bodyJson = FormatJson(body)
     m.remoteSessionTask = task
     task.control = "RUN"
 end sub
@@ -907,7 +970,7 @@ sub onRemoteSessionTimer()
 end sub
 
 sub onRemoteTimer()
-    if m.remoteActive <> true or m.remoteCode = "" then return
+    if m.remoteActive <> true or m.remoteCode = "" or m.remoteToken = "" then return
     if m.remoteBusy = true then return
     m.remoteIdleTicks = m.remoteIdleTicks + 1
     ' Para sozinho apos ~15 min sem comandos (360 x 2.5s) para poupar rede e RAM.
@@ -920,6 +983,7 @@ sub onRemoteTimer()
     task.mode = "poll"
     task.server = defaultPairServer()
     task.code = m.remoteCode
+    task.token = m.remoteToken
     task.observeField("status", "onRemoteCmdStatus")
     m.remoteTask = task
     task.control = "RUN"
@@ -931,6 +995,10 @@ sub onRemoteCmdStatus(event as Object)
     task = event.getRoSGNode()
     if m.remoteTask <> invalid and not task.isSameNode(m.remoteTask) then return
     m.remoteBusy = false
+    if status = "unauthorized"
+        stopPhoneRemote()
+        return
+    end if
     if status = "command" and task.payload <> invalid
         m.remoteIdleTicks = 0
         handleRemoteCmd(task.payload)
@@ -939,12 +1007,56 @@ end sub
 
 sub handleRemoteCmd(cmd as Object)
     action = valueOrEmpty(cmd.action)
-    if action = "key"
+    if action = "disconnect"
+        stopPhoneRemote()
+        return
+    else if action = "select_profile"
+        pid = valueOrEmpty(cmd.profileId)
+        setActiveProfile(pid)
+        if m.view = "home" then showHome()
+        postRemoteSession(true)
+        return
+    else if action = "create_profile"
+        nm = valueOrEmpty(cmd.name).Trim()
+        if nm <> ""
+            newId = createProfile(nm)
+            if newId <> "" then setActiveProfile(newId)
+        end if
+        postRemoteSession(true)
+        return
+    else if action = "delete_profile"
+        delId = valueOrEmpty(cmd.profileId)
+        if delId <> ""
+            deleteProfile(delId)
+            if activeProfileId() = delId then setActiveProfile("")
+        end if
+        postRemoteSession(true)
+        return
+    else if action = "browse"
+        handleRemoteBrowse(cmd)
+        return
+    else if action = "series_detail"
+        handleRemoteSeriesDetail(cmd)
+        return
+    else if action = "key"
         k = valueOrEmpty(cmd.key)
-        if k = "play_pause" then k = "play"
-        if k = "up" or k = "down" or k = "left" or k = "right" or k = "ok" or k = "back" or k = "play" or k = "replay"
+        if k = "play_pause"
+            onKeyEvent("play", true)
+        else if k = "pause" and m.video <> invalid
+            m.video.control = "pause"
+        else if k = "resume" and m.video <> invalid
+            m.video.control = "resume"
+        else if k = "ch_up"
+            zap(-1)
+        else if k = "ch_down"
+            zap(1)
+        else if k = "fwd" and m.video <> invalid and not isLivePlayback()
+            m.video.seek = m.video.position + 15
+        else if k = "up" or k = "down" or k = "left" or k = "right" or k = "ok" or k = "back" or k = "replay"
             onKeyEvent(k, true)
         end if
+        postRemoteSession(true)
+        return
     else if action = "search"
         q = valueOrEmpty(cmd.query).Trim()
         if q.Len() < 2 then return
@@ -955,12 +1067,157 @@ sub handleRemoteCmd(cmd as Object)
             m.searchTask.firstKind = "filmes"
             m.searchTask.query = LCase(q)
         else
-            publishRemoteResults(q, collectLocalRemoteItems(LCase(q), 20))
+            publishRemoteResults(q, collectLocalRemoteItems(LCase(q), 24))
         end if
+        return
     else if action = "play"
         playRemoteItem(cmd)
+        postRemoteSession(true)
+        return
     end if
 end sub
+
+sub handleRemoteBrowse(cmd as Object)
+    sec = valueOrEmpty(cmd.section)
+    if sec = "" then sec = "filmes"
+    if sec = "favorites" or sec = "recents" or sec = "continue"
+        entries = []
+        if sec = "favorites" then entries = favoritesList()
+        if sec = "recents" then entries = recentsList()
+        if sec = "continue" then entries = progressList()
+        nodes = []
+        items = []
+        holder = CreateObject("roSGNode", "ContentNode")
+        for each entry in entries
+            node = appendChannel(holder, entry, invalid, "hls", valueOrEmpty(entry.section), valueOrEmpty(entry.source))
+            nodes.Push(node)
+            items.Push(remoteMetaOf(node))
+            if items.Count() >= 24 then exit for
+        end for
+        m.remoteLastItems = nodes
+        postRemotePayload({ kind: "items", section: sec, items: items })
+        return
+    end if
+
+    if m.sectionRoots = invalid or m.sectionRoots[sec] = invalid
+        postRemotePayload({ kind: "categories", section: sec, categories: [] })
+        return
+    end if
+    root = m.sectionRoots[sec]
+    catIdx = -1
+    if cmd.categoryIdx <> invalid then catIdx = cmd.categoryIdx
+
+    if catIdx < 0
+        cats = []
+        for i = 0 to root.getChildCount() - 1
+            row = root.getChild(i)
+            if row <> invalid
+                cnt = row.getChildCount()
+                if row.categoryTotal <> invalid and row.categoryTotal > cnt then cnt = row.categoryTotal
+                cats.Push({ idx: i, title: valueOrEmpty(row.title), count: cnt })
+                if cats.Count() >= 80 then exit for
+            end if
+        end for
+        postRemotePayload({ kind: "categories", section: sec, categories: cats })
+        return
+    end if
+
+    if catIdx >= root.getChildCount()
+        postRemotePayload({ kind: "items", section: sec, items: [] })
+        return
+    end if
+    row = root.getChild(catIdx)
+    nodes = []
+    items = []
+    for i = 0 to row.getChildCount() - 1
+        node = row.getChild(i)
+        if node <> invalid and valueOrEmpty(node.title) <> "" and (valueOrEmpty(node.url) <> "" or valueOrEmpty(node.seriesId) <> "")
+            nodes.Push(node)
+            items.Push(remoteMetaOf(node))
+            if items.Count() >= 24 then exit for
+        end if
+    end for
+    m.remoteLastItems = nodes
+    postRemotePayload({ kind: "items", section: sec, title: valueOrEmpty(row.title), items: items })
+end sub
+
+sub handleRemoteSeriesDetail(cmd as Object)
+    sid = valueOrEmpty(cmd.seriesId)
+    if sid = "" then return
+    m.remoteSeriesReqTitle = valueOrEmpty(cmd.title)
+    task = CreateObject("roSGNode", "CategoryTask")
+    task.mode = "series"
+    task.sourceId = valueOrEmpty(cmd.sourceId)
+    task.kind = "series"
+    task.seriesId = sid
+    task.observeField("status", "onRemoteSeriesStatus")
+    m.remoteSeriesTask = task
+    task.control = "RUN"
+end sub
+
+sub onRemoteSeriesStatus(event as Object)
+    st = event.getData()
+    if st = "" then return
+    task = event.getRoSGNode()
+    if m.remoteSeriesTask = invalid or not task.isSameNode(m.remoteSeriesTask) then return
+    if st <> "ok" or task.seasons = invalid
+        postRemotePayload({ kind: "series", title: m.remoteSeriesReqTitle, items: [] })
+        return
+    end if
+    nodes = []
+    items = []
+    seasonsNode = task.seasons
+    for sIdx = 0 to seasonsNode.getChildCount() - 1
+        sRow = seasonsNode.getChild(sIdx)
+        if sRow <> invalid
+            sTitle = valueOrEmpty(sRow.title)
+            for eIdx = 0 to sRow.getChildCount() - 1
+                ep = sRow.getChild(eIdx)
+                if ep <> invalid and valueOrEmpty(ep.url) <> ""
+                    nodes.Push(ep)
+                    meta = remoteMetaOf(ep)
+                    meta.season = sTitle
+                    meta.episode = valueOrEmpty(ep.episodeNumber)
+                    meta.duration = valueOrEmpty(ep.durationText)
+                    items.Push(meta)
+                    if items.Count() >= 30 then exit for
+                end if
+            end for
+        end if
+        if items.Count() >= 30 then exit for
+    end for
+    m.remoteLastItems = nodes
+    sMeta = task.seriesMeta
+    plot = ""
+    poster = ""
+    if sMeta <> invalid
+        plot = valueOrEmpty(sMeta.plot)
+        poster = valueOrEmpty(sMeta.cover)
+    end if
+    postRemotePayload({ kind: "series", title: m.remoteSeriesReqTitle, plot: plot, poster: poster, items: items })
+end sub
+
+function remoteMetaOf(node as Object) as Object
+    sec = sectionOf(node)
+    nowTxt = valueOrEmpty(node.nowText)
+    if sec = "canais" and nowTxt = "" and m.nowCache <> invalid
+        k = epgKeyOf(node)
+        if m.nowCache[k] <> invalid then nowTxt = valueOrEmpty(m.nowCache[k])
+    end if
+    return {
+        title: valueOrEmpty(node.title),
+        section: sec,
+        sourceId: valueOrEmpty(node.sourceId),
+        streamId: valueOrEmpty(node.streamId),
+        seriesId: valueOrEmpty(node.seriesId),
+        poster: posterOf(node),
+        year: valueOrEmpty(node.yearText),
+        rating: valueOrEmpty(node.ratingText),
+        plot: valueOrEmpty(node.plotText),
+        group: groupOf(node),
+        nowText: nowTxt
+    }
+end function
 
 function collectLocalRemoteItems(term as String, cap as Integer) as Object
     out = []
@@ -989,24 +1246,19 @@ sub publishRemoteResults(query as String, nodes as Object)
     m.remoteLastItems = nodes
     items = []
     for each node in nodes
-        items.Push({
-            title: valueOrEmpty(node.title),
-            section: sectionOf(node),
-            sourceId: valueOrEmpty(node.sourceId),
-            streamId: valueOrEmpty(node.streamId),
-            seriesId: valueOrEmpty(node.seriesId),
-            poster: posterOf(node),
-            year: valueOrEmpty(node.yearText),
-            rating: valueOrEmpty(node.ratingText),
-            group: groupOf(node)
-        })
+        items.Push(remoteMetaOf(node))
     end for
-    if m.remoteCode = "" then return
+    postRemotePayload({ kind: "items", query: query, items: items })
+end sub
+
+sub postRemotePayload(payload as Object)
+    if m.remoteCode = "" or m.remoteToken = "" then return
     task = CreateObject("roSGNode", "RemoteTask")
     task.mode = "results"
     task.server = defaultPairServer()
     task.code = m.remoteCode
-    task.bodyJson = FormatJson({ query: query, items: items })
+    task.token = m.remoteToken
+    task.bodyJson = FormatJson(payload)
     m.remoteResultsTask = task
     task.control = "RUN"
 end sub
