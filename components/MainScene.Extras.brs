@@ -401,6 +401,10 @@ sub showWelcome()
 end sub
 
 sub hideWelcome()
+    if m.welcomeDialogOpen = true
+        m.welcomeDialogOpen = false
+        m.top.signalBeacon("AppDialogComplete")
+    end if
     m.welcomePanel.visible = false
     m.welcomeBlinkTimer.control = "stop"
     m.welcomeTuxBob.control = "stop"

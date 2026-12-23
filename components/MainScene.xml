@@ -1015,7 +1015,7 @@
         <Vector2DFieldInterpolator key="[0.0, 1.0]" keyValue="[[1.0,1.0], [1.08,1.08]]" fieldToInterp="introEmblemWrap.scale" />
       </Animation>
     </ParallelAnimation>
-    <Timer id="introBlinkTimer" duration="0.92" repeat="false" />
-    <Timer id="introHoldTimer" duration="2.10" repeat="false" />
+    <Timer id="introBlinkTimer" duration="0.52" repeat="false" />
+    <Timer id="introHoldTimer" duration="0.90" repeat="false" />
   </children>
 </component>

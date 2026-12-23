@@ -331,6 +331,7 @@ sub openGuide()
         m.hintLabel.text = "Guia indisponível neste aparelho"
         return
     end if
+    m.top.signalBeacon("EPGLaunchInitiate")
     stopPreview()
 
     now = CreateObject("roDateTime").AsSeconds()
@@ -394,6 +395,7 @@ sub openGuide()
     fillGuide()
     grid.setFocus(true)
     if m.currentItem > 0 then grid.update({ jumpToChannel: m.currentItem }, false)
+    m.top.signalBeacon("EPGLaunchComplete")
     requestEpgFor(row, m.currentItem - 3, m.currentItem + 10, 12)
 end sub
 

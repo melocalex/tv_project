@@ -603,6 +603,13 @@ sub onPlaylistProgress(event as Object)
     end if
 end sub
 
+sub signalLaunchDone()
+    if m.launchSignaled = true then return
+    m.launchSignaled = true
+    m.top.signalBeacon("AppLaunchComplete")
+    trackEvent("app_launch", activeLang())
+end sub
+
 sub onPlaylistStatus(event as Object)
     status = event.getData()
     if status = "" then return
@@ -610,19 +617,20 @@ sub onPlaylistStatus(event as Object)
 
     if status = "onboarding"
         if m.task.uiConfig <> invalid then m.config = m.task.uiConfig
-        if m.launchSignaled <> true
-            m.launchSignaled = true
-            m.top.signalBeacon("AppLaunchComplete")
-            trackEvent("app_launch", activeLang())
+        if m.welcomeDialogOpen <> true
+            m.welcomeDialogOpen = true
+            m.top.signalBeacon("AppDialogInitiate")
         end if
+        signalLaunchDone()
         showWelcome()
         applyLaunchArgs()
         return
     end if
 
     if status <> "ok"
-        m.statusLabel.text = status
+        m.statusLabel.text = status + Chr(10) + loc("load_err_hint")
         m.rowList.visible = false
+        signalLaunchDone()
         focusTabs()
         return
     end if
@@ -663,9 +671,7 @@ sub onPlaylistStatus(event as Object)
     startSearch()
     ' A Roku mede a abertura do canal ate aqui (console: AppLaunchComplete).
     if m.launchSignaled <> true
-        m.launchSignaled = true
-        m.top.signalBeacon("AppLaunchComplete")
-        trackEvent("app_launch", activeLang())
+        signalLaunchDone()
         print "[registry] " + registryBytes().ToStr() + " de 16384 bytes"
     end if
 
