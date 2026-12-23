@@ -1910,7 +1910,7 @@ const T = {
     profiles: "Perfis na TV", newProf: "Novo perfil", profPrompt: "Nome do novo perfil (máx. 4):",
     quickLists: "Sua biblioteca", qCont: "Continuar", qFav: "Favoritos", qRec: "Recentes",
     bFilmes: "Filmes", bSeries: "Séries", bCanais: "Ao Vivo", categories: "Categorias",
-    searchPh: "Buscar filmes, séries ou canais...", searchBtn: "Buscar",
+    searchPh: "Buscar filmes, séries...", searchBtn: "Buscar",
     kChUp: "Canal −", kChDown: "Canal +", newPlaylist: "Enviar outra lista", disconnect: "Desconectar",
     playOnTv: "Tocar na TV", loading: "Carregando da TV...", empty: "Nada encontrado aqui.",
     sentPlay: "Reproduzindo na TV: ", sessExpired: "Sessão expirada ou desconectada. Reconecte na TV.",
@@ -1951,7 +1951,7 @@ const T = {
     profiles: "Perfiles en la TV", newProf: "Nuevo perfil", profPrompt: "Nombre del nuevo perfil (máx. 4):",
     quickLists: "Tu biblioteca", qCont: "Seguir viendo", qFav: "Favoritos", qRec: "Recientes",
     bFilmes: "Películas", bSeries: "Series", bCanais: "En Vivo", categories: "Categorías",
-    searchPh: "Buscar películas, series o canales...", searchBtn: "Buscar",
+    searchPh: "Buscar películas, series...", searchBtn: "Buscar",
     kChUp: "Canal −", kChDown: "Canal +", newPlaylist: "Enviar otra lista", disconnect: "Desconectar",
     playOnTv: "Ver en TV", loading: "Cargando desde la TV...", empty: "Sin resultados.",
     sentPlay: "Reproduciendo en TV: ", sessExpired: "Sesión expirada o desconectada.",
@@ -1992,7 +1992,7 @@ const T = {
     profiles: "TV Profiles", newProf: "New profile", profPrompt: "New profile name (max 4):",
     quickLists: "Your library", qCont: "Continue", qFav: "Favorites", qRec: "Recent",
     bFilmes: "Movies", bSeries: "Series", bCanais: "Live TV", categories: "Categories",
-    searchPh: "Search movies, series or live TV...", searchBtn: "Search",
+    searchPh: "Search movies, series...", searchBtn: "Search",
     kChUp: "Ch −", kChDown: "Ch +", newPlaylist: "Send another playlist", disconnect: "Disconnect",
     playOnTv: "Play on TV", loading: "Loading from TV...", empty: "Nothing found here.",
     sentPlay: "Playing on TV: ", sessExpired: "Session expired or disconnected.",
@@ -2029,6 +2029,8 @@ const S = {
   qrStream: null,
   qrRaf: null,
   detailItem: null,
+  reqSeq: 0,
+  catCache: {},
 };
 
 function readJson(k) {
@@ -2252,7 +2254,7 @@ function setDashTab(tab) {
   ["Home", "Browse", "Search", "Remote"].forEach((t) => $("tab" + t).classList.toggle("hidden", t !== tab));
   document.querySelectorAll("#appNav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   if (tab === "Home") loadQuickList(S.quickSec);
-  if (tab === "Browse" && $("catList").children.length === 0) loadBrowseCategories(S.browseSec);
+  if (tab === "Browse") loadBrowseCategories(S.browseSec);
 }
 
 function startCountdown(sec) {
@@ -2377,20 +2379,28 @@ async function sendCmd(cmd) {
   }
   return r.ok;
 }
-async function cmdAndAwaitResults(cmd, gridEl) {
+async function cmdAndAwaitResults(cmd, gridEl, expectKind, expectSec) {
+  const mySeq = ++S.reqSeq;
   if (gridEl) showSkeleton(gridEl, 6);
   setAlert("dashAlert", "", "");
   const ok = await sendCmd(cmd);
-  if (!ok) return null;
+  if (!ok || mySeq !== S.reqSeq) return null;
   for (let i = 0; i < 12; i++) {
-    await new Promise((res) => setTimeout(res, 750));
+    await new Promise((res) => setTimeout(res, 650));
+    if (mySeq !== S.reqSeq) return null;
     try {
       const r = await fetch("/api/results/" + S.pairCode, { headers: authHeaders() });
-      if (r.status === 200) return await r.json();
+      if (mySeq !== S.reqSeq) return null;
+      if (r.status === 200) {
+        const data = await r.json();
+        if (expectKind && data.kind && data.kind !== expectKind) continue;
+        if (expectSec && data.section && data.section !== expectSec) continue;
+        return data;
+      }
       if (r.status === 401 || r.status === 404) { setAlert("dashAlert", T[S.lang].sessExpired, "err"); return null; }
     } catch {}
   }
-  return { items: [], categories: [] };
+  return mySeq === S.reqSeq ? { items: [], categories: [] } : null;
 }
 
 function stopSessionPoll() { if (S.pollTimer) { clearInterval(S.pollTimer); S.pollTimer = null; } }
@@ -2436,8 +2446,8 @@ function renderSession(s) {
     $("nowTitle").textContent = np.title;
     $("nowMeta").textContent = [np.state, np.dur > 0 ? fmtTime(np.pos) + " / " + fmtTime(np.dur) : ""].filter(Boolean).join(" · ");
     $("nowProg").style.width = np.dur > 0 ? Math.min(100, Math.round((np.pos / np.dur) * 100)) + "%" : "0%";
-    if (np.poster) { $("nowPoster").src = np.poster; $("nowPoster").classList.remove("hidden"); }
-    else { $("nowPoster").removeAttribute("src"); }
+    if (np.poster) { $("nowPoster").src = np.poster; $("nowPoster").classList.remove("hidden"); $("nowCard").style.gridTemplateColumns = "56px minmax(0, 1fr)"; }
+    else { $("nowPoster").removeAttribute("src"); $("nowPoster").classList.add("hidden"); $("nowCard").style.gridTemplateColumns = "minmax(0, 1fr)"; }
   }
 
   // Profiles (real TV profiles, colored monogram avatars)
@@ -2520,24 +2530,13 @@ function renderPosterGrid(el, items, isLive) {
 async function loadQuickList(sec) {
   S.quickSec = sec;
   document.querySelectorAll("[data-q]").forEach((b) => b.classList.toggle("on", b.dataset.q === sec));
-  const data = await cmdAndAwaitResults({ action: "browse", section: sec }, $("homeGrid"));
+  const data = await cmdAndAwaitResults({ action: "browse", section: sec }, $("homeGrid"), "items", sec);
   if (data) renderPosterGrid($("homeGrid"), data.items || [], false);
 }
 
-async function loadBrowseCategories(sec) {
-  S.browseSec = sec;
-  document.querySelectorAll("[data-sec]").forEach((b) => b.classList.toggle("on", b.dataset.sec === sec));
-  $("catCrumbWrap").classList.add("hidden");
-  $("browseGrid").classList.add("hidden");
-  $("catList").classList.remove("hidden");
-  $("catList").innerHTML = '<div class="skel" style="height:44px"></div><div class="skel" style="height:44px"></div>';
-  const data = await cmdAndAwaitResults({ action: "browse", section: sec, categoryIdx: -1 }, null);
+function renderCatRows(sec, cats) {
   const box = $("catList"); box.innerHTML = "";
-  const cats = (data && data.categories) || [];
-  if (!cats.length) {
-    box.innerHTML = '<p class="hint">' + T[S.lang].empty + "</p>";
-    return;
-  }
+  if (!cats.length) { box.innerHTML = '<p class="hint">' + T[S.lang].empty + "</p>"; return; }
   for (const c of cats) {
     const row = document.createElement("button");
     row.type = "button"; row.className = "cat-row";
@@ -2549,11 +2548,29 @@ async function loadBrowseCategories(sec) {
       $("catCrumbWrap").classList.remove("hidden");
       $("catCrumb").textContent = c.title;
       $("browseGrid").classList.remove("hidden");
-      const res = await cmdAndAwaitResults({ action: "browse", section: sec, categoryIdx: c.idx }, $("browseGrid"));
+      const res = await cmdAndAwaitResults({ action: "browse", section: sec, categoryIdx: c.idx }, $("browseGrid"), "items", sec);
       if (res) renderPosterGrid($("browseGrid"), res.items || [], sec === "canais");
     });
     box.appendChild(row);
   }
+}
+
+async function loadBrowseCategories(sec) {
+  S.browseSec = sec;
+  document.querySelectorAll("[data-sec]").forEach((b) => b.classList.toggle("on", b.dataset.sec === sec));
+  $("catCrumbWrap").classList.add("hidden");
+  $("browseGrid").classList.add("hidden");
+  $("catList").classList.remove("hidden");
+  if (S.catCache[sec] && S.catCache[sec].length) {
+    renderCatRows(sec, S.catCache[sec]);
+    return;
+  }
+  $("catList").innerHTML = '<div class="skel" style="height:44px"></div><div class="skel" style="height:44px"></div>';
+  const data = await cmdAndAwaitResults({ action: "browse", section: sec, categoryIdx: -1 }, null, "categories", sec);
+  if (!data) return;
+  const cats = data.categories || [];
+  if (cats.length) S.catCache[sec] = cats;
+  renderCatRows(sec, cats);
 }
 
 async function openItemDetail(it) {
@@ -2571,7 +2588,7 @@ async function openItemDetail(it) {
   if (it.section === "series" && it.seriesId) {
     $("dtEps").classList.remove("hidden");
     $("dtEps").innerHTML = '<div class="skel" style="height:44px"></div><div class="skel" style="height:44px"></div>';
-    const data = await cmdAndAwaitResults({ action: "series_detail", sourceId: it.sourceId, seriesId: it.seriesId, title: it.title }, null);
+    const data = await cmdAndAwaitResults({ action: "series_detail", sourceId: it.sourceId, seriesId: it.seriesId, title: it.title }, null, "series");
     const epsBox = $("dtEps"); epsBox.innerHTML = "";
     if (data && data.plot && !$("dtPlot").textContent) $("dtPlot").textContent = data.plot;
     const eps = (data && data.items) || [];
@@ -2699,7 +2716,7 @@ $("searchForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const q = $("searchQuery").value.trim();
   if (q.length < 2) return;
-  const res = await cmdAndAwaitResults({ action: "search", query: q }, $("searchGrid"));
+  const res = await cmdAndAwaitResults({ action: "search", query: q }, $("searchGrid"), "items");
   if (res) renderPosterGrid($("searchGrid"), res.items || [], false);
 });
 document.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => sendCmd({ action: "key", key: b.dataset.k })));
