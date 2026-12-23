@@ -80,6 +80,7 @@
   </div>
   <div class="toolbar">
     <button class="tbtn" id="toggleZones" title="Show clickable areas on the TV screen">Click Zones</button>
+    <button class="tbtn" id="resetDataBtn" title="Clear simulated Roku registry & cache (localStorage/IndexedDB) and reload">Reset Data</button>
     <button class="tbtn" id="reloadBtn" title="Restart app">↻ Reload</button>
   </div>
 </header>
@@ -163,6 +164,24 @@ document.getElementById('toggleZones').addEventListener('click', function () {
   this.classList.toggle('on', on);
 });
 document.getElementById('reloadBtn').addEventListener('click', function () { location.reload(); });
+document.getElementById('resetDataBtn').addEventListener('click', async function () {
+  this.textContent = 'Clearing...';
+  try { localStorage.clear(); } catch (e) {}
+  try { sessionStorage.clear(); } catch (e) {}
+  try {
+    if (indexedDB && typeof indexedDB.databases === 'function') {
+      const dbs = await indexedDB.databases();
+      await Promise.all(dbs.map(function (d) {
+        return new Promise(function (res) {
+          if (!d.name) return res();
+          const req = indexedDB.deleteDatabase(d.name);
+          req.onsuccess = req.onerror = req.onblocked = function () { res(); };
+        });
+      }));
+    }
+  } catch (e) {}
+  location.reload();
+});
 document.getElementById('clearLogBtn').addEventListener('click', function (e) {
   e.preventDefault(); e.stopPropagation(); out.textContent = '';
 });
