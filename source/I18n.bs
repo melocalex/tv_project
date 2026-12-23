@@ -1876,7 +1876,7 @@ namespace LibreTV.I18n
             load_hint: "Große Listen können einige Sekunden dauern.",
             load_background: "Deine Liste wird noch geladen. Sie erscheint hier, sobald sie fertig ist.",
             load_ready: "Liste geladen. Wähle einen Tab, um zu starten.",
-            load_err_hint: "Öffne Einstellungen › Server zum Prüfen.",
+            load_err_hint: "Öffne Optionen › Server zum Prüfen.",
             deeplink_invalid: "Ungültiger Link oder nicht gefunden. Starte Startseite.",
             replay_back_15: "↺ -15 s",
             replay_live: "Live-Stream (kein Rückspulen)",
