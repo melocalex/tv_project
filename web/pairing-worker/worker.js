@@ -54,8 +54,8 @@ export default {
       return new Response(null, { status: 204, headers: cors });
     }
 
-    if (url.pathname === "/favicon.svg" && request.method === "GET") {
-      return new Response(FAVICON_SVG, {
+    if (url.pathname === "/favicon.svg" && (request.method === "GET" || request.method === "HEAD")) {
+      return new Response(request.method === "HEAD" ? null : FAVICON_SVG, {
         headers: {
           ...BASE_SECURITY_HEADERS,
           "Content-Type": "image/svg+xml; charset=utf-8",
@@ -64,12 +64,12 @@ export default {
       });
     }
 
-    if (url.pathname === "/api/health" && request.method === "GET") {
+    if (url.pathname === "/api/health" && (request.method === "GET" || request.method === "HEAD")) {
       return json({ ok: true, service: "libretv-pair" }, 200, cors);
     }
 
-    if ((url.pathname === "/" || url.pathname === "/pair") && request.method === "GET") {
-      return new Response(HTML_PAGE, {
+    if ((url.pathname === "/" || url.pathname === "/pair") && (request.method === "GET" || request.method === "HEAD")) {
+      return new Response(request.method === "HEAD" ? null : HTML_PAGE, {
         headers: {
           ...HTML_SECURITY_HEADERS,
           "Content-Type": "text/html; charset=utf-8",
