@@ -488,6 +488,41 @@ sub Main()
     assertTrue(not LibreTV.Xmltv.hasPrevGuideDayData(true, [{ startAt: 1000 }], 1000), "hasPrevGuideDayData hidden without older data")
     assertTrue(LibreTV.Xmltv.hasPrevGuideDayData(true, [{ startAt: 900 }], 1000), "hasPrevGuideDayData shown with archive and older data")
 
+    ' 41. Progresso: sem URL Xtream no registry, entradas antigas intactas, e
+    ' quem sai do "Continuar" ainda retoma.
+    keepSources = LibreTV.Store.storeRead("sources")
+    LibreTV.Store.storeDelete("progress")
+    LibreTV.Store.storeDelete("progressOld")
+    LibreTV.Store.storeWriteList("sources", [{ id: "s9", name: "S", mode: "xtream", host: "http://h9:8080", user: "u9", pass: "p@9" }])
+    xtUrl = "http://h9:8080/movie/u9/p%409/777.mkv"
+    legacyProg = { key: "old1", url: "http://other/movie/a/b/old1.mp4", name: "Antigo", section: "filmes", position: 50, duration: 100 }
+    LibreTV.Store.storeWriteList("progress", [legacyProg])
+    LibreTV.Store.saveProgress({ key: "777", url: xtUrl, name: "Novo", section: "filmes", source: "s9", position: 60, duration: 100 })
+    rawProg = LibreTV.Store.storeRead("progress")
+    assertTrue(rawProg.Instr("p%409") < 0, "progresso Xtream gravado sem senha")
+    assertEq(LibreTV.Store.progressFor("777").url, xtUrl, "progresso Xtream volta com a mesma URL")
+    assertEq(LibreTV.Store.progressFor("old1").url, legacyProg.url, "progresso antigo mantem a URL")
+    LibreTV.Store.saveProgress({ key: "m3u1", url: "http://lista/x/m3u1.mp4", name: "M3U", section: "filmes", source: "s9", position: 60, duration: 100 })
+    assertEq(LibreTV.Store.progressFor("m3u1").url, "http://lista/x/m3u1.mp4", "URL que nao se remonta fica gravada")
+    longLogo = "https://image.tmdb.org/t/p/w600_and_h900_bestv2/abcdefghijklmnopqrstuvwxyz1.jpg"
+    for idx = 1 to 60
+        eid = (1000 + idx).ToStr()
+        LibreTV.Store.saveProgress({ key: eid, url: `http://h9:8080/series/u9/p%409/${eid}.mp4`, name: `Serie · Episodio ${eid}`, logo: longLogo, group: "Drama", section: "series", source: "s9", streamFormat: "mp4", parentSeriesId: "55", position: 100 + idx, duration: 1000 })
+    end for
+    shownProg = LibreTV.Store.progressList().Count()
+    print `[progresso] ${shownProg.ToStr()} titulos completos, ${LibreTV.Store.storeRead("progress").Len().ToStr()} + ${LibreTV.Store.storeRead("progressOld").Len().ToStr()} bytes`
+    assertTrue(shownProg >= 15 and LibreTV.Store.storeRead("progress").Len() < 6400, "progresso respeita o teto de bytes")
+    assertEq(LibreTV.Store.progressFor("1001").position, 101, "titulo fora do Continuar ainda retoma")
+    assertEq(LibreTV.Store.progressFor("777").position, 60, "titulo mais antigo ainda retoma")
+    LibreTV.Store.saveProgress({ key: "1001", url: "http://h9:8080/series/u9/p%409/1001.mp4", name: "x", section: "series", source: "s9", position: 300, duration: 1000 })
+    assertEq(LibreTV.Store.progressFor("1001").position, 300, "titulo que voltou vale a posicao nova")
+    assertTrue(LibreTV.Store.storeRead("progressOld").Instr("1001") < 0, "titulo que voltou sai dos antigos")
+    LibreTV.Store.clearProgress("777")
+    assertTrue(LibreTV.Store.progressFor("777") = invalid, "clearProgress limpa os antigos")
+    LibreTV.Store.storeWrite("sources", keepSources)
+    LibreTV.Store.storeDelete("progress")
+    LibreTV.Store.storeDelete("progressOld")
+
     print `TESTES BRS: ${m.passed.ToStr()} ok, ${m.failed.ToStr()} falhas`
     if m.failed > 0 then stop
 end sub
