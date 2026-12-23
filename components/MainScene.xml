@@ -4,6 +4,7 @@
     <!-- Deep link vindo do main.brs (launch & roInputEvent). -->
     <field id="launchArgs" type="assocarray" />
     <field id="inputArgs" type="assocarray" onChange="onInputArgs" />
+    <field id="memoryWarning" type="assocarray" onChange="onMemoryWarning" />
   </interface>
 
   <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />

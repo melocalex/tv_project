@@ -720,6 +720,35 @@ sub onInputArgs(event as Object)
     handleDeepLink(args)
 end sub
 
+' Alerta de memoria (roAppMemoryMonitor / roDeviceInfoEvent): libera caches e
+' categorias fora da tela para evitar encerramento pelo sistema em TVs de 512 MB.
+sub onMemoryWarning(event as Object)
+    info = event.getData()
+    if info = invalid then return
+    print "[mem] aviso de memoria: " + FormatJson(info)
+    if m.view <> "search"
+        m.searchTask = invalid
+        m.indexInfo = invalid
+    end if
+    m.nowCache = {}
+    m.vodMetaCache = {}
+    m.seasonClones = {}
+    curRow = invalid
+    if m.view = "browse" then curRow = m.rawBrowseRow
+    keep = []
+    if m.loadedRows <> invalid
+        for each row in m.loadedRows
+            if curRow <> invalid and row.isSameNode(curRow)
+                keep.Push(row)
+            else
+                unloadRow(row)
+            end if
+        end for
+    end if
+    m.loadedRows = keep
+    if m.view <> "browse" then m.vodPreviewTimer.control = "stop"
+end sub
+
 ' Entrada direta de ponteiro/mouse via roInputEvent (usada pelo simulador;
 ' hardware Roku real so envia teclas de controle remoto).
 sub handlePointerInput(args as Object)
