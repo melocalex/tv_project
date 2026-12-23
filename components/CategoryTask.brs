@@ -68,6 +68,7 @@ sub loadEpgIndex(config as Object)
     end for
 
     m.top.epgIndex = index
+    m.top.progress = ""
     m.top.status = "ok"
 end sub
 
@@ -84,12 +85,16 @@ sub loadCategory(source as Object, config as Object)
     ' Campo do proprio no lido uma vez: cada leitura de m.top na Task e uma
     ' sincronizacao com a thread da tela, e o laco abaixo roda por item.
     kind = m.top.kind
-    entries = xtreamItems(source, kind, m.top.categoryId, m.top.categoryName, config)
+    catName = m.top.categoryName
+    m.top.progress = "Baixando " + catName + "..."
+    entries = xtreamItems(source, kind, m.top.categoryId, catName, config)
     if entries.Count() = 0
+        m.top.progress = ""
         m.top.status = "vazio"
         return
     end if
     itemsMs = clock.TotalMilliseconds()
+    if entries.Count() > 100 then m.top.progress = "Ordenando " + entries.Count().ToStr() + " itens..."
     sortEntries(entries, m.top.sortMode)
     sortMs = clock.TotalMilliseconds() - itemsMs
 
@@ -125,6 +130,7 @@ sub loadCategory(source as Object, config as Object)
             outbox.appendChild(holder)
             published = published + 1
             if published = 1 then firstMs = clock.TotalMilliseconds()
+            m.top.progress = "Carregando " + count.ToStr() + " / " + entries.Count().ToStr() + "..."
             m.top.chunkCount = published
             holder = CreateObject("roSGNode", "ContentNode")
         end if
@@ -148,6 +154,7 @@ sub loadCategory(source as Object, config as Object)
         line = line + " | ordem " + sortMs.ToStr() + " | nos " + nodesMs.ToStr() + " | 1o lote " + firstMs.ToStr() + " | total " + totalMs.ToStr() + " ms"
         print line
     end if
+    m.top.progress = ""
     m.top.status = "ok"
 end sub
 
@@ -165,6 +172,7 @@ sub purgeSource(sourceId as String, urlPrefix as String)
     end for
     purgeSourceReferences(sourceId, urlPrefix)
     print "[servidor] " + sourceId + " apagado: " + removed.ToStr() + " arquivos do cache"
+    m.top.progress = ""
     m.top.status = "ok"
 end sub
 
@@ -204,6 +212,7 @@ sub loadMovie(source as Object, config as Object)
     if config.tmdbToken <> "" then tmdbMovieFill(meta, m.top.seriesName, valueOrBlank(meta.year), config)
     writeCategoryCache(source, "movie2", m.top.streamId, FormatJson(meta))
     m.top.seriesMeta = meta
+    m.top.progress = ""
     m.top.status = "ok"
 end sub
 
@@ -232,6 +241,7 @@ sub loadTmdb(source as Object, config as Object)
     end if
     writeCategoryCache(source, "tmdb", m.top.seriesId, FormatJson(data))
     m.top.tmdb = data
+    m.top.progress = ""
     m.top.status = "ok"
 end sub
 
@@ -261,5 +271,6 @@ sub loadSeries(source as Object, config as Object)
     end for
 
     m.top.items = root
+    m.top.progress = ""
     m.top.status = "ok"
 end sub

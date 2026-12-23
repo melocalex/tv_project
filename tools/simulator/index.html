@@ -3,21 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LibreTV — Simulator</title>
+<title>Roku Simulator</title>
 <style>
-  :root { color-scheme: dark; --bg: #08090c; --panel: #14161b; --btn: #1f222a; --btn-hi: #2d313c; --gold: #f5b342; --border: rgba(255,255,255,0.1); }
+  :root { color-scheme: dark; --bg: #08090c; --panel: #14161b; --btn: #1f222a; --btn-hi: #2d313c; --gold: #f5b342; --cyan: #38bdf8; --border: rgba(255,255,255,0.1); }
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
   html, body { margin: 0; background: var(--bg); color: #f2f2f7; font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
-  header { display: flex; align-items: center; justify-content: space-between; padding: 10px 18px; border-bottom: 1px solid var(--border); background: #0d0e12; }
-  header .brand { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 18px; border-bottom: 1px solid var(--border); background: #0d0e12; }
+  header .brand { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; display: flex; align-items: center; gap: 10px; }
   header .brand span { color: var(--gold); }
-  header .tips { font-size: 12px; color: #8e8e93; }
-  .workspace { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; justify-content: center; padding: 18px; max-width: 1560px; margin: 0 auto; }
+  .pill { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: #1d212b; border: 1px solid var(--border); color: #c7c7cc; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .pill.live { color: #30d158; border-color: rgba(48,209,88,0.35); }
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tbtn { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--btn); color: #e5e5ea; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .tbtn:hover { background: var(--btn-hi); }
+  .tbtn.on { border-color: rgba(56,189,248,0.6); color: var(--cyan); background: rgba(56,189,248,0.12); }
+
+  .workspace { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; justify-content: center; padding: 16px 18px 12px; max-width: 1560px; margin: 0 auto; }
   #stageWrap { flex: 1 1 760px; max-width: 1120px; }
-  #stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.65), 0 0 0 1px var(--border); cursor: pointer; }
+  #stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.65), 0 0 0 1px var(--border); cursor: pointer; touch-action: none; }
   #display, #player { position: absolute; inset: 0; width: 100%; height: 100%; }
   #player { z-index: 0; background: transparent; }
   #display { z-index: 1; }
+
+  /* Optional mouse click-zone overlay for easy debugging */
+  #zones { position: absolute; inset: 0; z-index: 2; pointer-events: none; display: none; font: 700 13px ui-monospace, Menlo, monospace; color: rgba(255,255,255,0.75); }
+  #zones.show { display: block; }
+  .zone { position: absolute; display: flex; align-items: center; justify-content: center; border: 1px dashed rgba(56,189,248,0.45); background: rgba(56,189,248,0.06); }
+  .z-left   { left: 0; top: 0; width: 16%; height: 100%; }
+  .z-right  { right: 0; top: 0; width: 16%; height: 100%; }
+  .z-up     { left: 16%; top: 0; width: 68%; height: 14%; }
+  .z-down   { left: 16%; bottom: 0; width: 68%; height: 14%; }
+  .z-ok     { left: 16%; top: 14%; width: 68%; height: 72%; background: rgba(245,179,66,0.04); border-color: rgba(245,179,66,0.3); }
+
+  /* Click feedback ripple */
+  .ripple { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, -50%); padding: 5px 10px; border-radius: 999px; background: rgba(0,0,0,0.78); border: 1px solid rgba(56,189,248,0.7); color: #fff; font: 700 12px ui-monospace, Menlo, monospace; animation: rip 0.42s ease-out forwards; }
+  @keyframes rip {
+    0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.85); }
+    100% { opacity: 0; transform: translate(-50%, -85%) scale(1.1); }
+  }
   .canvas-hint { margin-top: 8px; font-size: 12px; color: #8e8e93; text-align: center; }
 
   /* Clickable Roku Remote */
@@ -42,23 +65,39 @@
 
   .log-wrap { max-width: 1520px; margin: 0 auto 18px; padding: 0 18px; }
   details { background: #0e1015; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-  summary { padding: 8px 14px; font-size: 12px; color: #8e8e93; cursor: pointer; font-weight: 600; }
-  #log { padding: 10px 14px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; max-height: 22vh; overflow: auto; border-top: 1px solid var(--border); color: #c7c7cc; user-select: text; -webkit-user-select: text; }
+  summary { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; font-size: 12px; color: #8e8e93; cursor: pointer; font-weight: 600; }
+  .log-actions { display: flex; gap: 6px; }
+  #log { padding: 10px 14px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; max-height: 24vh; overflow: auto; border-top: 1px solid var(--border); color: #c7c7cc; user-select: text; -webkit-user-select: text; }
 </style>
 </head>
 <body>
 <header>
-  <div class="brand">Libre<span>TV</span> Simulator</div>
-  <div class="tips">Click the remote · Scroll wheel = Up/Down · Click screen = OK/Edges · Right-click = Back · Keyboard arrows + Enter + Esc</div>
+  <div class="brand">
+    <div id="appTitle">Roku<span>TV</span> Simulator</div>
+    <span class="pill" id="statePill">BOOTING</span>
+    <span class="pill" id="coordPill">x:— y:—</span>
+    <span class="pill" id="keyPill">key:—</span>
+  </div>
+  <div class="toolbar">
+    <button class="tbtn" id="toggleZones" title="Show clickable areas on the TV screen">Click Zones</button>
+    <button class="tbtn" id="reloadBtn" title="Restart app">↻ Reload</button>
+  </div>
 </header>
 
 <div class="workspace">
   <div id="stageWrap">
-    <div id="stage" title="Click center = OK · Click edges = Arrows · Right-click = Back · Scroll = Up/Down">
+    <div id="stage" title="Click center = OK · Click edges = Arrows · Drag = Swipe · Right-click = Back · Middle-click = * Options · Scroll = Up/Down">
       <canvas id="display" width="1280" height="720"></canvas>
       <video id="player" playsinline></video>
+      <div id="zones">
+        <div class="zone z-left">◀ LEFT</div>
+        <div class="zone z-right">RIGHT ▶</div>
+        <div class="zone z-up">▲ UP</div>
+        <div class="zone z-down">DOWN ▼</div>
+        <div class="zone z-ok">OK / DRAG TO SWIPE</div>
+      </div>
     </div>
-    <div class="canvas-hint">Tip: Use your mouse wheel to scroll lists, click center for OK, right-click for Back, or click the remote buttons.</div>
+    <div class="canvas-hint">Mouse: Click center = OK · Edges = Arrows · Drag = Swipe · Right-click = Back · Middle-click = * Opts · Wheel = Up/Down (Shift = Left/Right) · Hold remote buttons to fast-scroll</div>
   </div>
 
   <aside class="remote" aria-label="Roku Remote Control">
@@ -88,7 +127,13 @@
 
 <div class="log-wrap">
   <details open>
-    <summary>BrightScript Console Log</summary>
+    <summary>
+      <span>BrightScript Console Log</span>
+      <span class="log-actions">
+        <button class="tbtn" id="copyLogBtn" type="button">Copy Log</button>
+        <button class="tbtn" id="clearLogBtn" type="button">Clear</button>
+      </span>
+    </summary>
     <div id="log"></div>
   </details>
 </div>
@@ -96,6 +141,13 @@
 <script src="lib/brs.api.js"></script>
 <script>
 const out = document.getElementById('log');
+const statePill = document.getElementById('statePill');
+const coordPill = document.getElementById('coordPill');
+const keyPill = document.getElementById('keyPill');
+const appTitleEl = document.getElementById('appTitle');
+const stage = document.getElementById('stage');
+const zonesEl = document.getElementById('zones');
+
 let brsReady = false;
 function log() {
   const line = Array.prototype.map.call(arguments, String).join(' ');
@@ -106,8 +158,42 @@ function log() {
 window.addEventListener('error', function (e) { log('JS ERROR:', e.message); });
 window.addEventListener('unhandledrejection', function (e) { log('REJECTION:', e.reason); });
 
+document.getElementById('toggleZones').addEventListener('click', function () {
+  const on = zonesEl.classList.toggle('show');
+  this.classList.toggle('on', on);
+});
+document.getElementById('reloadBtn').addEventListener('click', function () { location.reload(); });
+document.getElementById('clearLogBtn').addEventListener('click', function (e) {
+  e.preventDefault(); e.stopPropagation(); out.textContent = '';
+});
+document.getElementById('copyLogBtn').addEventListener('click', async function (e) {
+  e.preventDefault(); e.stopPropagation();
+  try {
+    await navigator.clipboard.writeText(out.textContent);
+    const old = this.textContent; this.textContent = 'Copied!';
+    const self = this; setTimeout(function () { self.textContent = old; }, 1200);
+  } catch (err) { log('Copy failed:', err.message); }
+});
+
+function showRipple(clientX, clientY, label) {
+  const r = stage.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'ripple';
+  el.textContent = label;
+  el.style.left = Math.max(24, Math.min(r.width - 24, clientX - r.left)) + 'px';
+  el.style.top = Math.max(20, Math.min(r.height - 20, clientY - r.top)) + 'px';
+  stage.appendChild(el);
+  setTimeout(function () { el.remove(); }, 430);
+}
+
+function keyLabel(k) {
+  const map = { up: '▲ up', down: '▼ down', left: '◀ left', right: '▶ right', select: 'OK', back: '← back', info: '✱ opts', instantreplay: '↺ replay', play: '▶ play', rev: '« rev', fwd: '» fwd', home: '⌂ home' };
+  return map[k] || k;
+}
+
 function tapKey(rokuKey) {
   if (!brsReady || typeof brs === 'undefined') return;
+  keyPill.textContent = 'key: ' + rokuKey;
   const btn = document.querySelector('[data-key="' + rokuKey + '"]');
   if (btn) {
     btn.classList.add('active');
@@ -121,7 +207,7 @@ function tapKey(rokuKey) {
   }
 }
 
-// Wire clickable on-screen remote buttons (supports click & hold)
+// Clickable remote with pointer hold-to-repeat support
 document.querySelectorAll('.remote [data-key]').forEach(function (btn) {
   const k = btn.getAttribute('data-key');
   let down = false;
@@ -129,6 +215,7 @@ document.querySelectorAll('.remote [data-key]').forEach(function (btn) {
     e.preventDefault();
     if (!brsReady) return;
     down = true;
+    keyPill.textContent = 'key: ' + k;
     btn.classList.add('active');
     if (typeof brs.sendKeyDown === 'function') brs.sendKeyDown(k);
   });
@@ -143,21 +230,57 @@ document.querySelectorAll('.remote [data-key]').forEach(function (btn) {
   btn.addEventListener('pointercancel', release);
 });
 
-// Wire mouse click, right-click, and scroll wheel directly on the TV canvas
-const stage = document.getElementById('stage');
-stage.addEventListener('click', function (e) {
+// Track 1280x720 Roku coordinates on hover for quick XML layout debugging
+stage.addEventListener('pointermove', function (e) {
+  const r = stage.getBoundingClientRect();
+  const rx = Math.round(((e.clientX - r.left) / r.width) * 1280);
+  const ry = Math.round(((e.clientY - r.top) / r.height) * 720);
+  if (rx >= 0 && rx <= 1280 && ry >= 0 && ry <= 720) {
+    coordPill.textContent = 'x:' + rx + ' y:' + ry;
+  }
+});
+stage.addEventListener('pointerleave', function () {
+  coordPill.textContent = 'x:— y:—';
+});
+
+// Direct mouse interaction on TV screen: click zones, drag-to-swipe, right-click=Back, middle-click=Opts
+let dragStart = null;
+stage.addEventListener('pointerdown', function (e) {
+  if (e.button === 1) {
+    e.preventDefault();
+    tapKey('info');
+    showRipple(e.clientX, e.clientY, keyLabel('info'));
+    return;
+  }
+  if (e.button !== 0) return;
+  dragStart = { x: e.clientX, y: e.clientY };
+});
+stage.addEventListener('pointerup', function (e) {
+  if (e.button !== 0 || !dragStart) return;
+  const dx = e.clientX - dragStart.x;
+  const dy = e.clientY - dragStart.y;
+  dragStart = null;
+  if (Math.hypot(dx, dy) >= 36) {
+    const k = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    tapKey(k);
+    showRipple(e.clientX, e.clientY, keyLabel(k));
+    return;
+  }
   const r = stage.getBoundingClientRect();
   const nx = (e.clientX - r.left) / r.width;
   const ny = (e.clientY - r.top) / r.height;
-  if (nx < 0.16) tapKey('left');
-  else if (nx > 0.84) tapKey('right');
-  else if (ny < 0.14) tapKey('up');
-  else if (ny > 0.86) tapKey('down');
-  else tapKey('select');
+  let k = 'select';
+  if (nx < 0.16) k = 'left';
+  else if (nx > 0.84) k = 'right';
+  else if (ny < 0.14) k = 'up';
+  else if (ny > 0.86) k = 'down';
+  tapKey(k);
+  showRipple(e.clientX, e.clientY, keyLabel(k));
 });
 stage.addEventListener('contextmenu', function (e) {
   e.preventDefault();
   tapKey('back');
+  showRipple(e.clientX, e.clientY, keyLabel('back'));
 });
 let lastWheel = 0;
 stage.addEventListener('wheel', function (e) {
@@ -165,16 +288,14 @@ stage.addEventListener('wheel', function (e) {
   const now = Date.now();
   if (now - lastWheel < 110) return;
   lastWheel = now;
-  if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
-    tapKey(e.deltaY > 0 ? 'down' : 'up');
-  } else {
-    tapKey(e.deltaX > 0 ? 'right' : 'left');
-  }
+  const horiz = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+  const k = horiz ? ((e.deltaX || e.deltaY) > 0 ? 'right' : 'left') : (e.deltaY > 0 ? 'down' : 'up');
+  tapKey(k);
 }, { passive: false });
 
 (async function () {
   try {
-    if (typeof brs === 'undefined') { log('FAIL: brs global missing'); return; }
+    if (typeof brs === 'undefined') { log('FAIL: brs global missing'); statePill.textContent = 'ERROR'; return; }
     log('brs-engine', brs.getVersion());
 
     const extensions = new Map([['brs-scenegraph', 'brs-sg.js']]);
@@ -183,6 +304,17 @@ stage.addEventListener('wheel', function (e) {
 
     brs.subscribe('harness', function (event, data) {
       if (event === 'icon') return;
+      if (event === 'loaded' && data && data.title) {
+        document.title = data.title + ' — Simulator';
+        appTitleEl.innerHTML = '';
+        const txt = document.createTextNode(data.title + ' ');
+        const sp = document.createElement('span'); sp.textContent = 'Simulator';
+        appTitleEl.appendChild(txt); appTitleEl.appendChild(sp);
+      }
+      if (event === 'started') {
+        statePill.textContent = 'LIVE';
+        statePill.classList.add('live');
+      }
       if (event === 'debug') {
         const c = data && data.content ? String(data.content).trim() : '';
         if (c) log('[' + (data.level || 'dbg') + ']', c);
@@ -204,6 +336,7 @@ stage.addEventListener('wheel', function (e) {
     brsReady = true;
     brs.execute('MeloPlayer.zip', bytes, { clearDisplayOnExit: false, debugOnCrash: true }, deepLink);
   } catch (e) {
+    statePill.textContent = 'FAIL';
     log('FAIL:', (e && e.message) || e);
   }
 })();

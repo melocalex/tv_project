@@ -11,6 +11,8 @@
     <field id="mode" type="string" value="query" />
     <field id="paused" type="boolean" value="false" />
     <field id="progress" type="string" value="" />
+    <!-- Progresso estruturado: { state, kind, done, total, pct, indexed }. -->
+    <field id="progressInfo" type="assocarray" alwaysNotify="true" />
     <!-- Secao com indice parcial gravado (primeira montagem). -->
     <field id="partial" type="string" value="" alwaysNotify="true" />
     <field id="status" type="string" value="" />

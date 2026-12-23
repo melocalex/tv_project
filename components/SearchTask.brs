@@ -35,6 +35,8 @@ end function
 ' servidor que nao esta em uso, e o filtro dos resultados escolhe entre eles.
 sub runBuild()
     config = readConfig()
+    m.top.progressInfo = { state: "building", kind: "init", done: 0, total: 0, pct: 0, indexed: 0 }
+    m.indexedTotal = 0
     for each source in sourceList()
         if source.mode = "xtream"
             for each kind in searchKinds()
@@ -44,6 +46,7 @@ sub runBuild()
         end if
     end for
     m.top.progress = ""
+    m.top.progressInfo = { state: "done", kind: "", done: 0, total: 0, pct: 100, indexed: m.indexedTotal }
     m.top.status = "ok"
 end sub
 
@@ -77,13 +80,17 @@ sub buildKind(source as Object, kind as String, path as String, config as Object
     labels = { filmes: "Filmes", series: "Séries", canais: "Canais" }
     chunks = []
     done = 0
+    catTotal = categories.Count()
+    if m.indexedTotal = invalid then m.indexedTotal = 0
+    m.top.progress = labels[kind] + " 0/" + catTotal.ToStr()
+    m.top.progressInfo = { state: "building", kind: kind, done: 0, total: catTotal, pct: 0, indexed: m.indexedTotal }
     ' Primeira montagem (sem indice antigo para usar enquanto isso): grava o
     ' que ja tem a cada 5 categorias, com data 0 (incompleto: refeito na
     ' proxima abertura se a TV desligar no meio), e a busca ja funciona com
     ' essa parte.
     firstBuild = not fileExists(path)
     for each category in categories
-        waitWhilePaused()
+        waitWhilePaused(kind, done, catTotal)
         if not isAdultCategory(category.name, config.adultKeywords)
             body = readCategoryCache(source, kind, category.id, 10080)
             if body = ""
@@ -95,10 +102,16 @@ sub buildKind(source as Object, kind as String, path as String, config as Object
             parsed = invalid
             if body <> "" then parsed = ParseJson(body)
             lines = indexLines(parsed, actions.idField, category.name, kind)
-            if lines.Count() > 0 then chunks.Push(lines.Join(chr(10)))
+            if lines.Count() > 0
+                chunks.Push(lines.Join(chr(10)))
+                m.indexedTotal = m.indexedTotal + lines.Count()
+            end if
         end if
         done = done + 1
-        m.top.progress = labels[kind] + " " + done.ToStr() + "/" + categories.Count().ToStr()
+        pct = 0
+        if catTotal > 0 then pct = Int((done * 100) / catTotal)
+        m.top.progress = labels[kind] + " " + done.ToStr() + "/" + catTotal.ToStr()
+        m.top.progressInfo = { state: "building", kind: kind, done: done, total: catTotal, pct: pct, indexed: m.indexedTotal }
         if firstBuild and done MOD 5 = 0 and chunks.Count() > 0
             WriteAsciiFile(path, "0" + chr(10) + chunks.Join(chr(10)))
             m.top.partial = kind
@@ -112,10 +125,22 @@ sub buildKind(source as Object, kind as String, path as String, config as Object
     print "[indice] " + source.id + " " + kind + ": " + categories.Count().ToStr() + " categorias, " + text.Len().ToStr() + " bytes, " + clock.TotalMilliseconds().ToStr() + " ms"
 end sub
 
-sub waitWhilePaused()
+sub waitWhilePaused(kind = "" as String, done = 0 as Integer, catTotal = 0 as Integer)
+    notified = false
     while m.top.paused
+        if not notified
+            pct = 0
+            if catTotal > 0 then pct = Int((done * 100) / catTotal)
+            m.top.progressInfo = { state: "paused", kind: kind, done: done, total: catTotal, pct: pct, indexed: m.indexedTotal }
+            notified = true
+        end if
         sleep(500)
     end while
+    if notified
+        pct = 0
+        if catTotal > 0 then pct = Int((done * 100) / catTotal)
+        m.top.progressInfo = { state: "building", kind: kind, done: done, total: catTotal, pct: pct, indexed: m.indexedTotal }
+    end if
 end sub
 
 function isAdultCategory(name as String, keywords as Dynamic) as Boolean

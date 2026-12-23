@@ -248,6 +248,22 @@
       <FloatFieldInterpolator key="[0.0, 0.5, 1.0]" keyValue="[0.35, 0.85, 0.35]" fieldToInterp="skeleton.opacity" />
     </Animation>
 
+    <!-- Status discreto do indice de busca (DB) no canto inferior esquerdo,
+         abaixo da coluna de categorias, sem cobrir nenhum cartao. -->
+    <Group id="dbStatusPill" translation="[16,656]" visible="false">
+      <Rectangle width="244" height="30" color="0x121216E6" />
+      <Label id="dbStatusLabel"
+             translation="[10,3]"
+             width="224"
+             height="20"
+             font="font:SmallestBoldSystemFont"
+             color="0x38BDF8FF" />
+      <Rectangle translation="[0,27]" width="244" height="3" color="0x24242CFF">
+        <Rectangle id="dbStatusBar" width="0" height="3" color="0x00D8FFFF" />
+      </Rectangle>
+    </Group>
+    <Timer id="dbStatusHideTimer" duration="6" repeat="false" />
+
     <!-- Painel do canal em foco: previa e programacao. -->
     <Group id="previewPanel" translation="[652,96]" visible="false">
       <Rectangle id="previewBox" width="584" height="328" color="0x1C1C1EFF" />

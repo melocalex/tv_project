@@ -167,6 +167,12 @@ sub init()
     m.skeleton = m.top.findNode("skeleton")
     m.skeletonPulse = m.top.findNode("skeletonPulse")
     m.skeletonShape = ""
+    m.dbStatusPill = m.top.findNode("dbStatusPill")
+    m.dbStatusLabel = m.top.findNode("dbStatusLabel")
+    m.dbStatusBar = m.top.findNode("dbStatusBar")
+    m.dbStatusHideTimer = m.top.findNode("dbStatusHideTimer")
+    m.dbStatusHideTimer.observeField("fire", "onDbStatusHide")
+    m.catProgress = ""
     m.typePanel = m.top.findNode("typePanel")
     m.typeGrid = m.top.findNode("typeGrid")
     m.typeGrid.observeField("itemSelected", "onServerTypeCard")
@@ -3647,12 +3653,25 @@ sub ensureLoaded(row as Object)
     task.categoryName = row.title
     task.sortMode = sortModeFor(row.kind)
     task.observeField("chunkCount", "onCategoryChunk")
+    task.observeField("progress", "onCategoryProgress")
     task.observeField("status", "onCategoryStatus")
 
     ' consumed: quantos lotes do outbox ja foram pendurados na linha.
     m.categoryJobs[jobKey(row.sourceId, row.kind, row.categoryId)] = { task: task, row: row, consumed: 0 }
     updateIndexPause()
     task.control = "RUN"
+end sub
+
+sub onCategoryProgress(event as Object)
+    msg = event.getData()
+    task = event.getRoSGNode()
+    key = jobKey(task.sourceId, task.kind, task.categoryId)
+    job = m.categoryJobs[key]
+    if job = invalid or m.view <> "browse" then return
+    if job.row.isSameNode(activeBrowseList().content)
+        m.catProgress = msg
+        if msg <> "" then m.countLabel.text = msg
+    end if
 end sub
 
 sub onCategoryChunk(event as Object)
@@ -3715,6 +3734,10 @@ sub onCategoryStatus(event as Object)
 
     row = job.row
     row.loading = false
+    if m.view = "browse" and row.isSameNode(activeBrowseList().content)
+        m.catProgress = ""
+        updateCount()
+    end if
     updateSkeleton()
 
     if status <> "ok"
@@ -5126,6 +5149,7 @@ sub onIndexTimer()
     task.mode = "build"
     task.observeField("status", "onIndexBuilt")
     task.observeField("progress", "onIndexProgress")
+    task.observeField("progressInfo", "onIndexProgressInfo")
     task.observeField("partial", "onIndexPartial")
     m.indexTask = task
     updateIndexPause()
@@ -5155,9 +5179,68 @@ sub onIndexProgress(event as Object)
     if not m.searchActive then searchStatus(indexStatusText())
 end sub
 
+sub onIndexProgressInfo(event as Object)
+    info = event.getData()
+    if info = invalid then return
+    state = valueOrEmpty(info.state)
+    pct = 0
+    if info.pct <> invalid then pct = info.pct
+    done = 0
+    if info.done <> invalid then done = info.done
+    total = 0
+    if info.total <> invalid then total = info.total
+    kind = valueOrEmpty(info.kind)
+
+    m.dbStatusHideTimer.control = "stop"
+    if state = "done"
+        count = indexTotal()
+        if info.indexed <> invalid and info.indexed > count then count = info.indexed
+        m.dbStatusLabel.color = "0x30D158FF"
+        m.dbStatusLabel.text = loc1("db_ready", thousands(count))
+        m.dbStatusBar.color = "0x30D158FF"
+        m.dbStatusBar.width = 244
+        m.dbStatusPill.visible = (m.videoMode <> "full")
+        m.dbStatusHideTimer.control = "start"
+        return
+    end if
+
+    if state = "paused"
+        m.dbStatusLabel.color = "0xF5B342FF"
+        m.dbStatusLabel.text = loc2("db_paused", done.ToStr(), total.ToStr())
+        m.dbStatusBar.color = "0xF5B342FF"
+    else if kind = "init" or total = 0
+        m.dbStatusLabel.color = "0x38BDF8FF"
+        m.dbStatusLabel.text = loc("db_init")
+        m.dbStatusBar.color = "0x00D8FFFF"
+    else
+        kindLabel = kind
+        if kind = "filmes" then kindLabel = loc("tab_movies")
+        if kind = "series" then kindLabel = loc("tab_series")
+        if kind = "canais" then kindLabel = loc("tab_live")
+        m.dbStatusLabel.color = "0x38BDF8FF"
+        m.dbStatusLabel.text = loc2("db_building", kindLabel, done.ToStr()).Replace("%3", total.ToStr()).Replace("%4", pct.ToStr())
+        m.dbStatusBar.color = "0x00D8FFFF"
+    end if
+    m.dbStatusBar.width = Int((244 * pct) / 100)
+    m.dbStatusPill.visible = (m.videoMode <> "full")
+end sub
+
+sub onDbStatusHide()
+    if m.indexTask = invalid then m.dbStatusPill.visible = false
+end sub
+
 sub onIndexInfo(event as Object)
     m.indexInfo = event.getData()
     if not m.searchActive then searchStatus(indexStatusText())
+    if m.indexTask = invalid and indexTotal() > 0
+        m.dbStatusLabel.color = "0x30D158FF"
+        m.dbStatusLabel.text = loc1("db_ready", thousands(indexTotal()))
+        m.dbStatusBar.color = "0x30D158FF"
+        m.dbStatusBar.width = 244
+        m.dbStatusPill.visible = (m.videoMode <> "full")
+        m.dbStatusHideTimer.control = "stop"
+        m.dbStatusHideTimer.control = "start"
+    end if
 end sub
 
 ' Montar o indice baixa o catalogo inteiro: espera enquanto uma categoria

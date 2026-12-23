@@ -42,6 +42,7 @@
          entao nenhum lote se perde se duas notificacoes chegarem juntas. -->
     <field id="outbox" type="node" />
     <field id="chunkCount" type="integer" value="0" />
+    <field id="progress" type="string" value="" />
     <field id="status" type="string" value="" />
   </interface>
 
