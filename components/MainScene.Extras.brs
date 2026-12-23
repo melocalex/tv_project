@@ -627,9 +627,9 @@ end sub
 
 sub openLanguagePicker(fromWelcome as Boolean)
     m.langFromWelcome = fromWelcome
-    m.langCodes = ["pt", "es", "en"]
+    m.langCodes = ["pt", "es", "en", "fr", "de"]
     cur = activeLang()
-    buttons = ["Português (Brasil)", "Español", "English"]
+    buttons = ["Português (Brasil)", "Español", "English", "Français", "Deutsch"]
     for idx = 0 to m.langCodes.Count() - 1
         if m.langCodes[idx] = cur then buttons[idx] = "• " + buttons[idx]
     end for
