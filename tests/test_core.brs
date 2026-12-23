@@ -250,6 +250,13 @@ sub Main()
     setItemAlias("xt:s1:filmes:555", "", "", "")
     assertTrue(itemAliasFor("xt:s1:filmes:555") = invalid, "remove itemAlias")
 
+    ' 27. XMLTV parser leve
+    xmlSample = "<tv><programme start=" + chr(34) + "20261223120000 +0000" + chr(34) + " stop=" + chr(34) + "20261223130000 +0000" + chr(34) + " channel=" + chr(34) + "ch1" + chr(34) + "><title>News &amp; Weather</title><desc>Live desk</desc></programme></tv>"
+    nowEp = xmltvEpoch("20261223123000 +0000")
+    xMap = parseXmltv(xmlSample, nowEp)
+    assertTrue(xMap.DoesExist("ch1") and xMap["ch1"].Count() = 1, "parseXmltv encontrou ch1")
+    assertEq(xMap["ch1"][0].title, "News & Weather", "parseXmltv unescape &amp;")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

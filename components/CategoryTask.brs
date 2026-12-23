@@ -59,8 +59,32 @@ end sub
 ' literal: a regra de traducao do tvg-id e do agregador, nao daqui.
 sub loadEpgIndex(config as Object)
     response = fetchUrl(m.top.epgUrl, config.headers, config.timeoutSeconds)
-    parsed = invalid
-    if response.body <> "" then parsed = ParseJson(response.body)
+    if response.body = ""
+        m.top.status = "vazio"
+        return
+    end if
+    trimmed = response.body.Trim()
+    if trimmed.Left(1) = "<"
+        xmlMap = parseXmltv(response.body)
+        index = {}
+        for each chId in xmlMap
+            progs = []
+            for each p in xmlMap[chId]
+                progs.Push({ t: p.title, d: p.description, s: p.startAt, e: p.endAt })
+            end for
+            safeId = chId.Replace("/", "_").Replace(":", "_").Replace(" ", "_")
+            slicePath = "cachefs:/xmltv-" + m.top.sourceId + "-" + safeId + ".json"
+            if WriteAsciiFile(slicePath, FormatJson({ programmes: progs }))
+                index[chId] = slicePath
+            end if
+        end for
+        m.top.epgIndex = index
+        m.top.progress = ""
+        m.top.status = "ok"
+        return
+    end if
+
+    parsed = ParseJson(response.body)
     if parsed = invalid or parsed.items = invalid
         m.top.status = "vazio"
         return

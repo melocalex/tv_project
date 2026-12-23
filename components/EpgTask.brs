@@ -76,9 +76,16 @@ end sub
 ' Fatia de um canal: s/e em epoch UTC, t titulo, d descricao.
 function epgSliceListings(url as String, config as Object) as Object
     out = []
-    response = fetchUrl(url, config.headers, config.timeoutSeconds)
+    body = ""
+    if url.Left(8) = "cachefs:"
+        raw = ReadAsciiFile(url)
+        if raw <> invalid then body = raw
+    else
+        response = fetchUrl(url, config.headers, config.timeoutSeconds)
+        body = response.body
+    end if
     parsed = invalid
-    if response.body <> "" then parsed = ParseJson(response.body)
+    if body <> "" then parsed = ParseJson(body)
     if parsed = invalid or parsed.programmes = invalid then return out
 
     for each programme in parsed.programmes
