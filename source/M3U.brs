@@ -25,6 +25,17 @@ function parseM3U(text as String, progressNode = invalid as Dynamic) as Object
                 pending = parseExtInf(line.Mid(8), reAttr, quote)
             else if line.Left(8) = "#EXTGRP:"
                 extGroup = line.Mid(8).Trim()
+            else if line.Left(11) = "#EXTVLCOPT:"
+                if pending = invalid then pending = { name: "", logo: "", group: "", id: "" }
+                opt = line.Mid(11).Trim()
+                lowOpt = LCase(opt)
+                if lowOpt.Left(16) = "http-user-agent="
+                    pending.httpUserAgent = opt.Mid(16).Trim()
+                else if lowOpt.Left(14) = "http-referrer="
+                    pending.httpReferrer = opt.Mid(14).Trim()
+                else if lowOpt.Left(13) = "http-referer="
+                    pending.httpReferrer = opt.Mid(13).Trim()
+                end if
             else if line.Left(1) <> "#"
                 addChannel(result, pending, extGroup, line)
                 pending = invalid
@@ -78,12 +89,16 @@ sub addChannel(result as Object, pending as Object, extGroup as String, url as S
     logo = ""
     group = ""
     id = ""
+    ua = ""
+    ref = ""
 
     if pending <> invalid
         name = pending.name
         logo = pending.logo
         group = pending.group
         id = pending.id
+        if pending.httpUserAgent <> invalid then ua = pending.httpUserAgent
+        if pending.httpReferrer <> invalid then ref = pending.httpReferrer
     end if
 
     if group = "" then group = extGroup
@@ -97,7 +112,10 @@ sub addChannel(result as Object, pending as Object, extGroup as String, url as S
 
     ' tvg-id vai tambem como epgId: e a chave que casa o canal com a fatia de
     ' EPG do agregador (index.json, items[].id).
-    result.groups[group].Push({ name: name, logo: logo, url: url, group: group, id: id, epgId: id, sourceId: "" })
+    item = { name: name, logo: logo, url: url, group: group, id: id, epgId: id, sourceId: "" }
+    if ua <> "" then item.httpUserAgent = ua
+    if ref <> "" then item.httpReferrer = ref
+    result.groups[group].Push(item)
     result.total = result.total + 1
 end sub
 
@@ -112,9 +130,11 @@ function streamFormatFor(url as String, fallback = "hls" as String) as String
 
     if clean.Instr(".m3u8") >= 0 then return "hls"
     if clean.Instr(".mpd") >= 0 then return "dash"
-    if clean.Instr(".mp4") >= 0 then return "mp4"
+    if clean.Instr(".ism") >= 0 then return "ism"
+    if clean.Instr(".mp4") >= 0 or clean.Instr(".mov") >= 0 or clean.Instr(".m4v") >= 0 then return "mp4"
     if clean.Instr(".mkv") >= 0 then return "mkv"
-    if clean.Instr(".mov") >= 0 then return "mp4"
+    if clean.Instr(".mp3") >= 0 then return "mp3"
+    if clean.Right(4) = ".avi" or clean.Right(4) = ".wmv" or clean.Right(4) = ".flv" or clean.Right(5) = ".rmvb" or clean.Right(4) = ".vob" or clean.Right(5) = ".divx" then return "unsupported"
     if clean.Instr(".ts") >= 0 then return "ts"
     return fallback
 end function
@@ -183,6 +203,7 @@ function buildSections(parsed as Object, favSet as Object, defaultFormat = "hls"
     }
     built = 0
     grandTotal = parsed.total
+    aliases = itemAliasesMap()
 
     for each groupName in parsed.groupOrder
         entries = parsed.groups[groupName]
@@ -192,6 +213,14 @@ function buildSections(parsed as Object, favSet as Object, defaultFormat = "hls"
         row.id = key
         row.title = groupName
         for each entry in entries
+            if aliases.Count() > 0
+                al = aliases[favoriteKey(entry)]
+                if al <> invalid
+                    if al.name <> invalid and al.name <> "" then entry.name = al.name
+                    if al.num <> invalid and al.num <> "" then entry.channelNumber = al.num
+                    if al.poster <> invalid and al.poster <> "" then entry.logo = al.poster
+                end if
+            end if
             appendChannel(row, entry, favSet, defaultFormat, key, entry.sourceId)
             built = built + 1
             if progressNode <> invalid and (built MOD 250) = 0
@@ -232,14 +261,24 @@ function appendChannel(row as Object, entry as Object, favSet as Object, default
         sourceId: sourceId
     }
 
-    if entry.url <> invalid and entry.url <> ""
-        fields.url = entry.url
+    url = entry.url
+    if (url = invalid or url = "") and entry.source <> invalid and entry.source <> "" and entry.streamId <> invalid and entry.streamId <> ""
+        url = resolveFavoriteUrl(entry)
+    end if
+    if url <> invalid and url <> ""
+        fields.url = url
         if entry.streamFormat <> invalid and entry.streamFormat <> ""
             fields.streamFormat = entry.streamFormat
         else
-            fields.streamFormat = streamFormatFor(entry.url, defaultFormat)
+            fields.streamFormat = streamFormatFor(url, defaultFormat)
         end if
-        if favSet <> invalid then fields.favorite = favSet.DoesExist(entry.url)
+        if favSet <> invalid
+            isFav = favSet.DoesExist(url)
+            if not isFav and entry.streamId <> invalid and entry.streamId <> ""
+                isFav = favSet.DoesExist(xtreamFavoriteKey(sourceId, sectionName, entry.streamId))
+            end if
+            fields.favorite = isFav
+        end if
     end if
 
     if entry.logo <> invalid and entry.logo <> "" then fields.HDPOSTERURL = entry.logo
@@ -255,6 +294,20 @@ function appendChannel(row as Object, entry as Object, favSet as Object, default
     if entry.streamId <> invalid and entry.streamId <> "" then fields.streamId = entry.streamId
     if entry.epgId <> invalid and entry.epgId <> "" then fields.epgId = entry.epgId
     if entry.channelNumber <> invalid and entry.channelNumber <> "" then fields.channelNumber = entry.channelNumber
+    if entry.yearText <> invalid and entry.yearText <> "" then fields.yearText = entry.yearText
+    if entry.ratingText <> invalid and entry.ratingText <> "" then fields.ratingText = entry.ratingText
+    if entry.genreText <> invalid and entry.genreText <> "" then fields.genreText = entry.genreText
+    if entry.plotText <> invalid and entry.plotText <> "" then fields.plotText = entry.plotText
+    if entry.directorText <> invalid and entry.directorText <> "" then fields.directorText = entry.directorText
+    if entry.castText <> invalid and entry.castText <> "" then fields.castText = entry.castText
+    if entry.durationText <> invalid and entry.durationText <> "" then fields.durationText = entry.durationText
+    if entry.backdropUrl <> invalid and entry.backdropUrl <> "" then fields.backdropUrl = entry.backdropUrl
+    if entry.extText <> invalid and entry.extText <> "" then fields.extText = entry.extText
+    if entry.nowText <> invalid and entry.nowText <> "" then fields.nowText = entry.nowText
+    if entry.httpUserAgent <> invalid and entry.httpUserAgent <> "" then fields.httpUserAgent = entry.httpUserAgent
+    if entry.httpReferrer <> invalid and entry.httpReferrer <> "" then fields.httpReferrer = entry.httpReferrer
+    if entry.tvArchive = true then fields.tvArchive = true
+    if entry.tvArchiveDuration <> invalid and entry.tvArchiveDuration > 0 then fields.tvArchiveDuration = entry.tvArchiveDuration
 
     item = row.CreateChild("ChannelContent")
     item.setFields(fields)

@@ -4,9 +4,18 @@
     <!-- Deep link vindo do main.brs (launch & roInputEvent). -->
     <field id="launchArgs" type="assocarray" />
     <field id="inputArgs" type="assocarray" onChange="onInputArgs" />
+    <field id="memoryWarning" type="assocarray" onChange="onMemoryWarning" />
   </interface>
 
   <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
+  <script type="text/brightscript" uri="pkg:/components/MainScene.Browse.brs" />
+  <script type="text/brightscript" uri="pkg:/components/MainScene.Nav.brs" />
+  <script type="text/brightscript" uri="pkg:/components/MainScene.Extras.brs" />
+  <script type="text/brightscript" uri="pkg:/components/MainScene.Vod.brs" />
+  <script type="text/brightscript" uri="pkg:/components/MainScene.Player.brs" />
+  <script type="text/brightscript" uri="pkg:/components/MainScene.Search.brs" />
+  <script type="text/brightscript" uri="pkg:/components/MainScene.Epg.brs" />
+  <script type="text/brightscript" uri="pkg:/components/MainScene.Servers.brs" />
   <script type="text/brightscript" uri="pkg:/source/M3U.brs" />
   <script type="text/brightscript" uri="pkg:/source/Store.brs" />
   <script type="text/brightscript" uri="pkg:/source/Text.brs" />
@@ -65,14 +74,43 @@
          na aba. -->
     <Label id="breadcrumb"
            translation="[272,66]"
-           width="600"
+           width="200"
            height="26"
            font="font:SmallestBoldSystemFont"
            color="0x8E8E93FF" />
 
+    <!-- Barra compacta de acoes da grade: ordem, filtro, grade/lista, sortear e favorito. -->
+    <Group id="browseBar" translation="[480,65]" visible="false">
+      <Group id="barSortBtn" translation="[0,0]">
+        <Rectangle width="134" height="26" color="0x1C1C22E6" />
+        <Label id="barSortLabel" width="134" height="26" horizAlign="center" vertAlign="center"
+               font="font:SmallestBoldSystemFont" color="0xE5E5EAFF" />
+      </Group>
+      <Group id="barFilterBtn" translation="[142,0]">
+        <Rectangle width="98" height="26" color="0x1C1C22E6" />
+        <Label id="barFilterLabel" width="98" height="26" horizAlign="center" vertAlign="center"
+               font="font:SmallestBoldSystemFont" color="0xC084FCFF" />
+      </Group>
+      <Group id="barViewBtn" translation="[248,0]">
+        <Rectangle width="68" height="26" color="0x1C1C22E6" />
+        <Label id="barViewLabel" width="68" height="26" horizAlign="center" vertAlign="center"
+               font="font:SmallestBoldSystemFont" color="0xE5E5EAFF" />
+      </Group>
+      <Group id="barRandomBtn" translation="[324,0]">
+        <Rectangle width="86" height="26" color="0x1C1C22E6" />
+        <Label id="barRandomLabel" width="86" height="26" horizAlign="center" vertAlign="center"
+               font="font:SmallestBoldSystemFont" color="0x38BDF8FF" />
+      </Group>
+      <Group id="barFavBtn" translation="[418,0]">
+        <Rectangle width="78" height="26" color="0x1C1C22E6" />
+        <Label id="barFavLabel" width="78" height="26" horizAlign="center" vertAlign="center"
+               font="font:SmallestBoldSystemFont" color="0xF5B342FF" />
+      </Group>
+    </Group>
+
     <Label id="countLabel"
-           translation="[736,66]"
-           width="520"
+           translation="[984,66]"
+           width="272"
            height="26"
            horizAlign="right"
            font="font:SmallestSystemFont"
@@ -112,11 +150,11 @@
              itemComponentName="ChannelItem"
              numRows="3"
              itemSize="[984,176]"
-             rowHeights="[176]"
+             rowHeights="[196]"
              rowItemSize="[[260,140]]"
-             rowSpacings="[8]"
+             rowSpacings="[12]"
              rowItemSpacing="[[16,0]]"
-             rowLabelOffset="[[0,2]]"
+             rowLabelOffset="[[0,22]]"
              showRowLabel="[true]"
              rowFocusAnimationStyle="floatingFocus"
              vertFocusAnimationStyle="floatingFocus"
@@ -152,6 +190,11 @@
              height="26"
              font="font:SmallestSystemFont"
              color="0x8E8E93FF" />
+      <Group id="seriesFavBtn" translation="[946,4]" visible="false">
+        <Rectangle width="206" height="38" color="0x1C1C22E6" />
+        <Label id="seriesFavLabel" width="206" height="38" horizAlign="center" vertAlign="center"
+               font="font:SmallestBoldSystemFont" color="0xF5B342FF" />
+      </Group>
     </Group>
 
     <!-- Ficha sem fundo (provedor e TMDB sem imagem larga): o poster, grande,
@@ -331,6 +374,89 @@
              font="font:SmallSystemFont"
              color="0xAEAEB2FF" />
     </Group>
+
+    <!-- Painel compacto de detalhes no Modo Lista (Filmes/Series): capa menor,
+         metadados ao lado e sinopse logo abaixo. -->
+    <Group id="vodPreviewPanel" translation="[652,96]" visible="false">
+      <Rectangle width="592" height="552" color="0x111116F2" />
+      <Poster id="vodBackdrop"
+              width="592"
+              height="333"
+              loadWidth="592"
+              loadHeight="333"
+              loadDisplayMode="scaleToZoom"
+              opacity="0.22"
+              visible="false" />
+      <Rectangle width="592" height="552" color="0x09090D88" />
+      <Poster id="vodPoster"
+              translation="[14,14]"
+              width="124"
+              height="186"
+              loadWidth="124"
+              loadHeight="186"
+              loadDisplayMode="scaleToZoom"
+              visible="false" />
+      <Label id="vodTitle"
+             translation="[154,12]"
+             width="422"
+             height="62"
+             wrap="true"
+             maxLines="2"
+             font="font:MediumBoldSystemFont"
+             color="0xFFFFFFFF" />
+      <Label id="vodMeta"
+             translation="[154,78]"
+             width="422"
+             height="24"
+             font="font:SmallBoldSystemFont"
+             color="0xF5B342FF" />
+      <Label id="vodDirector"
+             translation="[154,106]"
+             width="422"
+             height="22"
+             font="font:SmallestBoldSystemFont"
+             color="0x38BDF8FF"
+             visible="false" />
+      <Label id="vodCast"
+             translation="[154,132]"
+             width="422"
+             height="40"
+             wrap="true"
+             maxLines="2"
+             font="font:SmallestSystemFont"
+             color="0xAEAEB2FF"
+             visible="false" />
+      <Label id="vodStatus"
+             translation="[154,178]"
+             width="422"
+             height="22"
+             font="font:SmallestSystemFont"
+             color="0x8E8E93FF" />
+      <Rectangle translation="[14,212]" width="564" height="1" color="0xFFFFFF1F" />
+      <Label id="vodPlotHeader"
+             translation="[14,224]"
+             width="564"
+             height="20"
+             font="font:SmallestBoldSystemFont"
+             color="0x8E8E93FF"
+             visible="false" />
+      <Label id="vodPlot"
+             translation="[14,248]"
+             width="564"
+             height="252"
+             wrap="true"
+             maxLines="9"
+             font="font:SmallSystemFont"
+             color="0xE5E5EAFF"
+             visible="false" />
+      <Label id="vodFooter"
+             translation="[14,514]"
+             width="564"
+             height="24"
+             font="font:SmallestSystemFont"
+             color="0x8E8E93FF" />
+    </Group>
+    <Timer id="vodPreviewTimer" duration="0.35" repeat="false" />
 
     <!-- Tela de Servidores, aberta pelos Ajustes: lista a esquerda, cartao
          do servidor em foco a direita. Sem coluna de categorias. -->
@@ -665,52 +791,71 @@
     </Animation>
     <Timer id="welcomeBlinkTimer" duration="2.6" repeat="false" />
 
-    <!-- Pareamento pelo celular (codigo de 6 caracteres) -->
+    <!-- Pareamento pelo celular (codigo de 6 caracteres + QR code PNG) -->
     <Group id="pairPanel" visible="false">
       <Rectangle width="1280" height="720" color="0x000000EB" />
-      <Rectangle translation="[210,106]" width="860" height="508" color="0x121214F8" />
-      <Poster translation="[202,98]" width="876" height="524" uri="pkg:/images/glass.9.png" />
+      <Rectangle translation="[160,106]" width="960" height="508" color="0x11131AF8" />
+      <Poster translation="[152,98]" width="976" height="524" uri="pkg:/images/glass.9.png" />
       <Label id="pairTitle"
-             translation="[250,136]"
-             width="780"
+             translation="[206,136]"
+             width="552"
              height="44"
-             horizAlign="center"
+             horizAlign="left"
              font="font:LargeBoldSystemFont"
              color="0xFFFFFFFF" />
       <Label id="pairStep"
-             translation="[250,194]"
-             width="780"
-             height="72"
-             horizAlign="center"
+             translation="[206,192]"
+             width="552"
+             height="92"
+             horizAlign="left"
              wrap="true"
-             maxLines="3"
+             maxLines="4"
              font="font:MediumSystemFont"
              color="0xE5E5EAFF" />
-      <Rectangle translation="[400,286]" width="480" height="106" color="0x000000CC" />
+      <Rectangle translation="[206,304]" width="520" height="104" color="0x08090DCC" />
       <Label id="pairCode"
-             translation="[400,294]"
-             width="480"
-             height="92"
+             translation="[206,312]"
+             width="520"
+             height="88"
              horizAlign="center"
              vertAlign="center"
              font="font:LargeBoldSystemFont"
-             color="0xF5B342FF" />
+             color="0x38BDF8FF" />
       <Label id="pairStatus"
-             translation="[250,418]"
-             width="780"
-             height="40"
-             horizAlign="center"
+             translation="[206,428]"
+             width="552"
+             height="44"
+             horizAlign="left"
+             wrap="true"
+             maxLines="2"
              font="font:SmallBoldSystemFont"
-             color="0x30D158FF" />
+             color="0x34D399FF" />
+      <Rectangle translation="[804,174]" width="260" height="260" color="0xFFFFFFFF" />
+      <Poster id="pairQr"
+              translation="[816,186]"
+              width="236"
+              height="236"
+              loadDisplayMode="scaleToFit" />
+      <Label id="pairQrCaption"
+             translation="[790,448]"
+             width="288"
+             height="42"
+             horizAlign="center"
+             wrap="true"
+             maxLines="2"
+             font="font:SmallestSystemFont"
+             color="0xCBD2E1FF" />
       <Label id="pairHint"
-             translation="[250,554]"
-             width="780"
+             translation="[206,554]"
+             width="868"
              height="28"
              horizAlign="center"
              font="font:SmallestSystemFont"
-             color="0x8E8E93FF" />
+             color="0x8F96A8FF" />
     </Group>
     <Timer id="pairTimer" duration="3" repeat="true" />
+    <Timer id="remoteTimer" duration="2.5" repeat="true" />
+    <Timer id="remoteSessionTimer" duration="180" repeat="true" />
 
     <!-- Sobre o LibreTV (ultimo item de Ajustes): missao, dedicatoria e codigo aberto -->
     <Group id="aboutPanel" visible="false">
@@ -889,7 +1034,7 @@
         <Vector2DFieldInterpolator key="[0.0, 1.0]" keyValue="[[1.0,1.0], [1.08,1.08]]" fieldToInterp="introEmblemWrap.scale" />
       </Animation>
     </ParallelAnimation>
-    <Timer id="introBlinkTimer" duration="0.92" repeat="false" />
-    <Timer id="introHoldTimer" duration="2.10" repeat="false" />
+    <Timer id="introBlinkTimer" duration="0.52" repeat="false" />
+    <Timer id="introHoldTimer" duration="0.90" repeat="false" />
   </children>
 </component>

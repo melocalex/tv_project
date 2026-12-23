@@ -6,22 +6,22 @@ LibreTV is a free, open-source media player for Roku devices.
 
 ## Data We Collect
 
-**No personal data.** LibreTV never collects, stores, sells, or shares your name, email, IP address, device serial number, playlist URLs, Xtream credentials, or what channels/movies/series you watch.
+**No personal data collected by default.** LibreTV does not collect, sell, or share your name, email, device serial number, or viewing history.
 
-### Optional Anonymous Aggregate Counters
+### Optional Opt-In Anonymous Aggregate Counters
 
-To understand app health and language adoption (and improve LibreTV), the app sends lightweight **anonymous aggregate counters** (e.g., daily app launch count by language `en`/`pt`/`es`, playback category `live`/`movie`/`series`, and feature counts).
+**Disabled by default.** Only if you explicitly enable **Settings → Anonymous Analytics**, the app sends lightweight anonymous aggregate counters (e.g., daily app launch count by language `en`/`pt`/`es`, playback category `live`/`movie`/`series`, and feature usage counts).
 
-- **Zero identifiers:** No device ID, no IP logging, no user ID, no titles, and no URLs are ever sent.
-- **Easy opt-out:** You can turn off **Anonymous Analytics** anytime in **Settings → Anonymous Analytics**.
+- **No identifiers:** No device ID, no user ID, no titles, and no URLs are sent by the app.
+- **Opt-in:** Off until you turn it on; you can turn it off anytime in **Settings → Anonymous Analytics**.
 
 ## Local Storage on Your TV
 
-Your playlist URLs, Xtream credentials, favorites, watch progress, Parental Control PIN hash, and preferences are stored **exclusively in your Roku device's local registry (`roRegistry`)**.
+Your playlist URLs, Xtream credentials, favorites, watch progress, Parental Control PIN hash, and preferences are stored locally in your Roku device's registry (`roRegistry`).
 
 ## Optional Phone Pairing
 
-If you use the optional 6-digit Phone Pairing page to send a playlist URL from your phone to your TV, the data is held temporarily in KV storage with a **5-minute expiration** and is **permanently deleted immediately upon first read** by your TV.
+If you choose to use the optional 6-digit Phone Pairing page to send a playlist URL or Xtream credentials from your phone to your TV, **that payload (including any Xtream username/password you submit) is stored temporarily on the pairing server (Cloudflare KV) for up to 5 minutes** and is **deleted immediately upon first read** by your TV. If you prefer credentials to stay strictly on your TV, enter them directly on-device via Roku's keyboard or mobile app instead of using Phone Pairing.
 
 ## Third-Party Services
 

@@ -54,4 +54,5 @@
   <script type="text/brightscript" uri="pkg:/source/Net.brs" />
   <script type="text/brightscript" uri="pkg:/source/Tmdb.brs" />
   <script type="text/brightscript" uri="pkg:/source/Text.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Xmltv.brs" />
 </component>

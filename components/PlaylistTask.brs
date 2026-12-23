@@ -330,7 +330,10 @@ function loadSource(source as Object, config as Object) as Object
     end if
 
     if not m.top.forceRefresh
-        result.text = readCache(source.id, url, config.cacheMinutes)
+        ttlMin = config.cacheMinutes
+        userHours = refreshIntervalHours()
+        if userHours > 0 then ttlMin = userHours * 60
+        result.text = readCache(source.id, url, ttlMin)
         if result.text <> ""
             result.fromCache = true
             return result
@@ -372,8 +375,9 @@ function readCache(id as String, url as String, maxAgeMinutes as Integer) as Str
     return body
 end function
 
-' Download nao-bloqueante que avisa a cada ~1 s na cena enquanto espera
-' servidor lento ou lista grande, mantendo a barra viva.
+' Download nao-bloqueante com timeout de inatividade (cancela apenas se os
+' dados pararem de chegar por timeoutSeconds), suportando listas grandes em
+' Wi-Fi lento. Faz fallback para AsyncGetToString se o ambiente nao suportar arquivo.
 function fetchUrlWithTick(url as String, headers as Object, timeoutSeconds as Integer, sourceName as String) as Object
     result = { body: "", code: 0 }
     port = CreateObject("roMessagePort")
@@ -391,15 +395,36 @@ function fetchUrlWithTick(url as String, headers as Object, timeoutSeconds as In
         end for
     end if
 
-    if not transfer.AsyncGetToString() then return result
+    stallMs = timeoutSeconds * 1000
+    if stallMs < 15000 then stallMs = 15000
+    maxMs = 180000
+    tmpPath = "cachefs:/dl-tmp.m3u"
+    fs = CreateObject("roFileSystem")
+    useFile = false
+    if fs <> invalid
+        if fs.Exists(tmpPath) then fs.Delete(tmpPath)
+        useFile = transfer.AsyncGetToFile(tmpPath)
+    end if
+    if not useFile
+        if not transfer.AsyncGetToString() then return result
+    end if
 
-    clock = CreateObject("roTimespan")
+    totalClock = CreateObject("roTimespan")
+    stallClock = CreateObject("roTimespan")
+    lastBytes = 0
     lastSec = -1
-    timeoutMs = timeoutSeconds * 1000
     while true
-        elapsedMs = clock.TotalMilliseconds()
-        if elapsedMs >= timeoutMs
+        elapsedMs = totalClock.TotalMilliseconds()
+        if useFile and fs <> invalid and fs.Exists(tmpPath)
+            st = fs.Stat(tmpPath)
+            if st <> invalid and st.size <> invalid and st.size > lastBytes
+                lastBytes = st.size
+                stallClock.Mark()
+            end if
+        end if
+        if stallClock.TotalMilliseconds() >= stallMs or elapsedMs >= maxMs
             transfer.AsyncCancel()
+            if useFile and fs <> invalid and fs.Exists(tmpPath) then fs.Delete(tmpPath)
             result.code = -1
             return result
         end if
@@ -411,7 +436,15 @@ function fetchUrlWithTick(url as String, headers as Object, timeoutSeconds as In
         event = wait(500, port)
         if type(event) = "roUrlEvent"
             result.code = event.GetResponseCode()
-            if result.code = 200 then result.body = event.GetString()
+            if result.code = 200
+                if useFile
+                    raw = ReadAsciiFile(tmpPath)
+                    if raw <> invalid then result.body = raw
+                else
+                    result.body = event.GetString()
+                end if
+            end if
+            if useFile and fs <> invalid and fs.Exists(tmpPath) then fs.Delete(tmpPath)
             return result
         end if
     end while

@@ -49,10 +49,27 @@ function xtreamStreamUrl(source as Object, path as String, id as String, extensi
     return prefix.base + path + prefix.creds + id + "." + suffix
 end function
 
-' Devolve [{ id, name }] ou [] quando falha.
+' Devolve [{ id, name }] ou [] quando falha. Usa cache em disco e timeout curto
+' para nao travar a abertura quando um servidor esta lento ou fora do ar.
 function xtreamCategories(source as Object, kind as String, config as Object) as Object
     actions = xtreamActions(kind)
-    parsed = xtreamFetchJson(xtreamApiUrl(source, actions.categories, ""), config)
+    url = xtreamApiUrl(source, actions.categories, "")
+    body = readCategoryCache(source, "cats", kind, config.categoryCacheMinutes)
+    if body = ""
+        shortTimeout = config.timeoutSeconds
+        if shortTimeout <= 0 or shortTimeout > 8 then shortTimeout = 8
+        resp = fetchUrl(url, config.headers, shortTimeout)
+        if resp.body <> ""
+            check = ParseJson(resp.body)
+            if check <> invalid and type(check) = "roArray"
+                body = resp.body
+                writeCategoryCache(source, "cats", kind, body)
+            end if
+        end if
+        if body = "" then body = readCategoryCache(source, "cats", kind, 999999)
+    end if
+    parsed = invalid
+    if body <> "" then parsed = ParseJson(body)
 
     out = []
     if parsed = invalid or type(parsed) <> "roArray" then return out
@@ -108,12 +125,62 @@ function xtreamItems(source as Object, kind as String, categoryId as String, cat
 
             if item.logo = "" then item.logo = xtreamText(entry.cover)
 
-            ' Para ordenar: data de entrada no painel (serie usa a ultima
-            ' atualizacao) e nota de 0 a 10.
+            ' Para ordenar e filtrar: data, nota, ano e metadados opcionais.
             item.added = xtreamText(entry.added).ToInt()
             if item.added = 0 then item.added = xtreamText(entry.last_modified).ToInt()
             item.rating = Val(xtreamText(entry.rating))
             if item.rating = 0 then item.rating = Val(xtreamText(entry.rating_5based)) * 2
+            yearRaw = xtreamText(entry.year)
+            if yearRaw = "" then yearRaw = xtreamText(entry.release_date).Left(4)
+            if yearRaw = "" then yearRaw = xtreamText(entry.releaseDate).Left(4)
+            yearNum = yearRaw.ToInt()
+            if yearNum >= 1900 and yearNum <= 2035
+                item.year = yearNum
+                item.yearText = yearNum.ToStr()
+            else
+                item.year = 0
+                item.yearText = ""
+            end if
+            if item.rating > 0
+                tenths = Int(item.rating * 10 + 0.5)
+                item.ratingText = (tenths \ 10).ToStr() + "." + (tenths MOD 10).ToStr()
+            else
+                item.ratingText = ""
+            end if
+            if kind <> "canais"
+                item.genreText = xtreamText(entry.genre)
+                item.plotText = xtreamText(entry.plot)
+                if item.plotText = "" then item.plotText = xtreamText(entry.description)
+                item.directorText = xtreamText(entry.director)
+                item.castText = xtreamText(entry.cast)
+                if item.castText = "" then item.castText = xtreamText(entry.actors)
+                item.durationText = xtreamText(entry.duration)
+                if item.durationText = "" then item.durationText = xtreamText(entry.episode_run_time)
+                if item.durationText = "None" or item.durationText = "0" then item.durationText = ""
+                item.extText = UCase(xtreamText(entry.container_extension))
+                rawBd = entry.backdrop_path
+                if rawBd <> invalid
+                    if type(rawBd) = "roArray" and rawBd.Count() > 0
+                        item.backdropUrl = xtreamText(rawBd[0])
+                    else
+                        if m.backdropRe = invalid then m.backdropRe = CreateObject("roRegex", "https?://[^'" + Chr(34) + "\]\s]+", "")
+                        bdMatch = m.backdropRe.Match(xtreamText(rawBd))
+                        if bdMatch.Count() > 0 then item.backdropUrl = bdMatch[0]
+                    end if
+                end if
+                ' Resumo curto para a 2a linha da lista (ex.: "2020  ·  ★ 7.6").
+                subParts = []
+                if item.yearText <> "" then subParts.Push(item.yearText)
+                if item.ratingText <> "" then subParts.Push("★ " + item.ratingText)
+                if item.genreText <> "" and subParts.Count() < 2 then subParts.Push(item.genreText.Split(",")[0].Trim())
+                if subParts.Count() > 0
+                    lineText = subParts[0]
+                    for sIdx = 1 to subParts.Count() - 1
+                        lineText = lineText + "  ·  " + subParts[sIdx]
+                    end for
+                    item.nowText = lineText
+                end if
+            end if
 
             if kind = "series"
                 ' Serie nao tem URL propria: o que se toca e o episodio, e ele
@@ -127,6 +194,10 @@ function xtreamItems(source as Object, kind as String, categoryId as String, cat
                 item.epgId = xtreamText(entry.epg_channel_id)
                 item.streamId = id
                 item.channelNumber = xtreamText(entry.num)
+                if kind = "canais"
+                    item.tvArchive = (xtreamText(entry.tv_archive) = "1")
+                    item.tvArchiveDuration = xtreamText(entry.tv_archive_duration).ToInt()
+                end if
             end if
 
             out.Push(item)
@@ -235,6 +306,8 @@ end function
 function xtreamSeriesMeta(info as Object) as Object
     year = xtreamText(info.year)
     if year = "" then year = xtreamText(info.release_date).Left(4)
+    if year = "" then year = xtreamText(info.releasedate).Left(4)
+    if year = "" then year = xtreamText(info.releaseDate).Left(4)
 
     ' backdrop_path vem como lista JSON ou como texto de lista Python
     ' ("['https://...']"), conforme o painel: pega a primeira URL.
@@ -248,12 +321,19 @@ function xtreamSeriesMeta(info as Object) as Object
         if match.Count() > 0 then backdrop = match[0]
     end if
 
+    plot = xtreamText(info.plot)
+    if plot = "" then plot = xtreamText(info.description)
+    cast = xtreamText(info.cast)
+    if cast = "" then cast = xtreamText(info.actors)
+
     return {
-        plot: xtreamText(info.plot),
+        plot: plot,
         year: year,
         genre: xtreamText(info.genre),
         rating: xtreamText(info.rating_5based),
-        cast: xtreamText(info.cast),
+        cast: cast,
+        director: xtreamText(info.director),
+        trailer: xtreamText(info.youtube_trailer),
         backdrop: backdrop,
         ' Capa do TMDB, quando e de la: desempata a busca da serie no TMDB.
         cover: xtreamText(info.cover)

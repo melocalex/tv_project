@@ -16,11 +16,17 @@ zip -q -r "$OUT" \
   components \
   images \
   content \
-  playlists \
-  -x '*.DS_Store' '__MACOSX/*' 'playlists/amostra.m3u'
+  playlists/demo.m3u \
+  -x '*.DS_Store' '__MACOSX/*' 'config/playlist.json'
 
-if unzip -l "$OUT" | grep -q "playlist.json"; then
-  echo "ERRO: playlist.json nao deve entrar no pacote publico!" >&2
+zip_entries="$(unzip -Z1 "$OUT")"
+if printf '%s\n' "$zip_entries" | grep -qiE "playlist\.json|amostra\.m3u"; then
+  echo "ERRO: arquivo privado detectado no pacote publico!" >&2
+  exit 1
+fi
+bad_playlists="$(printf '%s\n' "$zip_entries" | grep -E '^playlists/.+' | grep -v '^playlists/demo\.m3u$' || true)"
+if [ -n "$bad_playlists" ]; then
+  echo "ERRO: playlist nao permitida no pacote publico: $bad_playlists" >&2
   exit 1
 fi
 

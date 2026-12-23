@@ -30,11 +30,17 @@ zip -q -r "$BETA_ZIP" \
   components \
   images \
   content \
-  playlists \
-  -x '*.DS_Store' '__MACOSX/*'
+  playlists/demo.m3u \
+  -x '*.DS_Store' '__MACOSX/*' 'config/playlist.json'
 
-if unzip -l "$BETA_ZIP" | grep -q "playlist.json"; then
-  echo "ERRO: playlist.json vazou para o pacote beta!" >&2
+zip_entries="$(unzip -Z1 "$BETA_ZIP")"
+if printf '%s\n' "$zip_entries" | grep -qiE "playlist\.json|amostra\.m3u"; then
+  echo "ERRO: arquivo privado vazou para o pacote beta!" >&2
+  exit 1
+fi
+bad_playlists="$(printf '%s\n' "$zip_entries" | grep -E '^playlists/.+' | grep -v '^playlists/demo\.m3u$' || true)"
+if [ -n "$bad_playlists" ]; then
+  echo "ERRO: playlist nao permitida no pacote beta: $bad_playlists" >&2
   exit 1
 fi
 

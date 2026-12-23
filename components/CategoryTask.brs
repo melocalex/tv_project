@@ -38,6 +38,11 @@ sub runLoad()
         loadSeries(source, config)
     else if m.top.mode = "movie"
         loadMovie(source, config)
+    else if m.top.mode = "seriesmeta"
+        resMeta = xtreamSeriesInfo(source, m.top.seriesId, config)
+        m.top.seriesMeta = resMeta.meta
+        m.top.progress = ""
+        m.top.status = "ok"
     else if m.top.mode = "tmdb"
         loadTmdb(source, config)
     else if m.top.mode = "account"
@@ -54,8 +59,32 @@ end sub
 ' literal: a regra de traducao do tvg-id e do agregador, nao daqui.
 sub loadEpgIndex(config as Object)
     response = fetchUrl(m.top.epgUrl, config.headers, config.timeoutSeconds)
-    parsed = invalid
-    if response.body <> "" then parsed = ParseJson(response.body)
+    if response.body = ""
+        m.top.status = "vazio"
+        return
+    end if
+    trimmed = response.body.Trim()
+    if trimmed.Left(1) = "<"
+        xmlMap = parseXmltv(response.body)
+        index = {}
+        for each chId in xmlMap
+            progs = []
+            for each p in xmlMap[chId]
+                progs.Push({ t: p.title, d: p.description, s: p.startAt, e: p.endAt })
+            end for
+            safeId = chId.Replace("/", "_").Replace(":", "_").Replace(" ", "_")
+            slicePath = "cachefs:/xmltv-" + m.top.sourceId + "-" + safeId + ".json"
+            if WriteAsciiFile(slicePath, FormatJson({ programmes: progs }))
+                index[chId] = slicePath
+            end if
+        end for
+        m.top.epgIndex = index
+        m.top.progress = ""
+        m.top.status = "ok"
+        return
+    end if
+
+    parsed = ParseJson(response.body)
     if parsed = invalid or parsed.items = invalid
         m.top.status = "vazio"
         return
@@ -94,7 +123,23 @@ sub loadCategory(source as Object, config as Object)
         return
     end if
     itemsMs = clock.TotalMilliseconds()
+    dedupCount = 0
+    rawCount = entries.Count()
+    if kind <> "canais"
+        entries = dedupeEntries(entries)
+        dedupCount = rawCount - entries.Count()
+    end if
     if entries.Count() > 100 then m.top.progress = "Ordenando " + entries.Count().ToStr() + " itens..."
+    caps = { hasYear: false, hasRating: false, hasAdded: false, hasDirector: false, hasGenre: false, hasPlot: false }
+    for each entry in entries
+        if entry.year <> invalid and entry.year > 0 then caps.hasYear = true
+        if entry.rating <> invalid and entry.rating > 0 then caps.hasRating = true
+        if entry.added <> invalid and entry.added > 0 then caps.hasAdded = true
+        if entry.directorText <> invalid and entry.directorText <> "" then caps.hasDirector = true
+        if entry.genreText <> invalid and entry.genreText <> "" then caps.hasGenre = true
+        if entry.plotText <> invalid and entry.plotText <> "" then caps.hasPlot = true
+    end for
+    m.top.seriesMeta = caps
     sortEntries(entries, m.top.sortMode)
     sortMs = clock.TotalMilliseconds() - itemsMs
 
@@ -102,6 +147,7 @@ sub loadCategory(source as Object, config as Object)
     ' logo; o resto vem em lotes maiores por tras. Cada lote completo vira um
     ' filho do outbox e chunkCount sobe.
     favSet = favoritesSet()
+    aliases = itemAliasesMap()
     progress = {}
     if kind = "filmes" then progress = progressMap()
     outbox = CreateObject("roSGNode", "ContentNode")
@@ -116,6 +162,19 @@ sub loadCategory(source as Object, config as Object)
     count = 0
     firstMs = 0
     for each entry in entries
+        if aliases.Count() > 0
+            if kind = "series"
+                aKey = seriesFavoriteKey(source.id, valueTextOf(entry.id))
+            else
+                aKey = xtreamFavoriteKey(source.id, kind, valueTextOf(entry.id))
+            end if
+            al = aliases[aKey]
+            if al <> invalid
+                if al.name <> invalid and al.name <> "" then entry.name = al.name
+                if al.num <> invalid and al.num <> "" then entry.channelNumber = al.num
+                if al.poster <> invalid and al.poster <> "" then entry.logo = al.poster
+            end if
+        end if
         item = appendChannel(holder, entry, favSet, config.defaultStreamFormat, kind, source.id)
         if progress.Count() > 0
             amount = progress[mediaKey(entry.url)]
@@ -150,6 +209,7 @@ sub loadCategory(source as Object, config as Object)
         buildMs = itemsMs - perf.readMs - perf.parseMs
         nodesMs = totalMs - itemsMs - sortMs
         line = "[carga] " + kind + " " + m.top.categoryName + ": " + entries.Count().ToStr() + " itens, " + perf.bytes.ToStr() + " bytes"
+        if dedupCount > 0 then line = line + " (dedup " + dedupCount.ToStr() + ")"
         line = line + " | disco/rede " + perf.readMs.ToStr() + " | json " + perf.parseMs.ToStr() + " | itens " + buildMs.ToStr()
         line = line + " | ordem " + sortMs.ToStr() + " | nos " + nodesMs.ToStr() + " | 1o lote " + firstMs.ToStr() + " | total " + totalMs.ToStr() + " ms"
         print line
@@ -176,18 +236,77 @@ sub purgeSource(sourceId as String, urlPrefix as String)
     m.top.status = "ok"
 end sub
 
+' Remove duplicatas exatas (mesmo id ou mesmo titulo normalizado mantendo
+' [L]/[LEG] separado de [D]/[DUB]), preservando o de maior nota ou mais recente.
+function dedupeEntries(entries as Object) as Object
+    seenId = {}
+    seenTitle = {}
+    out = []
+    for each entry in entries
+        idKey = valueTextOf(entry.id)
+        skipDup = (idKey <> "" and seenId.DoesExist(idKey))
+        if not skipDup
+            titleKey = sortKeyOf(entry.name)
+            lowerName = LCase(entry.name)
+            if lowerName.Instr("[l]") >= 0 or lowerName.Instr("legendad") >= 0
+                titleKey = titleKey + "|leg"
+            else if lowerName.Instr("[d]") >= 0 or lowerName.Instr("dublad") >= 0
+                titleKey = titleKey + "|dub"
+            end if
+            if seenTitle.DoesExist(titleKey)
+                prevIdx = seenTitle[titleKey]
+                prev = out[prevIdx]
+                better = (entry.rating > prev.rating) or (entry.rating = prev.rating and entry.added > prev.added)
+                if better then out[prevIdx] = entry
+            else
+                if idKey <> "" then seenId[idKey] = true
+                seenTitle[titleKey] = out.Count()
+                out.Push(entry)
+            end if
+        end if
+    end for
+    return out
+end function
+
+function valueTextOf(val as Dynamic) as String
+    if val = invalid then return ""
+    if type(val) = "roString" or type(val) = "String" then return val
+    return val.ToStr()
+end function
+
 ' Aqui, e nao na cena: 1.700 titulos ordenados na thread da Task nao travam
-' a tela. Empate de data ou nota cai na ordem alfabetica.
+' a tela. Evita calcular sortKeyOf quando ordenando por data, nota ou aleatorio
+' (cortando ~90% do tempo de ordem em categorias grandes como Netflix).
 sub sortEntries(entries as Object, mode as String)
-    if mode = "" then return
+    if mode = "" or entries.Count() <= 1 then return
+    if mode = "aleatorio"
+        for idx = entries.Count() - 1 to 1 step -1
+            swapIdx = Rnd(idx + 1) - 1
+            tmp = entries[idx]
+            entries[idx] = entries[swapIdx]
+            entries[swapIdx] = tmp
+        end for
+        return
+    end if
+    if mode = "recentes" and entries[0].added <> invalid
+        entries.SortBy("added", "r")
+        return
+    end if
+    if mode = "ano" and entries[0].year <> invalid
+        entries.SortBy("year", "r")
+        return
+    end if
+    if mode = "nota" and entries[0].rating <> invalid
+        entries.SortBy("rating", "r")
+        return
+    end if
     for each entry in entries
         entry.sortKey = sortKeyOf(entry.name)
     end for
-    entries.SortBy("sortKey", "i")
-    if mode = "recentes" and entries[0].added <> invalid
-        entries.SortBy("added", "r")
-    else if mode = "nota" and entries[0].rating <> invalid
-        entries.SortBy("rating", "r")
+    if mode = "za"
+        entries.SortBy("sortKey", "r")
+    else
+        entries.SortBy("sortKey", "i")
     end if
 end sub
 
