@@ -167,7 +167,12 @@ function indexLines(parsed as Dynamic, idField as String, categoryName as String
                 epg = indexClean(xtreamText(entry.epg_channel_id))
                 number = xtreamText(entry.num)
             end if
-            lines.Push(sortKeyOf(name) + sep + name + sep + id + sep + extension + sep + indexClean(logo) + sep + category + sep + epg + sep + number)
+            keyText = sortKeyOf(name)
+            extraDir = indexClean(xtreamText(entry.director))
+            extraGenre = indexClean(xtreamText(entry.genre))
+            if extraDir <> "" then keyText = keyText + " " + sortKeyOf(extraDir)
+            if extraGenre <> "" then keyText = keyText + " " + sortKeyOf(extraGenre)
+            lines.Push(keyText + sep + name + sep + id + sep + extension + sep + indexClean(logo) + sep + category + sep + epg + sep + number)
         end if
     end for
     return lines
@@ -348,6 +353,44 @@ function findHits(indexes as Object, term as String, limit as Integer) as Object
             if out.Count() < limit then out.Push(hit)
         end for
     end for
+
+    ' Fallback tolerante a erro de digitacao (ex.: "baraca" -> "barraca")
+    if out.Count() < 5 and term.Len() >= 4
+        seed = term.Left(3)
+        fuzzy = []
+        for each index in indexes
+            blob = index.keys
+            position = blob.Instr(0, seed)
+            scanned = 0
+            while position >= 0 and fuzzy.Count() < (limit - out.Count()) and scanned < 400
+                scanned = scanned + 1
+                line = lineAt(index.offsets, position)
+                start = index.offsets[line]
+                lineKey = blob.Mid(start, index.offsets[line + 1] - start - 1)
+                parts = index.lines[line].Split(chr(9))
+                id = parts[2]
+                if id = "" and parts.Count() > 8 then id = parts[8]
+                if not seen.DoesExist(id)
+                    matched = false
+                    for each word in lineKey.Split(" ")
+                        if isFuzzyMatch(word, term)
+                            matched = true
+                            exit for
+                        end if
+                    end for
+                    if matched
+                        seen[id] = true
+                        fuzzy.Push({ key: lineKey, index: index, line: line })
+                    end if
+                end if
+                position = blob.Instr(index.offsets[line + 1], seed)
+            end while
+        end for
+        fuzzy.SortBy("key")
+        for each hit in fuzzy
+            if out.Count() < limit then out.Push(hit)
+        end for
+    end if
     return out
 end function
 

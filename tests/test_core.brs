@@ -214,6 +214,11 @@ sub Main()
     deleteProfile(p2)
     assertEq(activeProfileId(), "", "volta ao perfil principal")
 
+    ' 22. Busca fuzzy (distancia de edicao <= 1)
+    assertTrue(isFuzzyMatch("barraca", "baraca"), "fuzzy insercao/remocao baraca->barraca")
+    assertTrue(isFuzzyMatch("batman", "batmen"), "fuzzy substituicao batman->batmen")
+    assertTrue(not isFuzzyMatch("batman", "superman"), "fuzzy rejeita palavras distantes")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

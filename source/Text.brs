@@ -160,3 +160,44 @@ function qualityOf(title as String) as Object
     if name.Trim() = "" then return { name: title, label: "" }
     return { name: name.Trim(), label: label }
 end function
+
+' Verdadeiro se duas palavras ja normalizadas diferem por no maximo 1 edicao
+' (insercao, remocao ou troca de 1 letra). Usado no fallback da busca.
+function isFuzzyMatch(candidate as String, term as String) as Boolean
+    la = candidate.Len()
+    lb = term.Len()
+    if la < 3 or lb < 3 then return false
+    if Abs(la - lb) > 1 then return false
+    if candidate = term then return true
+    if la = lb
+        diffs = 0
+        for i = 0 to la - 1
+            if candidate.Mid(i, 1) <> term.Mid(i, 1)
+                diffs = diffs + 1
+                if diffs > 1 then return false
+            end if
+        end for
+        return diffs <= 1
+    end if
+    shorter = candidate
+    longer = term
+    if la > lb
+        shorter = term
+        longer = candidate
+    end if
+    si = 0
+    li = 0
+    skipped = false
+    while si < shorter.Len() and li < longer.Len()
+        if shorter.Mid(si, 1) = longer.Mid(li, 1)
+            si = si + 1
+            li = li + 1
+        else if not skipped
+            skipped = true
+            li = li + 1
+        else
+            return false
+        end if
+    end while
+    return true
+end function
