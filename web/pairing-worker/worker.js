@@ -101,6 +101,12 @@ export default {
       return json({ ok: true, service: "libretv-pair" }, 200, cors);
     }
 
+    // Per-IP request limits (see [[ratelimits]] in wrangler.toml). /api/check makes
+    // this Worker contact other servers, so it gets its own, much lower limit.
+    if (url.pathname.startsWith("/api/") && !(await withinLimit(env, url.pathname, request))) {
+      return json({ error: "Too many requests" }, 429, { ...cors, "Retry-After": "60" });
+    }
+
     if ((url.pathname === "/" || url.pathname === "/pair") && isRead) {
       return new Response(request.method === "HEAD" ? null : HTML_PAGE, {
         headers: {
@@ -545,6 +551,26 @@ function isValidHttpUrl(value) {
   }
 }
 
+async function withinLimit(env, pathname, request) {
+  const limiter = pathname === "/api/check" ? env.CHECK_LIMIT : env.API_LIMIT;
+  if (!limiter) return true;
+  const { success } = await limiter.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
+  return success;
+}
+
+// Follows redirects by hand so every hop goes through isBlockedHost, not only the first URL.
+async function fetchChecked(rawUrl, init) {
+  let target = rawUrl;
+  for (let hop = 0; hop < 5; hop++) {
+    if (!isValidHttpUrl(target) || isBlockedHost(target)) throw new Error("blocked_host");
+    const res = await fetch(target, { ...init, redirect: "manual" });
+    const location = res.headers.get("Location");
+    if (res.status < 300 || res.status > 399 || !location) return res;
+    target = new URL(location, target).toString();
+  }
+  throw new Error("too_many_redirects");
+}
+
 function isBlockedHost(rawUrl) {
   let u;
   try {
@@ -592,7 +618,7 @@ async function handleServerCheck(body, cors) {
         return json({ ok: false, reachable: false, error: "missing_creds" }, 400, cors);
       }
       const apiUrl = `${host}/player_api.php?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}`;
-      const res = await fetch(apiUrl, { headers: reqHeaders, signal: ac.signal, redirect: "follow" });
+      const res = await fetchChecked(apiUrl, { headers: reqHeaders, signal: ac.signal });
       const latencyMs = Date.now() - started;
       if (!res.ok) {
         return json({ ok: false, reachable: true, auth: false, status: res.status, latencyMs, error: "http_error" }, 200, cors);
@@ -630,10 +656,9 @@ async function handleServerCheck(body, cors) {
     if (isBlockedHost(m3uUrl)) {
       return json({ ok: false, reachable: false, error: "blocked_host" }, 400, cors);
     }
-    const res = await fetch(m3uUrl, {
+    const res = await fetchChecked(m3uUrl, {
       headers: { ...reqHeaders, Range: "bytes=0-2047" },
       signal: ac.signal,
-      redirect: "follow",
     });
     const latencyMs = Date.now() - started;
     if (!res.ok) {
@@ -1948,7 +1973,7 @@ const T = {
     errEpg: "EPG deve começar com http:// ou https://.", errNet: "Falha de conexão. Tente novamente.",
     okXt: "Conectado ({ms} ms)", okExp: " · até {d}", okCon: " · {a}/{m}", okM3u: "M3U válido ({ms} ms)",
     badAuth: "Usuário ou senha recusados.", badM3u: "Respondeu (HTTP {s}), não parece M3U.",
-    badHttp: "Erro HTTP {s}.", badTimeout: "Tempo esgotado.", badReach: "Servidor inacessível."
+    badHttp: "Erro HTTP {s}.", badTimeout: "Tempo esgotado.", badReach: "Servidor inacessível.", badLimit: "Muitos testes seguidos. Aguarde um minuto."
   },
   es: {
     aside1: "Escribe o escanea el código de la TV", aside2: "Elige Xtream o M3U", aside3: "Prueba y envía a la TV", langTitle: "Idioma",
@@ -1990,7 +2015,7 @@ const T = {
     errEpg: "EPG debe empezar con http:// o https://.", errNet: "Error de conexión.",
     okXt: "Conectado ({ms} ms)", okExp: " · hasta {d}", okCon: " · {a}/{m}", okM3u: "M3U válido ({ms} ms)",
     badAuth: "Usuario o contraseña rechazados.", badM3u: "Respondió (HTTP {s}), no parece M3U.",
-    badHttp: "Error HTTP {s}.", badTimeout: "Tiempo agotado.", badReach: "Servidor inaccesible."
+    badHttp: "Error HTTP {s}.", badTimeout: "Tiempo agotado.", badReach: "Servidor inaccesible.", badLimit: "Demasiadas pruebas seguidas. Espera un minuto."
   },
   en: {
     aside1: "Enter or scan TV pairing code", aside2: "Choose Xtream or M3U", aside3: "Test and send to TV", langTitle: "Language",
@@ -2032,7 +2057,7 @@ const T = {
     errEpg: "EPG must start with http:// or https://.", errNet: "Connection failed.",
     okXt: "Connected ({ms} ms)", okExp: " · exp {d}", okCon: " · {a}/{m}", okM3u: "Valid M3U ({ms} ms)",
     badAuth: "Username or password rejected.", badM3u: "Responded (HTTP {s}), not M3U.",
-    badHttp: "HTTP {s} error.", badTimeout: "Timed out.", badReach: "Server unreachable."
+    badHttp: "HTTP {s} error.", badTimeout: "Timed out.", badReach: "Server unreachable.", badLimit: "Too many tests in a row. Wait a minute."
   },
   fr: {
     aside1: "Saisissez ou scannez le code TV", aside2: "Choisissez Xtream ou M3U", aside3: "Testez et envoyez sur la TV", langTitle: "Langue",
@@ -2074,7 +2099,7 @@ const T = {
     errEpg: "L'EPG doit commencer par http:// ou https://.", errNet: "Échec de connexion.",
     okXt: "Connecté ({ms} ms)", okExp: " · exp. {d}", okCon: " · {a}/{m}", okM3u: "M3U valide ({ms} ms)",
     badAuth: "Identifiant ou mot de passe refusé.", badM3u: "Réponse (HTTP {s}), pas un M3U.",
-    badHttp: "Erreur HTTP {s}.", badTimeout: "Délai dépassé.", badReach: "Serveur inaccessible."
+    badHttp: "Erreur HTTP {s}.", badTimeout: "Délai dépassé.", badReach: "Serveur inaccessible.", badLimit: "Trop de tests à la suite. Attendez une minute."
   },
   de: {
     aside1: "TV-Code eingeben oder scannen", aside2: "Xtream oder M3U wählen", aside3: "Testen und an TV senden", langTitle: "Sprache",
@@ -2116,7 +2141,7 @@ const T = {
     errEpg: "EPG muss mit http:// oder https:// beginnen.", errNet: "Verbindung fehlgeschlagen.",
     okXt: "Verbunden ({ms} ms)", okExp: " · bis {d}", okCon: " · {a}/{m}", okM3u: "Gültige M3U ({ms} ms)",
     badAuth: "Benutzer oder Passwort abgelehnt.", badM3u: "Antwort (HTTP {s}), keine M3U.",
-    badHttp: "HTTP-Fehler {s}.", badTimeout: "Zeitüberschreitung.", badReach: "Server nicht erreichbar."
+    badHttp: "HTTP-Fehler {s}.", badTimeout: "Zeitüberschreitung.", badReach: "Server nicht erreichbar.", badLimit: "Zu viele Tests hintereinander. Warte eine Minute."
   }
 };
 
@@ -2468,7 +2493,7 @@ async function runCheck() {
     } else {
       $("testStrip").className = "test-strip err";
       const e = j.error;
-      $("testMsg").textContent = "✗ " + (e === "auth_failed" ? d.badAuth : e === "not_m3u" ? d.badM3u.replace("{s}", String(j.status || "?")) : e === "http_error" ? d.badHttp.replace("{s}", String(j.status || "?")) : e === "timeout" ? d.badTimeout : d.badReach);
+      $("testMsg").textContent = "✗ " + (r.status === 429 ? d.badLimit : e === "auth_failed" ? d.badAuth : e === "not_m3u" ? d.badM3u.replace("{s}", String(j.status || "?")) : e === "http_error" ? d.badHttp.replace("{s}", String(j.status || "?")) : e === "timeout" ? d.badTimeout : d.badReach);
     }
   } catch {
     $("testStrip").className = "test-strip err"; $("testMsg").textContent = "✗ " + d.badReach;
