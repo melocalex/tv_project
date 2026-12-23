@@ -9,5 +9,6 @@
     <field id="categoryId" type="string" value="" />
     <field id="loaded" type="boolean" value="false" />
     <field id="loading" type="boolean" value="false" />
+    <field id="metaCaps" type="assocarray" />
   </interface>
 </component>

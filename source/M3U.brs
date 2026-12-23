@@ -255,6 +255,16 @@ function appendChannel(row as Object, entry as Object, favSet as Object, default
     if entry.streamId <> invalid and entry.streamId <> "" then fields.streamId = entry.streamId
     if entry.epgId <> invalid and entry.epgId <> "" then fields.epgId = entry.epgId
     if entry.channelNumber <> invalid and entry.channelNumber <> "" then fields.channelNumber = entry.channelNumber
+    if entry.yearText <> invalid and entry.yearText <> "" then fields.yearText = entry.yearText
+    if entry.ratingText <> invalid and entry.ratingText <> "" then fields.ratingText = entry.ratingText
+    if entry.genreText <> invalid and entry.genreText <> "" then fields.genreText = entry.genreText
+    if entry.plotText <> invalid and entry.plotText <> "" then fields.plotText = entry.plotText
+    if entry.directorText <> invalid and entry.directorText <> "" then fields.directorText = entry.directorText
+    if entry.castText <> invalid and entry.castText <> "" then fields.castText = entry.castText
+    if entry.durationText <> invalid and entry.durationText <> "" then fields.durationText = entry.durationText
+    if entry.backdropUrl <> invalid and entry.backdropUrl <> "" then fields.backdropUrl = entry.backdropUrl
+    if entry.extText <> invalid and entry.extText <> "" then fields.extText = entry.extText
+    if entry.nowText <> invalid and entry.nowText <> "" then fields.nowText = entry.nowText
 
     item = row.CreateChild("ChannelContent")
     item.setFields(fields)

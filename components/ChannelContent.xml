@@ -26,7 +26,16 @@
     <field id="durationText" type="string" value="" />
     <!-- Filme ou episodio comecado: 0 a 1 do que ja foi visto (1 = visto). -->
     <field id="progressPct" type="float" value="0" />
-    <!-- Canal: programa no ar, para a linha da lista ("" = sem guia). -->
+    <!-- Canal: programa no ar, ou linha curta ano/nota/genero em Filmes/Series. -->
     <field id="nowText" type="string" value="" />
+    <!-- Metadados opcionais do provedor (so preenchidos quando existem). -->
+    <field id="yearText" type="string" value="" />
+    <field id="ratingText" type="string" value="" />
+    <field id="genreText" type="string" value="" />
+    <field id="plotText" type="string" value="" />
+    <field id="directorText" type="string" value="" />
+    <field id="castText" type="string" value="" />
+    <field id="backdropUrl" type="string" value="" />
+    <field id="extText" type="string" value="" />
   </interface>
 </component>

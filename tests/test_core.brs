@@ -101,6 +101,20 @@ sub Main()
     parsed = parseM3U(sample)
     assertEq(parsed.total, 1, "parseM3U conta 1 canal")
 
+    ' 9. viewModeFor e categoryOrder no registry
+    assertEq(viewModeFor("filmes"), "grid", "viewMode padrao grid")
+    saveViewMode("filmes", "list")
+    assertEq(viewModeFor("filmes"), "list", "saveViewMode list")
+    saveViewMode("filmes", "grid")
+    assertEq(viewModeFor("filmes"), "grid", "saveViewMode volta grid")
+
+    saveCategoryOrder("filmes", ["Z", "A", "B"])
+    ord = categoryOrder("filmes")
+    assertEq(ord.Count(), 3, "categoryOrder salva 3")
+    assertEq(ord[0], "Z", "categoryOrder preserva ordem")
+    resetCategoryOrder("filmes")
+    assertEq(categoryOrder("filmes").Count(), 0, "resetCategoryOrder limpa")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

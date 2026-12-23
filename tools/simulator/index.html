@@ -143,7 +143,7 @@ const hoverBox = document.getElementById('hoverBox');
 const zonesEl = document.getElementById('zones');
 
 let brsReady = false;
-let sim = { f: 'intro', v: 'browse', t: 'canais', k: 'canais', ti: 1, ni: 0, nt: 0, ci: 0, ct: 0, si: 0, st: 0, wi: 0, sr: 0 };
+let sim = { f: 'intro', v: 'browse', t: 'canais', k: 'canais', ti: 1, ni: 0, nt: 0, ci: 0, ct: 0, si: 0, st: 0, wi: 0, sr: 0, vm: 'l', sf: 0 };
 const TAB_IDS = ['inicio', 'canais', 'filmes', 'series', 'musica', 'buscar', 'ajustes'];
 const TAB_LABELS = ['Home', 'Live TV', 'Movies', 'Series', 'Music', 'Search', 'Settings'];
 
@@ -156,6 +156,8 @@ function parseSimState(csv) {
     ci: +p[7] || 0, ct: +p[8] || 0,
     si: +p[9] || 0, st: +p[10] || 0,
     wi: +p[11] || 0, sr: +p[12] || 0,
+    vm: p[13] || (p[3] === 'canais' ? 'l' : 'g'),
+    sf: +(p[14] || 0),
   };
   if (zonesEl.classList.contains('show')) renderZones();
 }
@@ -301,18 +303,33 @@ function hitTest(rx, ry) {
     }
     return null;
   }
+  if (sim.v === 'series' && sim.sf === 1) {
+    if (rx >= 1010 && rx <= 1216 && ry >= 56 && ry <= 94) {
+      return { type: 'seriesfav', x: 1010, y: 56, w: 206, h: 38, label: 'Favorite Series' };
+    }
+  }
   if (sim.v === 'browse') {
+    // Compact action bar above list/grid: Sort, Filter, Grid/List, Random, Fav
+    if (ry >= 65 && ry <= 91) {
+      const isVod = (sim.k === 'filmes' || sim.k === 'series');
+      if (isVod && rx >= 480 && rx <= 614) return { type: 'bar', id: 'sort', x: 480, y: 65, w: 134, h: 26, label: 'Sort' };
+      if (isVod && rx >= 622 && rx <= 720) return { type: 'bar', id: 'filter', x: 622, y: 65, w: 98, h: 26, label: 'Filter' };
+      if (isVod && rx >= 728 && rx <= 796) return { type: 'bar', id: 'view', x: 728, y: 65, w: 68, h: 26, label: sim.vm === 'l' ? 'Grid' : 'List' };
+      if (rx >= 804 && rx <= 890) return { type: 'bar', id: 'random', x: 804, y: 65, w: 86, h: 26, label: 'Random' };
+      if (rx >= 898 && rx <= 976) return { type: 'bar', id: 'fav', x: 898, y: 65, w: 78, h: 26, label: 'Favorite' };
+    }
     // Left category sidebar
     if (rx >= 0 && rx <= 248 && ry >= 88 && ry < 88 + 10 * 56) {
       const row = Math.floor((ry - 88) / 56);
       return { type: 'nav', row: row, x: 4, y: 88 + row * 56, w: 236, h: 52, label: 'Category #' + (sim.nt + row + 1) };
     }
-    if (sim.k === 'canais') {
+    const isList = (sim.k === 'canais' || sim.vm === 'l');
+    if (isList) {
       if (rx >= 272 && rx <= 632 && ry >= 96 && ry < 96 + 9 * 62) {
         const row = Math.floor((ry - 96) / 62);
-        if (ry - (96 + row * 62) <= 56) return { type: 'channel', row: row, x: 272, y: 96 + row * 62, w: 360, h: 56, label: 'Channel #' + (sim.ct + row + 1) };
+        if (ry - (96 + row * 62) <= 56) return { type: 'channel', row: row, x: 272, y: 96 + row * 62, w: 360, h: 56, label: (sim.k === 'canais' ? 'Channel #' : 'Item #') + (sim.ct + row + 1) };
       }
-      if (rx >= 652 && rx <= 1236 && ry >= 96 && ry <= 424) {
+      if (sim.k === 'canais' && rx >= 652 && rx <= 1236 && ry >= 96 && ry <= 424) {
         return { type: 'ok', x: 652, y: 96, w: 584, h: 328, label: 'Watch' };
       }
     } else {
@@ -347,6 +364,8 @@ function executeHit(hit) {
   if (hit.type === 'setting') { sendPtr({ ptr: 'setting', index: String(sim.st + hit.row) }); return; }
   if (hit.type === 'server') { sendPtr({ ptr: 'server', index: String(hit.row) }); return; }
   if (hit.type === 'nav') { sendPtr({ ptr: 'nav', index: String(sim.nt + hit.row) }); return; }
+  if (hit.type === 'bar') { sendPtr({ ptr: 'bar', id: hit.id }); return; }
+  if (hit.type === 'seriesfav') { sendPtr({ ptr: 'seriesfav' }); return; }
   if (hit.type === 'channel') { sendPtr({ ptr: 'list', index: String(sim.ct + hit.row) }); return; }
   if (hit.type === 'poster') { sendPtr({ ptr: 'list', index: String((sim.ct + hit.row) * 5 + hit.col) }); return; }
 }
@@ -356,13 +375,24 @@ function renderZones() {
   const boxes = [];
   for (let i = 0; i < 7; i++) boxes.push({ x: 48 + i * 128, y: 18, w: 120, h: 46, t: TAB_LABELS[i] });
   if (sim.v === 'browse') {
+    const isVod = (sim.k === 'filmes' || sim.k === 'series');
+    if (isVod) {
+      boxes.push({ x: 480, y: 65, w: 134, h: 26, t: 'SORT' });
+      boxes.push({ x: 622, y: 65, w: 98, h: 26, t: 'FILTER' });
+      boxes.push({ x: 728, y: 65, w: 68, h: 26, t: sim.vm === 'l' ? 'GRID' : 'LIST' });
+    }
+    boxes.push({ x: 804, y: 65, w: 86, h: 26, t: 'RANDOM' });
+    boxes.push({ x: 898, y: 65, w: 78, h: 26, t: 'FAV' });
     boxes.push({ x: 4, y: 88, w: 236, h: 560, t: 'CATEGORIES' });
-    if (sim.k === 'canais') {
-      boxes.push({ x: 272, y: 96, w: 360, h: 552, t: 'CHANNELS' });
-      boxes.push({ x: 652, y: 96, w: 584, h: 328, t: 'WATCH' });
+    const isList = (sim.k === 'canais' || sim.vm === 'l');
+    if (isList) {
+      boxes.push({ x: 272, y: 96, w: 360, h: 552, t: sim.k === 'canais' ? 'CHANNELS' : 'LIST MODE' });
+      if (sim.k === 'canais') boxes.push({ x: 652, y: 96, w: 584, h: 328, t: 'WATCH' });
     } else {
       boxes.push({ x: 272, y: 96, w: 864, h: 518, t: 'POSTER GRID (5×2)' });
     }
+  } else if (sim.v === 'series' && sim.sf === 1) {
+    boxes.push({ x: 1010, y: 56, w: 206, h: 38, t: 'FAVORITE SERIES' });
   } else if (sim.v === 'settings') {
     boxes.push({ x: 48, y: 96, w: 720, h: 564, t: 'SETTINGS' });
   } else if (sim.f === 'welcome') {

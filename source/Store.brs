@@ -274,8 +274,8 @@ function progressMap() as Object
     return found
 end function
 
-' Ordem dos titulos de Filmes e Series: "nome" (padrao), "recentes" ou
-' "nota". Uma por secao.
+' Ordem dos titulos de Filmes e Series: "nome" (A-Z), "za" (Z-A),
+' "recentes", "nota" ou "aleatorio" (embaralhado). Uma por secao.
 function sortModeFor(sectionKey as String) as String
     if sectionKey <> "filmes" and sectionKey <> "series" then return ""
     mode = storeRead("sort-" + sectionKey)
@@ -285,6 +285,40 @@ end function
 
 sub saveSortMode(sectionKey as String, mode as String)
     storeWrite("sort-" + sectionKey, mode)
+end sub
+
+' Modo de exibicao de Filmes e Series: "grid" (padrao) ou "list".
+function viewModeFor(sectionKey as String) as String
+    if sectionKey <> "filmes" and sectionKey <> "series" then return "list"
+    mode = storeRead("view-" + sectionKey)
+    if mode <> "list" then return "grid"
+    return "list"
+end function
+
+sub saveViewMode(sectionKey as String, mode as String)
+    if mode = "list"
+        storeWrite("view-" + sectionKey, "list")
+    else
+        storeDelete("view-" + sectionKey)
+    end if
+end sub
+
+' Ordem personalizada das categorias por secao (so gravada ao reordenar).
+function categoryOrder(sectionKey as String) as Object
+    return storeReadList("ord-" + sectionKey)
+end function
+
+sub saveCategoryOrder(sectionKey as String, list as Object)
+    if list = invalid or list.Count() = 0
+        storeDelete("ord-" + sectionKey)
+        return
+    end if
+    m.storeWriteFailed = false
+    storeWriteList("ord-" + sectionKey, list)
+end sub
+
+sub resetCategoryOrder(sectionKey as String)
+    storeDelete("ord-" + sectionKey)
 end sub
 
 ' Categorias fixadas no topo, pelo nome cru da categoria, por secao.

@@ -17,6 +17,36 @@ sub init()
 
     m.countLabel = m.top.findNode("countLabel")
     m.breadcrumb = m.top.findNode("breadcrumb")
+    m.browseBar = m.top.findNode("browseBar")
+    m.barSortBtn = m.top.findNode("barSortBtn")
+    m.barSortLabel = m.top.findNode("barSortLabel")
+    m.barFilterBtn = m.top.findNode("barFilterBtn")
+    m.barFilterLabel = m.top.findNode("barFilterLabel")
+    m.barViewBtn = m.top.findNode("barViewBtn")
+    m.barViewLabel = m.top.findNode("barViewLabel")
+    m.barRandomBtn = m.top.findNode("barRandomBtn")
+    m.barRandomLabel = m.top.findNode("barRandomLabel")
+    m.barFavBtn = m.top.findNode("barFavBtn")
+    m.barFavLabel = m.top.findNode("barFavLabel")
+    m.seriesFavBtn = m.top.findNode("seriesFavBtn")
+    m.seriesFavLabel = m.top.findNode("seriesFavLabel")
+    m.vodPreviewPanel = m.top.findNode("vodPreviewPanel")
+    m.vodBackdrop = m.top.findNode("vodBackdrop")
+    m.vodPoster = m.top.findNode("vodPoster")
+    m.vodTitle = m.top.findNode("vodTitle")
+    m.vodMeta = m.top.findNode("vodMeta")
+    m.vodDirector = m.top.findNode("vodDirector")
+    m.vodCast = m.top.findNode("vodCast")
+    m.vodStatus = m.top.findNode("vodStatus")
+    m.vodPlotHeader = m.top.findNode("vodPlotHeader")
+    m.vodPlot = m.top.findNode("vodPlot")
+    m.vodFooter = m.top.findNode("vodFooter")
+    m.vodPreviewTimer = m.top.findNode("vodPreviewTimer")
+    m.vodPreviewTimer.observeField("fire", "onVodPreviewTimer")
+    m.vodMetaCache = {}
+    m.vodMetaTask = invalid
+    m.rawBrowseRow = invalid
+    m.activeFilter = { kind: "", value: "", label: "" }
     m.tabBar = m.top.findNode("tabBar")
     m.tabTimer = m.top.findNode("tabTimer")
     m.tabTimer.observeField("fire", "onTabTimer")
@@ -807,6 +837,33 @@ sub handlePointerInput(args as Object)
         return
     end if
 
+    if cmd = "bar"
+        if m.view <> "browse" or m.browseRoot = invalid then return
+        barId = valueOrEmpty(args.id)
+        if barId = "sort" and (m.browseKind = "filmes" or m.browseKind = "series")
+            openSortDialog()
+        else if barId = "filter" and (m.browseKind = "filmes" or m.browseKind = "series")
+            openFilterDialog()
+        else if barId = "view" and (m.browseKind = "filmes" or m.browseKind = "series")
+            toggleViewMode()
+        else if barId = "random"
+            pickRandomTitle(true)
+        else if barId = "fav"
+            toggleFavoriteForCurrent()
+            updateBrowseBar()
+        end if
+        emitSimState()
+        return
+    end if
+
+    if cmd = "seriesfav"
+        if m.view = "series"
+            toggleSeriesFavorite()
+            emitSimState()
+        end if
+        return
+    end if
+
     if cmd = "scroll"
         target = valueOrEmpty(args.target)
         delta = valueOrEmpty(args.delta).ToInt()
@@ -1053,6 +1110,12 @@ sub leaveTab()
     m.channelList.visible = false
     m.posterGrid.visible = false
     m.previewPanel.visible = false
+    m.vodPreviewPanel.visible = false
+    m.vodPreviewTimer.control = "stop"
+    m.heroPoster.visible = false
+    m.browseBar.visible = false
+    m.activeFilter = { kind: "", value: "", label: "" }
+    m.rawBrowseRow = invalid
     m.statusLabel.text = ""
     m.view = "tab"
     m.navFilter = ""
@@ -1383,17 +1446,273 @@ end sub
 
 ' ------------------------------------------------- navegacao por categoria
 
-' Lista de canais tem uma coluna so; na grade de posteres, Esquerda so leva
-' ao menu a partir da primeira coluna, senao anda entre posteres.
+' Lista de canais ou modo Lista tem uma coluna so; na grade de posteres,
+' Esquerda so leva ao menu a partir da primeira coluna, senao anda entre posteres.
 function isFirstColumn() as Boolean
-    if m.browseKind = "canais" then return true
+    if m.browseKind = "canais" or viewModeFor(m.browseKind) = "list" then return true
     return (m.currentItem MOD m.posterGrid.numColumns) = 0
 end function
 
 function activeBrowseList() as Object
-    if m.browseKind = "canais" then return m.channelList
+    if m.browseKind = "canais" or viewModeFor(m.browseKind) = "list" then return m.channelList
     return m.posterGrid
 end function
+
+sub applyBrowseViewMode()
+    isList = (m.browseKind = "canais" or viewModeFor(m.browseKind) = "list")
+    m.channelList.visible = isList
+    m.posterGrid.visible = not isList
+    m.previewPanel.visible = (m.browseKind = "canais")
+    m.heroPoster.visible = false
+    if m.browseKind <> "canais" and isList
+        m.vodPreviewPanel.visible = true
+        updateListPoster()
+    else
+        m.vodPreviewTimer.control = "stop"
+        m.vodPreviewPanel.visible = false
+    end if
+    updateBrowseBar()
+end sub
+
+sub updateListPoster()
+    if m.view <> "browse" or m.browseKind = "canais" or viewModeFor(m.browseKind) <> "list" then return
+    item = currentNode()
+    if item = invalid or (valueOrEmpty(item.url) = "" and valueOrEmpty(item.seriesId) = "")
+        m.vodPreviewTimer.control = "stop"
+        m.vodPoster.visible = false
+        m.vodBackdrop.visible = false
+        m.vodTitle.text = ""
+        m.vodMeta.text = ""
+        m.vodDirector.visible = false
+        m.vodCast.visible = false
+        m.vodStatus.text = ""
+        m.vodPlotHeader.visible = false
+        m.vodPlot.visible = false
+        m.vodFooter.text = ""
+        return
+    end if
+    cacheKey = vodCacheKey(item)
+    cachedMeta = invalid
+    if cacheKey <> "" then cachedMeta = m.vodMetaCache[cacheKey]
+    renderVodPreview(item, cachedMeta, false)
+    m.vodPreviewTimer.control = "stop"
+    if cachedMeta = invalid and cacheKey <> ""
+        m.vodPreviewTimer.control = "start"
+    end if
+end sub
+
+function vodCacheKey(item as Object) as String
+    if item = invalid then return ""
+    sid = valueOrEmpty(item.sourceId)
+    if valueOrEmpty(item.streamId) <> "" then return "m:" + sid + ":" + item.streamId
+    if valueOrEmpty(item.seriesId) <> "" then return "s:" + sid + ":" + item.seriesId
+    return ""
+end function
+
+sub onVodPreviewTimer()
+    if m.view <> "browse" or m.browseKind = "canais" or viewModeFor(m.browseKind) <> "list" then return
+    item = currentNode()
+    key = vodCacheKey(item)
+    if key = "" or m.vodMetaCache.DoesExist(key) then return
+    renderVodPreview(item, invalid, true)
+    task = CreateObject("roSGNode", "CategoryTask")
+    if valueOrEmpty(item.streamId) <> ""
+        task.mode = "movie"
+        task.streamId = item.streamId
+    else
+        task.mode = "seriesmeta"
+        task.seriesId = item.seriesId
+    end if
+    task.sourceId = valueOrEmpty(item.sourceId)
+    task.seriesName = item.title
+    task.observeField("status", "onVodPreviewMeta")
+    m.vodMetaTask = task
+    m.vodMetaTaskKey = key
+    m.vodMetaTaskItem = item
+    task.control = "RUN"
+end sub
+
+sub onVodPreviewMeta(event as Object)
+    if event.getData() = "" then return
+    task = event.getRoSGNode()
+    if m.vodMetaTask = invalid or not task.isSameNode(m.vodMetaTask) then return
+    meta = task.seriesMeta
+    if meta = invalid then meta = {}
+    if m.vodMetaCache.Count() > 200 then m.vodMetaCache = {}
+    m.vodMetaCache[m.vodMetaTaskKey] = meta
+    if m.vodMetaTaskItem <> invalid
+        if valueOrEmpty(m.vodMetaTaskItem.plotText) = "" and valueOrEmpty(meta.plot) <> "" then m.vodMetaTaskItem.plotText = meta.plot
+        if valueOrEmpty(m.vodMetaTaskItem.genreText) = "" and valueOrEmpty(meta.genre) <> "" then m.vodMetaTaskItem.genreText = meta.genre
+        if valueOrEmpty(m.vodMetaTaskItem.directorText) = "" and valueOrEmpty(meta.director) <> "" then m.vodMetaTaskItem.directorText = meta.director
+        if valueOrEmpty(m.vodMetaTaskItem.castText) = "" and valueOrEmpty(meta.cast) <> "" then m.vodMetaTaskItem.castText = meta.cast
+        if valueOrEmpty(m.vodMetaTaskItem.backdropUrl) = "" and valueOrEmpty(meta.backdrop) <> "" then m.vodMetaTaskItem.backdropUrl = meta.backdrop
+        if valueOrEmpty(m.vodMetaTaskItem.yearText) = "" and valueOrEmpty(meta.year) <> "" then m.vodMetaTaskItem.yearText = meta.year.Left(4)
+        if valueOrEmpty(m.vodMetaTaskItem.durationText) = "" and valueOrEmpty(meta.duration) <> "" then m.vodMetaTaskItem.durationText = durationLabel(meta.duration)
+    end if
+    if m.view = "browse" and m.browseKind <> "canais" and viewModeFor(m.browseKind) = "list"
+        cur = currentNode()
+        if vodCacheKey(cur) = m.vodMetaTaskKey then renderVodPreview(cur, meta, false)
+    end if
+end sub
+
+sub renderVodPreview(item as Object, meta as Dynamic, loading as Boolean)
+    poster = posterOf(item)
+    m.vodPoster.uri = poster
+    m.vodPoster.visible = (poster <> "")
+    m.vodTitle.text = titleCase(item.title)
+
+    yearVal = valueOrEmpty(item.yearText)
+    genreVal = valueOrEmpty(item.genreText)
+    ratingVal = valueOrEmpty(item.ratingText)
+    durVal = valueOrEmpty(item.durationText)
+    dirVal = valueOrEmpty(item.directorText)
+    castVal = valueOrEmpty(item.castText)
+    plotVal = valueOrEmpty(item.plotText)
+    bdVal = valueOrEmpty(item.backdropUrl)
+    extVal = valueOrEmpty(item.extText)
+    trailerVal = ""
+
+    if meta <> invalid
+        if yearVal = "" then yearVal = valueOrEmpty(meta.year).Left(4)
+        if genreVal = "" then genreVal = valueOrEmpty(meta.genre)
+        if ratingVal = "" and valueOrEmpty(meta.rating) <> "" and valueOrEmpty(meta.rating) <> "0"
+            rNum = Val(meta.rating)
+            if rNum <= 5 then rNum = rNum * 2
+            tenths = Int(rNum * 10 + 0.5)
+            ratingVal = (tenths \ 10).ToStr() + "." + (tenths MOD 10).ToStr()
+        end if
+        if durVal = "" and valueOrEmpty(meta.duration) <> "" then durVal = durationLabel(meta.duration)
+        if dirVal = "" then dirVal = valueOrEmpty(meta.director)
+        if castVal = "" then castVal = valueOrEmpty(meta.cast)
+        if plotVal = "" then plotVal = valueOrEmpty(meta.plot)
+        if bdVal = "" then bdVal = valueOrEmpty(meta.backdrop)
+        trailerVal = valueOrEmpty(meta.trailer)
+    end if
+
+    if bdVal <> ""
+        m.vodBackdrop.uri = bdVal.Replace("/t/p/w1280/", "/t/p/w780/").Replace("/t/p/original/", "/t/p/w780/")
+        m.vodBackdrop.visible = true
+    else
+        m.vodBackdrop.visible = false
+    end if
+
+    metaParts = []
+    if yearVal <> "" then metaParts.Push(yearVal)
+    if genreVal <> "" then metaParts.Push(genreVal.Split(",")[0].Trim())
+    if ratingVal <> "" then metaParts.Push("★ " + ratingVal + "/10")
+    if durVal <> "" then metaParts.Push(durVal)
+    if extVal <> "" then metaParts.Push(extVal)
+    m.vodMeta.text = joinParts(metaParts, "  ·  ")
+
+    if dirVal <> ""
+        m.vodDirector.text = loc1("vod_director", dirVal)
+        m.vodDirector.visible = true
+    else
+        m.vodDirector.visible = false
+    end if
+
+    if castVal <> ""
+        m.vodCast.text = loc1("vod_cast", castVal)
+        m.vodCast.visible = true
+    else
+        m.vodCast.visible = false
+    end if
+
+    statusParts = []
+    if item.favorite = true then statusParts.Push(loc("bar_fav_on"))
+    if item.progressPct >= 0.95
+        statusParts.Push(loc("vod_watched"))
+    else if item.progressPct > 0.01
+        pct = Int(item.progressPct * 100)
+        statusParts.Push(loc1("vod_progress", pct.ToStr()))
+    end if
+    m.vodStatus.text = joinParts(statusParts, "  ·  ")
+
+    if plotVal <> ""
+        m.vodPlotHeader.text = loc("vod_synopsis")
+        m.vodPlotHeader.visible = true
+        m.vodPlot.text = plotVal
+        m.vodPlot.visible = true
+    else
+        m.vodPlotHeader.visible = false
+        m.vodPlot.visible = false
+    end if
+
+    if loading
+        m.vodFooter.text = loc("vod_loading")
+    else if trailerVal <> ""
+        m.vodFooter.text = loc("vod_trailer") + "  ·  " + loc("vod_hint")
+    else
+        m.vodFooter.text = loc("vod_hint")
+    end if
+end sub
+
+sub updateBrowseBar()
+    show = (m.view = "browse" and m.browseRoot <> invalid and m.navOrder <> invalid and m.navOrder.Count() > 0)
+    m.browseBar.visible = show
+    if not show then return
+    isVod = (m.browseKind = "filmes" or m.browseKind = "series")
+    m.barSortBtn.visible = isVod
+    m.barFilterBtn.visible = isVod
+    m.barViewBtn.visible = isVod
+    if isVod
+        mode = sortModeFor(m.browseKind)
+        if mode = "" then mode = "nome"
+        caps = categoryMetaCaps()
+        if mode = "ano" and not caps.hasYear then mode = "nome"
+        if mode = "nota" and not caps.hasRating then mode = "nome"
+        if mode = "recentes" and not caps.hasAdded then mode = "nome"
+        m.barSortLabel.text = loc1("bar_sort", loc("sort_" + mode))
+        if m.activeFilter <> invalid and m.activeFilter.kind <> ""
+            m.barFilterLabel.text = loc1("bar_filter_n", "1")
+        else
+            m.barFilterLabel.text = loc("bar_filter")
+        end if
+        if viewModeFor(m.browseKind) = "list"
+            m.barViewLabel.text = loc("bar_grid")
+        else
+            m.barViewLabel.text = loc("bar_list")
+        end if
+    end if
+    m.barRandomLabel.text = loc("bar_random")
+    item = currentNode()
+    if item <> invalid and item.favorite = true
+        m.barFavLabel.text = loc("bar_fav_on")
+    else
+        m.barFavLabel.text = loc("bar_fav")
+    end if
+end sub
+
+sub toggleViewMode()
+    if m.browseKind <> "filmes" and m.browseKind <> "series" then return
+    if m.browseRoot = invalid then return
+    curItem = m.currentItem
+    row = activeBrowseList().content
+    if row = invalid then row = m.browseRoot.getChild(m.browseRowIndex)
+    nextMode = "list"
+    if viewModeFor(m.browseKind) = "list" then nextMode = "grid"
+    saveViewMode(m.browseKind, nextMode)
+    m.channelList.content = invalid
+    m.posterGrid.content = invalid
+    applyBrowseViewMode()
+    list = activeBrowseList()
+    list.content = row
+    if row <> invalid and curItem >= 0 and curItem < row.getChildCount()
+        m.currentItem = curItem
+    else
+        m.currentItem = 0
+    end if
+    list.jumpToItem = m.currentItem
+    m.lastScrollIndex = m.currentItem
+    cols = 1
+    if list.subtype() = "MarkupGrid" then cols = list.numColumns
+    m.viewTopRow = Int(m.currentItem / cols)
+    list.setFocus(true)
+    updateSkeleton()
+    updateListPoster()
+    updateBrowseBar()
+    updateCount()
+end sub
 
 sub enterBrowse()
     stopPreview()
@@ -1404,10 +1723,6 @@ sub enterBrowse()
     m.browseKind = activeSectionKey()
 
     m.rowList.visible = false
-    m.channelList.visible = (m.browseKind = "canais")
-    m.posterGrid.visible = (m.browseKind <> "canais")
-    m.previewPanel.visible = (m.browseKind = "canais")
-
     showCategoryNav()
     ' O resumo da aba Musica conta a fatia, que so existe depois da coluna.
     m.countLabel.text = summaryText()
@@ -1416,11 +1731,17 @@ sub enterBrowse()
     if m.navOrder.Count() = 0 and m.navFilter <> ""
         m.navList.visible = false
         m.channelList.visible = false
+        m.posterGrid.visible = false
+        m.heroPoster.visible = false
         m.previewPanel.visible = false
+        m.vodPreviewPanel.visible = false
+        m.vodPreviewTimer.control = "stop"
+        m.browseBar.visible = false
         m.breadcrumb.text = ""
         m.statusLabel.text = "Nenhuma categoria de rádio ou música nesta lista."
         return
     end if
+    applyBrowseViewMode()
     openCategory(firstCategoryIndex())
 end sub
 
@@ -1525,9 +1846,26 @@ sub showCategoryNav()
             end for
         end if
     end for
+    ' Ordem personalizada das demais categorias (preservando novas do provedor no fim).
+    customOrder = categoryOrder(activeSectionKey())
+    addedCustom = {}
+    for each title in customOrder
+        if not pinned.DoesExist(title) and not addedCustom.DoesExist(title)
+            matches = rowsByTitle[title]
+            if matches <> invalid
+                addedCustom[title] = true
+                for each index in matches
+                    row = m.browseRoot.getChild(index)
+                    if row.id <> "favoritesRow" and row.id <> "recentsRow" and row.id <> "continueRow" and navAccepts(row)
+                        m.navOrder.Push(index)
+                    end if
+                end for
+            end if
+        end if
+    end for
     for index = 0 to m.browseRoot.getChildCount() - 1
         row = m.browseRoot.getChild(index)
-        if row.id <> "favoritesRow" and row.id <> "recentsRow" and row.id <> "continueRow" and not pinned.DoesExist(row.title) and navAccepts(row) then m.navOrder.Push(index)
+        if row.id <> "favoritesRow" and row.id <> "recentsRow" and row.id <> "continueRow" and not pinned.DoesExist(row.title) and not addedCustom.DoesExist(row.title) and navAccepts(row) then m.navOrder.Push(index)
     end for
 
     ' Nome e inicial de cada posicao, calculados aqui uma vez: os saltos de
@@ -1649,6 +1987,8 @@ sub openCategory(rowIndex as Integer)
     if rowIndex < 0 or rowIndex >= m.browseRoot.getChildCount() then return
 
     row = m.browseRoot.getChild(rowIndex)
+    m.rawBrowseRow = row
+    m.activeFilter = { kind: "", value: "", label: "" }
     m.browseRowIndex = rowIndex
     m.currentRow = rowIndex
     m.currentItem = 0
@@ -1667,6 +2007,8 @@ sub openCategory(rowIndex as Integer)
     ensureLoaded(row)
     updateSkeleton()
     updatePreview()
+    updateListPoster()
+    updateBrowseBar()
 end sub
 
 sub markCategoryActive(rowIndex as Integer)
@@ -1698,6 +2040,8 @@ end function
 sub onBrowseFocused(event as Object)
     m.currentItem = event.getData()
     noteScroll(m.currentItem)
+    updateListPoster()
+    updateBrowseBar()
     updateCount()
     updatePreview()
 end sub
@@ -2006,18 +2350,18 @@ sub onLetterChosen(event as Object)
     end if
 end sub
 
-' * nas categorias: letra, fixar no topo e a ordem dos titulos.
+' * nas categorias: letra, fixar no topo, reordenar, modo lista e ordem dos titulos.
 sub openCategoryOptions()
     m.optionsFrom = "nav"
     m.categoryActions = []
     buttons = []
-    buttons.Push("Ir para a letra")
+    buttons.Push(loc("cat_letter"))
     m.categoryActions.Push("letter")
 
     section = activeSectionKey()
     mode = sortModeFor(section)
     if mode = "nome"
-        buttons.Push("Títulos pela letra")
+        buttons.Push(loc("cat_title_letter"))
         m.categoryActions.Push("titleLetter")
     end if
 
@@ -2029,17 +2373,31 @@ sub openCategoryOptions()
             for each title in pinnedCategories(section)
                 if title = row.title then isPinned = true
             end for
-            if isPinned then buttons.Push("Tirar do topo") else buttons.Push("Fixar no topo")
+            if isPinned then buttons.Push(loc("cat_unpin")) else buttons.Push(loc("cat_pin"))
             m.categoryActions.Push("pin")
+            if not isPinned
+                buttons.Push(loc("cat_move_up"))
+                m.categoryActions.Push("moveUp")
+                buttons.Push(loc("cat_move_down"))
+                m.categoryActions.Push("moveDown")
+            end if
         end if
     end if
 
+    if categoryOrder(section).Count() > 0
+        buttons.Push(loc("cat_reset_order"))
+        m.categoryActions.Push("resetOrder")
+    end if
+
     if mode <> ""
-        buttons.Push("Me surpreenda (sortear)")
+        buttons.Push(loc("cat_toggle_view"))
+        m.categoryActions.Push("toggleView")
+        buttons.Push(loc("bar_filter"))
+        m.categoryActions.Push("filter")
+        buttons.Push(loc("opt_surprise"))
         m.categoryActions.Push("surprise")
-        names = { nome: "Ordem: nome (A–Z)", recentes: "Ordem: mais recentes", nota: "Ordem: maior nota" }
-        for each option in ["nome", "recentes", "nota"]
-            label = names[option]
+        for each option in availableSortModes()
+            label = loc1("bar_sort", loc("sort_" + option))
             if option = mode then label = "• " + label
             buttons.Push(label)
             m.categoryActions.Push("sort:" + option)
@@ -2055,8 +2413,286 @@ sub openCategoryOptions()
     m.top.dialog = dialog
 end sub
 
-' * num filme ou serie da grade: favorito, letra e ordem. Mesmo dialogo das
-' categorias, com o favorito no topo; em Canais o * segue favoritando direto.
+function categoryMetaCaps() as Object
+    caps = { hasYear: false, hasRating: false, hasAdded: false, hasDirector: false, hasGenre: false, hasPlot: false }
+    row = m.rawBrowseRow
+    if row = invalid and m.browseRoot <> invalid and m.browseRowIndex >= 0 and m.browseRowIndex < m.browseRoot.getChildCount()
+        row = m.browseRoot.getChild(m.browseRowIndex)
+    end if
+    if row = invalid then return caps
+    if row.subtype() = "CategoryRow" and row.metaCaps <> invalid then return row.metaCaps
+    limit = row.getChildCount()
+    if limit > 80 then limit = 80
+    for idx = 0 to limit - 1
+        it = row.getChild(idx)
+        if valueOrEmpty(it.yearText) <> "" then caps.hasYear = true
+        if valueOrEmpty(it.ratingText) <> "" then caps.hasRating = true
+        if valueOrEmpty(it.directorText) <> "" then caps.hasDirector = true
+        if valueOrEmpty(it.genreText) <> "" then caps.hasGenre = true
+        if valueOrEmpty(it.plotText) <> "" then caps.hasPlot = true
+    end for
+    return caps
+end function
+
+function availableSortModes() as Object
+    caps = categoryMetaCaps()
+    modes = ["nome", "za"]
+    if caps.hasYear then modes.Push("ano")
+    if caps.hasRating then modes.Push("nota")
+    if caps.hasAdded then modes.Push("recentes")
+    modes.Push("aleatorio")
+    return modes
+end function
+
+sub openSortDialog()
+    section = activeSectionKey()
+    mode = sortModeFor(section)
+    if mode = "" then return
+    m.optionsFrom = "list"
+    m.optionRow = -1
+    m.categoryActions = []
+    buttons = []
+    for each option in availableSortModes()
+        label = loc("sort_" + option)
+        if option = mode then label = "• " + label
+        buttons.Push(label)
+        m.categoryActions.Push("sort:" + option)
+    end for
+    dialog = CreateObject("roSGNode", "StandardMessageDialog")
+    dialog.title = loc("sort_dialog_title")
+    dialog.buttons = buttons
+    dialog.observeField("buttonSelected", "onCategoryOption")
+    m.top.dialog = dialog
+end sub
+
+sub openFilterDialog()
+    if m.rawBrowseRow = invalid or not hasRealItems(m.rawBrowseRow) then return
+    caps = categoryMetaCaps()
+    buttons = []
+    m.filterActions = []
+    if m.activeFilter <> invalid and m.activeFilter.kind <> ""
+        buttons.Push(loc("filter_clear") + " (" + m.activeFilter.label + ")")
+        m.filterActions.Push("clear")
+    end if
+    buttons.Push(loc("filter_unwatched"))
+    m.filterActions.Push("unwatched")
+    if caps.hasRating
+        buttons.Push(loc("filter_rating_7"))
+        m.filterActions.Push("rating:7")
+        buttons.Push(loc("filter_rating_8"))
+        m.filterActions.Push("rating:8")
+    end if
+    if caps.hasYear
+        buttons.Push(loc("filter_year"))
+        m.filterActions.Push("pick:year")
+    end if
+    if caps.hasGenre
+        buttons.Push(loc("filter_genre"))
+        m.filterActions.Push("pick:genre")
+    end if
+    if caps.hasDirector
+        buttons.Push(loc("filter_director"))
+        m.filterActions.Push("pick:director")
+    end if
+    dialog = CreateObject("roSGNode", "StandardMessageDialog")
+    dialog.title = loc("filter_title")
+    dialog.buttons = buttons
+    dialog.observeField("buttonSelected", "onFilterChosen")
+    m.top.dialog = dialog
+end sub
+
+sub onFilterChosen(event as Object)
+    action = m.filterActions[event.getData()]
+    closeDialog()
+    if action = "clear"
+        clearCategoryFilter()
+    else if action = "unwatched"
+        applyCategoryFilter("unwatched", "1", loc("filter_unwatched"))
+    else if action = "rating:7"
+        applyCategoryFilter("rating", "7", "★ 7+")
+    else if action = "rating:8"
+        applyCategoryFilter("rating", "8", "★ 8+")
+    else if action.Left(5) = "pick:"
+        openFilterValueDialog(action.Mid(5))
+    end if
+end sub
+
+sub openFilterValueDialog(kind as String)
+    if m.rawBrowseRow = invalid then return
+    counts = {}
+    for idx = 0 to m.rawBrowseRow.getChildCount() - 1
+        it = m.rawBrowseRow.getChild(idx)
+        vals = []
+        if kind = "year"
+            yr = valueOrEmpty(it.yearText).ToInt()
+            if yr >= 1900 then vals.Push(yr.ToStr())
+        else if kind = "genre"
+            raw = valueOrEmpty(it.genreText)
+            if raw <> ""
+                for each part in raw.Split(",")
+                    v = part.Trim()
+                    if v <> "" then vals.Push(v)
+                end for
+            end if
+        else if kind = "director"
+            raw = valueOrEmpty(it.directorText)
+            if raw <> ""
+                for each part in raw.Split(",")
+                    v = part.Trim()
+                    if v <> "" then vals.Push(v)
+                end for
+            end if
+        end if
+        for each v in vals
+            if counts.DoesExist(v) then counts[v] = counts[v] + 1 else counts[v] = 1
+        end for
+    end for
+    if counts.Count() = 0 then return
+    keys = counts.Keys()
+    if kind = "year"
+        keys.Sort("r")
+    else
+        keys.Sort()
+    end if
+    limit = keys.Count()
+    if limit > 16 then limit = 16
+    m.filterValueKind = kind
+    m.filterValues = []
+    buttons = []
+    for idx = 0 to limit - 1
+        k = keys[idx]
+        m.filterValues.Push(k)
+        buttons.Push(k + " (" + counts[k].ToStr() + ")")
+    end for
+    titleKey = "filter_choose_year"
+    if kind = "genre" then titleKey = "filter_choose_genre"
+    if kind = "director" then titleKey = "filter_choose_director"
+    dialog = CreateObject("roSGNode", "StandardMessageDialog")
+    dialog.title = loc(titleKey)
+    dialog.buttons = buttons
+    dialog.observeField("buttonSelected", "onFilterValueChosen")
+    m.top.dialog = dialog
+end sub
+
+sub onFilterValueChosen(event as Object)
+    val = m.filterValues[event.getData()]
+    closeDialog()
+    applyCategoryFilter(m.filterValueKind, val, val)
+end sub
+
+sub applyCategoryFilter(kind as String, value as String, label as String)
+    if m.rawBrowseRow = invalid then return
+    m.activeFilter = { kind: kind, value: value, label: label }
+    filtered = CreateObject("roSGNode", "ContentNode")
+    filtered.title = m.rawBrowseRow.title
+    minR = Val(value)
+    for idx = 0 to m.rawBrowseRow.getChildCount() - 1
+        it = m.rawBrowseRow.getChild(idx)
+        keep = false
+        if kind = "unwatched"
+            keep = (it.progressPct < 0.95)
+        else if kind = "rating"
+            keep = (Val(valueOrEmpty(it.ratingText)) >= minR)
+        else if kind = "year"
+            keep = (valueOrEmpty(it.yearText) = value)
+        else if kind = "genre"
+            keep = (LCase(valueOrEmpty(it.genreText)).Instr(LCase(value)) >= 0)
+        else if kind = "director"
+            keep = (LCase(valueOrEmpty(it.directorText)).Instr(LCase(value)) >= 0)
+        end if
+        if keep then filtered.appendChild(it.clone(false))
+    end for
+    list = activeBrowseList()
+    list.content = filtered
+    m.currentItem = 0
+    m.viewTopRow = 0
+    m.lastScrollIndex = 0
+    list.jumpToItem = 0
+    list.setFocus(true)
+    m.breadcrumb.text = UCase(displayCategory(m.rawBrowseRow.title)) + " · " + UCase(label)
+    updateListPoster()
+    updateBrowseBar()
+    updateCount()
+    emitSimState()
+end sub
+
+sub clearCategoryFilter()
+    if m.rawBrowseRow = invalid then return
+    m.activeFilter = { kind: "", value: "", label: "" }
+    list = activeBrowseList()
+    list.content = m.rawBrowseRow
+    m.currentItem = 0
+    m.viewTopRow = 0
+    m.lastScrollIndex = 0
+    list.jumpToItem = 0
+    list.setFocus(true)
+    m.breadcrumb.text = UCase(displayCategory(m.rawBrowseRow.title))
+    updateListPoster()
+    updateBrowseBar()
+    updateCount()
+    emitSimState()
+end sub
+
+function sectionOrderedTitles(section as String) as Object
+    pinned = {}
+    for each title in pinnedCategories(section)
+        pinned[title] = true
+    end for
+    existing = {}
+    seen = {}
+    for index = 0 to m.browseRoot.getChildCount() - 1
+        row = m.browseRoot.getChild(index)
+        if row.id <> "favoritesRow" and row.id <> "recentsRow" and row.id <> "continueRow" and not pinned.DoesExist(row.title)
+            existing[row.title] = true
+        end if
+    end for
+    ordered = []
+    for each title in categoryOrder(section)
+        if existing.DoesExist(title) and not seen.DoesExist(title)
+            seen[title] = true
+            ordered.Push(title)
+        end if
+    end for
+    for index = 0 to m.browseRoot.getChildCount() - 1
+        row = m.browseRoot.getChild(index)
+        if existing.DoesExist(row.title) and not seen.DoesExist(row.title)
+            seen[row.title] = true
+            ordered.Push(row.title)
+        end if
+    end for
+    return ordered
+end function
+
+sub moveCategory(rowIndex as Integer, delta as Integer)
+    if m.browseRoot = invalid or rowIndex < 0 or rowIndex >= m.browseRoot.getChildCount() then return
+    section = activeSectionKey()
+    targetTitle = m.browseRoot.getChild(rowIndex).title
+    ordered = sectionOrderedTitles(section)
+    curIdx = -1
+    for idx = 0 to ordered.Count() - 1
+        if ordered[idx] = targetTitle
+            curIdx = idx
+            exit for
+        end if
+    end for
+    if curIdx < 0 then return
+    newPos = curIdx + delta
+    if newPos < 0 or newPos >= ordered.Count() then return
+    tmp = ordered[curIdx]
+    ordered[curIdx] = ordered[newPos]
+    ordered[newPos] = tmp
+    saveCategoryOrder(section, ordered)
+    if m.storeWriteFailed = true
+        m.storeWriteFailed = false
+        m.hintLabel.text = "Não coube: a TV guarda 16 KB por app."
+    end if
+    showCategoryNav()
+    navJumpTo(catNavIndex(rowIndex))
+    m.navList.setFocus(true)
+    emitSimState()
+end sub
+
+' * num filme ou serie da grade: favorito, modo lista, letra e ordem.
 sub openItemOptions()
     item = currentNode()
     if item = invalid or not hasRealItems(activeBrowseList().content) then return
@@ -2064,20 +2700,22 @@ sub openItemOptions()
     m.optionRow = -1
     m.categoryActions = []
     buttons = []
-    if item.favorite = true then buttons.Push("Tirar dos favoritos") else buttons.Push("Favoritar")
+    if item.favorite = true then buttons.Push(loc("opt_fav_rem")) else buttons.Push(loc("opt_fav_add"))
     m.categoryActions.Push("favorite")
 
     buttons.Push(loc("opt_surprise"))
     m.categoryActions.Push("surprise")
 
+    buttons.Push(loc("cat_toggle_view"))
+    m.categoryActions.Push("toggleView")
+
     mode = sortModeFor(m.browseKind)
     if mode = "nome"
-        buttons.Push("Ir para a letra")
+        buttons.Push(loc("cat_letter"))
         m.categoryActions.Push("titleLetter")
     end if
-    names = { nome: "Ordem: nome (A–Z)", recentes: "Ordem: mais recentes", nota: "Ordem: maior nota" }
-    for each option in ["nome", "recentes", "nota"]
-        label = names[option]
+    for each option in availableSortModes()
+        label = loc1("bar_sort", loc("sort_" + option))
         if option = mode then label = "• " + label
         buttons.Push(label)
         m.categoryActions.Push("sort:" + option)
@@ -2095,9 +2733,14 @@ sub onCategoryOption(event as Object)
     closeDialog()
     if action = "favorite"
         toggleFavoriteForCurrent()
+        updateBrowseBar()
         activeBrowseList().setFocus(true)
     else if action = "surprise"
-        pickRandomTitle()
+        pickRandomTitle(true)
+    else if action = "toggleView"
+        toggleViewMode()
+    else if action = "filter"
+        openFilterDialog()
     else if action = "letter"
         openLetterPicker("nav")
     else if action = "titleLetter"
@@ -2108,6 +2751,17 @@ sub onCategoryOption(event as Object)
         showCategoryNav()
         navJumpTo(catNavIndex(m.optionRow))
         m.navList.setFocus(true)
+    else if action = "moveUp"
+        moveCategory(m.optionRow, -1)
+    else if action = "moveDown"
+        moveCategory(m.optionRow, 1)
+    else if action = "resetOrder"
+        resetCategoryOrder(activeSectionKey())
+        showCategoryNav()
+        if m.optionRow >= 0 then navJumpTo(catNavIndex(m.optionRow))
+        m.navList.setFocus(true)
+        m.hintLabel.text = loc("cat_order_reset_ok")
+        emitSimState()
     else if action.Left(5) = "sort:"
         applySortMode(action.Mid(5))
     end if
@@ -2115,10 +2769,25 @@ end sub
 
 ' Ordem nova vale para a secao inteira: as categorias ja carregadas voltam a
 ' ser so a espera e a aberta recarrega, do disco, ja na ordem pedida.
+' Permitir re-selecionar "aleatorio" embaralha novamente.
 sub applySortMode(mode as String)
     section = activeSectionKey()
-    if mode = sortModeFor(section) then return
+    if mode = sortModeFor(section) and mode <> "aleatorio" then return
     saveSortMode(section, mode)
+    ' Descarta cargas em voo desta secao para evitar que lotes da ordem antiga
+    ' cheguem depois ou impecam o reload com a ordem nova.
+    staleKeys = []
+    for each jKey in m.categoryJobs
+        job = m.categoryJobs[jKey]
+        if job <> invalid and job.row <> invalid and job.row.kind = section
+            staleKeys.Push(jKey)
+            job.row.loading = false
+            unloadRow(job.row)
+        end if
+    end for
+    for each sKey in staleKeys
+        m.categoryJobs.Delete(sKey)
+    end for
     keep = []
     for each row in m.loadedRows
         if row.kind = section
@@ -2128,7 +2797,11 @@ sub applySortMode(mode as String)
         end if
     end for
     m.loadedRows = keep
+    if m.rawBrowseRow <> invalid and m.rawBrowseRow.subtype() = "CategoryRow" and m.rawBrowseRow.kind = section and m.rawBrowseRow.loaded
+        unloadRow(m.rawBrowseRow)
+    end if
     openCategory(m.browseRowIndex)
+    updateBrowseBar()
     ' Pedida da grade, o foco volta a ela, no primeiro titulo da ordem nova.
     if m.optionsFrom = "list" then activeBrowseList().setFocus(true) else m.navList.setFocus(true)
 end sub
@@ -2157,8 +2830,8 @@ sub updateSkeleton()
         return
     end if
 
-    shape = m.browseKind
-    if shape <> "canais" then shape = "posteres"
+    shape = "posteres"
+    if m.browseKind = "canais" or viewModeFor(m.browseKind) = "list" then shape = "canais"
     if m.skeletonShape <> shape then buildSkeleton(shape)
     list.opacity = 0
     if not m.skeleton.visible
@@ -2305,6 +2978,10 @@ sub openServers()
     m.channelList.visible = false
     m.posterGrid.visible = false
     m.previewPanel.visible = false
+    m.vodPreviewPanel.visible = false
+    m.vodPreviewTimer.control = "stop"
+    m.heroPoster.visible = false
+    m.browseBar.visible = false
     m.statusLabel.text = ""
     m.serverPanel.visible = true
     updateSkeleton()
@@ -2866,6 +3543,7 @@ sub openMovie(item as Object)
     task.observeField("status", "onMovieStatus")
     m.movieTask = task
     task.control = "RUN"
+    emitSimState()
 end sub
 
 sub onMovieStatus(event as Object)
@@ -3647,7 +4325,11 @@ sub showSection(index as Integer)
         m.rowList.visible = false
         m.channelList.visible = false
         m.posterGrid.visible = false
+        m.heroPoster.visible = false
+        m.browseBar.visible = false
         m.previewPanel.visible = false
+        m.vodPreviewPanel.visible = false
+        m.vodPreviewTimer.control = "stop"
         m.statusLabel.text = "Esta lista não tem nada em " + section.label + "."
         return
     end if
@@ -3931,6 +4613,8 @@ sub drainCategoryJob(job as Object)
 
     ' O total do "Mostrando ... de N" cresce a cada lote da categoria aberta.
     if m.view = "browse" and job.row.isSameNode(activeBrowseList().content)
+        updateListPoster()
+        updateBrowseBar()
         updateCount()
         updateSkeleton()
     end if
@@ -3956,8 +4640,12 @@ sub onCategoryStatus(event as Object)
 
     row = job.row
     row.loading = false
+    if status = "ok" and task.seriesMeta <> invalid and row.subtype() = "CategoryRow"
+        row.metaCaps = task.seriesMeta
+    end if
     if m.view = "browse" and row.isSameNode(activeBrowseList().content)
         m.catProgress = ""
+        updateBrowseBar()
         updateCount()
     end if
     updateSkeleton()
@@ -4062,18 +4750,103 @@ sub showSeriesInfo(meta as Dynamic, seasonCount as Integer)
     m.backdrop.visible = (backdrop <> "")
     m.heroShade.visible = true
 
-    ' Sem fundo, o poster grande a direita.
+    ' Sem fundo, o poster grande a direita (em serie, reduzido para caber entre
+    ' o botao de favorito e os episodios).
     cover = valueOrEmpty(meta.cover)
     if cover = "" and m.view = "movie" and m.movieItem <> invalid then cover = posterOf(m.movieItem)
     m.heroPoster.visible = (backdrop = "" and cover <> "")
-    if m.heroPoster.visible then m.heroPoster.uri = cover
+    if m.heroPoster.visible
+        if m.view = "series"
+            m.heroPoster.translation = [1042, 104]
+            m.heroPoster.width = 174
+            m.heroPoster.height = 260
+            m.heroPoster.loadWidth = 174
+            m.heroPoster.loadHeight = 260
+        else
+            m.heroPoster.translation = [900, 60]
+            m.heroPoster.width = 300
+            m.heroPoster.height = 450
+            m.heroPoster.loadWidth = 300
+            m.heroPoster.loadHeight = 450
+        end if
+        m.heroPoster.uri = cover
+    end if
+    m.seriesFavBtn.visible = (m.view = "series")
+    if m.seriesFavBtn.visible then updateSeriesFavBtn()
 
     ' Pagina inteira da serie: sem barra lateral nem caminho no topo.
     setChromeVisible(false)
 end sub
 
+sub updateSeriesFavBtn()
+    if m.seriesFavBtn = invalid then return
+    if m.seriesNode <> invalid and m.seriesNode.favorite = true
+        m.seriesFavLabel.text = loc("fav_series_rem")
+    else
+        m.seriesFavLabel.text = loc("fav_series_add")
+    end if
+end sub
+
+sub toggleSeriesFavorite()
+    if m.seriesNode = invalid then return
+    m.seriesNode.favorite = toggleFavoriteOf(m.seriesNode)
+    updateSeriesFavBtn()
+    m.hintLabel.text = seriesHint()
+end sub
+
+sub openSeriesOptions()
+    ep = invalid
+    if m.rowList.isInFocusChain() then ep = currentNode()
+    if ep = invalid or ep.url = invalid or ep.url = ""
+        toggleSeriesFavorite()
+        return
+    end if
+    m.seriesOptEp = ep
+    buttons = []
+    m.seriesOptActions = []
+    if m.seriesNode <> invalid and m.seriesNode.favorite = true
+        buttons.Push(loc("fav_series_rem"))
+    else
+        buttons.Push(loc("fav_series_add"))
+    end if
+    m.seriesOptActions.Push("series")
+    if ep.favorite = true
+        buttons.Push(loc("fav_ep_rem"))
+    else
+        buttons.Push(loc("fav_ep_add"))
+    end if
+    m.seriesOptActions.Push("ep")
+    dialog = CreateObject("roSGNode", "StandardMessageDialog")
+    dialog.title = titleCase(ep.title)
+    dialog.buttons = buttons
+    dialog.observeField("buttonSelected", "onSeriesOption")
+    m.top.dialog = dialog
+end sub
+
+sub onSeriesOption(event as Object)
+    action = m.seriesOptActions[event.getData()]
+    closeDialog()
+    if action = "series"
+        toggleSeriesFavorite()
+    else if action = "ep" and m.seriesOptEp <> invalid
+        nowFav = toggleFavoriteOf(m.seriesOptEp)
+        m.seriesOptEp.favorite = nowFav
+        if m.seasonsRoot <> invalid
+            for sIdx = 0 to m.seasonsRoot.getChildCount() - 1
+                sRow = m.seasonsRoot.getChild(sIdx)
+                for eIdx = 0 to sRow.getChildCount() - 1
+                    node = sRow.getChild(eIdx)
+                    if node.url = m.seriesOptEp.url then node.favorite = nowFav
+                end for
+            end for
+        end if
+        updateEpisodeInfo()
+    end if
+end sub
+
 sub hideSeriesInfo()
     m.seriesInfo.visible = false
+    m.seriesFavBtn.visible = false
     m.seasonTabs.visible = false
     m.movieActions.visible = false
     m.episodeInfo.visible = false
@@ -4092,6 +4865,11 @@ sub setChromeVisible(visible as Boolean)
     m.navList.visible = visible and m.view = "browse"
     m.breadcrumb.visible = visible
     m.countLabel.visible = visible
+    if not visible
+        m.browseBar.visible = false
+        m.vodPreviewPanel.visible = false
+        m.vodPreviewTimer.control = "stop"
+    end if
     if m.view = "browse"
         m.breadcrumb.translation = [272, 66]
     else
@@ -4168,6 +4946,7 @@ sub updateEpisodeInfo()
         return
     end if
     parts = [item.title]
+    if item.favorite = true then parts[0] = "★ " + parts[0]
     if item.durationText <> invalid and item.durationText <> "" then parts.Push(item.durationText)
     m.episodeTitle.text = joinParts(parts, "  ·  ")
     m.episodeOverview.text = valueOrEmpty(item.description)
@@ -4304,6 +5083,7 @@ sub onSeriesStatus(event as Object)
     m.rowList.visible = true
     m.breadcrumb.text = "SÉRIES  ›  " + UCase(m.seriesTitle)
     m.rowList.setFocus(true)
+    emitSimState()
 end sub
 
 ' Onde continuar: o episodio desta serie tocado por ultimo que ficou pela
@@ -4352,9 +5132,8 @@ function popView() as Boolean
 
     if previous.view = "browse"
         m.rowList.visible = false
+        applyBrowseViewMode()
         list = activeBrowseList()
-        list.visible = true
-        m.previewPanel.visible = (m.browseKind = "canais")
         m.lastScrollIndex = previous.item
         list.jumpToItem = previous.item
         list.setFocus(true)
@@ -4394,6 +5173,7 @@ function popView() as Boolean
         m.rowList.jumpToRowItem = [previous.row, previous.item]
         m.rowList.setFocus(true)
     end if
+    emitSimState()
     return true
 end function
 
@@ -5229,7 +6009,12 @@ function toggleFavoriteOf(item as Dynamic) as Boolean
     end if
 
     syncFavoriteFlag(favoriteKey(entry), nowFavorite)
+    if m.activeFilter <> invalid and m.activeFilter.kind <> "" and item <> invalid
+        item.favorite = nowFavorite
+    end if
     if not m.searchActive then refreshFavoritesRow()
+    updateListPoster()
+    updateBrowseBar()
     return nowFavorite
 end function
 
@@ -5968,12 +6753,7 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
             m.rowList.setFocus(true)
             return true
         else if key = "options"
-            ' A serie, que e o que aparece em Favoritos no Inicio; o episodio
-            ' se favorita pelo Baixo, tocando.
-            ' Aberta pelo Inicio ou pela busca, a serie nao esta na secao que
-            ' syncFavoriteFlag percorre: a estrela do no vai aqui.
-            if m.seriesNode <> invalid then m.seriesNode.favorite = toggleFavoriteOf(m.seriesNode)
-            m.hintLabel.text = seriesHint()
+            openSeriesOptions()
             return true
         else if key = "play" and m.rowList.isInFocusChain()
             playCurrent(true)
@@ -6179,7 +6959,7 @@ end sub
 
 ' ------------------------------------------------- me surpreenda (sorteio)
 
-sub pickRandomTitle()
+sub pickRandomTitle(autoPlay = false as Boolean)
     list = activeBrowseList()
     if list = invalid or list.content = invalid or not hasRealItems(list.content)
         m.hintLabel.text = "Abra a categoria antes de sortear"
@@ -6208,6 +6988,10 @@ sub pickRandomTitle()
 
     if valueOrEmpty(picked.seriesId) <> ""
         openSeries(picked)
+    else if autoPlay and valueOrEmpty(picked.url) <> ""
+        startAt = -1
+        if m.browseKind = "filmes" then startAt = 0
+        playDirectNode(picked, startAt)
     else if m.browseKind = "filmes" and valueOrEmpty(picked.streamId) <> ""
         openMovie(picked)
     else
@@ -6724,7 +7508,11 @@ sub emitSimState()
     if wi < 0 then wi = 0
     srv = m.serverList.itemFocused
     if srv < 0 then srv = 0
-    line = f + "," + m.view + "," + m.tabId + "," + m.browseKind + "," + ti.ToStr() + "," + ni.ToStr() + "," + m.simNavTop.ToStr() + "," + m.currentItem.ToStr() + "," + m.viewTopRow.ToStr() + "," + si.ToStr() + "," + m.simSetTop.ToStr() + "," + wi.ToStr() + "," + srv.ToStr()
+    vm = "g"
+    if m.browseKind = "canais" or viewModeFor(m.browseKind) = "list" then vm = "l"
+    sf = "0"
+    if m.view = "series" and m.seriesFavBtn <> invalid and m.seriesFavBtn.visible then sf = "1"
+    line = f + "," + m.view + "," + m.tabId + "," + m.browseKind + "," + ti.ToStr() + "," + ni.ToStr() + "," + m.simNavTop.ToStr() + "," + m.currentItem.ToStr() + "," + m.viewTopRow.ToStr() + "," + si.ToStr() + "," + m.simSetTop.ToStr() + "," + wi.ToStr() + "," + srv.ToStr() + "," + vm + "," + sf
     if m.lastSimLine = line then return
     m.lastSimLine = line
     print "[sim] " + line
