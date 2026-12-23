@@ -164,6 +164,13 @@ sub Main()
     assertEq(streamFormatFor("http://x/a.avi"), "unsupported", "streamFormatFor avi")
     assertEq(streamFormatFor("http://x/a.wmv?k=1"), "unsupported", "streamFormatFor wmv")
 
+    ' 16. parseM3U le #EXTVLCOPT http-user-agent e http-referrer
+    m3uOpt = "#EXTM3U" + chr(10) + "#EXTINF:-1 group-title=" + chr(34) + "TV" + chr(34) + ",Test UA" + chr(10) + "#EXTVLCOPT:http-user-agent=LibreTV/1.0" + chr(10) + "#EXTVLCOPT:http-referrer=https://ref.example/" + chr(10) + "http://example.com/live/ua.m3u8"
+    parsedOpt = parseM3U(m3uOpt)
+    chOpt = parsedOpt.groups["TV"][0]
+    assertEq(chOpt.httpUserAgent, "LibreTV/1.0", "parseM3U http-user-agent")
+    assertEq(chOpt.httpReferrer, "https://ref.example/", "parseM3U http-referrer")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

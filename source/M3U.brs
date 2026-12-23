@@ -25,6 +25,17 @@ function parseM3U(text as String, progressNode = invalid as Dynamic) as Object
                 pending = parseExtInf(line.Mid(8), reAttr, quote)
             else if line.Left(8) = "#EXTGRP:"
                 extGroup = line.Mid(8).Trim()
+            else if line.Left(11) = "#EXTVLCOPT:"
+                if pending = invalid then pending = { name: "", logo: "", group: "", id: "" }
+                opt = line.Mid(11).Trim()
+                lowOpt = LCase(opt)
+                if lowOpt.Left(16) = "http-user-agent="
+                    pending.httpUserAgent = opt.Mid(16).Trim()
+                else if lowOpt.Left(14) = "http-referrer="
+                    pending.httpReferrer = opt.Mid(14).Trim()
+                else if lowOpt.Left(13) = "http-referer="
+                    pending.httpReferrer = opt.Mid(13).Trim()
+                end if
             else if line.Left(1) <> "#"
                 addChannel(result, pending, extGroup, line)
                 pending = invalid
@@ -78,12 +89,16 @@ sub addChannel(result as Object, pending as Object, extGroup as String, url as S
     logo = ""
     group = ""
     id = ""
+    ua = ""
+    ref = ""
 
     if pending <> invalid
         name = pending.name
         logo = pending.logo
         group = pending.group
         id = pending.id
+        if pending.httpUserAgent <> invalid then ua = pending.httpUserAgent
+        if pending.httpReferrer <> invalid then ref = pending.httpReferrer
     end if
 
     if group = "" then group = extGroup
@@ -97,7 +112,10 @@ sub addChannel(result as Object, pending as Object, extGroup as String, url as S
 
     ' tvg-id vai tambem como epgId: e a chave que casa o canal com a fatia de
     ' EPG do agregador (index.json, items[].id).
-    result.groups[group].Push({ name: name, logo: logo, url: url, group: group, id: id, epgId: id, sourceId: "" })
+    item = { name: name, logo: logo, url: url, group: group, id: id, epgId: id, sourceId: "" }
+    if ua <> "" then item.httpUserAgent = ua
+    if ref <> "" then item.httpReferrer = ref
+    result.groups[group].Push(item)
     result.total = result.total + 1
 end sub
 
@@ -277,6 +295,8 @@ function appendChannel(row as Object, entry as Object, favSet as Object, default
     if entry.backdropUrl <> invalid and entry.backdropUrl <> "" then fields.backdropUrl = entry.backdropUrl
     if entry.extText <> invalid and entry.extText <> "" then fields.extText = entry.extText
     if entry.nowText <> invalid and entry.nowText <> "" then fields.nowText = entry.nowText
+    if entry.httpUserAgent <> invalid and entry.httpUserAgent <> "" then fields.httpUserAgent = entry.httpUserAgent
+    if entry.httpReferrer <> invalid and entry.httpReferrer <> "" then fields.httpReferrer = entry.httpReferrer
 
     item = row.CreateChild("ChannelContent")
     item.setFields(fields)

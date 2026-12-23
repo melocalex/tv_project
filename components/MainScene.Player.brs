@@ -57,6 +57,7 @@ sub playCurrent(fresh as Boolean, startAt = -1 as Integer)
     content.title = titleCase(item.title)
     content.url = item.url
     content.streamFormat = item.streamFormat
+    applyStreamHeaders(content, item)
     ' Retomar: a Roku comeca do segundo pedido, sem tocar o inicio antes.
     if startAt > 0 then content.PlayStart = startAt
     if fresh
@@ -88,6 +89,13 @@ end sub
 
 ' Posicao do filme ou episodio tocando agora. Ate 30 s nao conta (era so
 ' uma olhada); passou de 95%, e visto e sai do "Continuar".
+sub applyStreamHeaders(content as Object, item as Object)
+    headers = []
+    if item.httpUserAgent <> invalid and item.httpUserAgent <> "" then headers.Push("User-Agent:" + item.httpUserAgent)
+    if item.httpReferrer <> invalid and item.httpReferrer <> "" then headers.Push("Referer:" + item.httpReferrer)
+    if headers.Count() > 0 then content.HttpHeaders = headers
+end sub
+
 sub saveNowProgress()
     item = m.nowItem
     if item = invalid then return
@@ -594,6 +602,7 @@ sub onPreviewTimer()
     content.title = titleCase(item.title)
     content.url = item.url
     content.streamFormat = item.streamFormat
+    applyStreamHeaders(content, item)
 
     placeVideo("preview")
     m.previewUrl = item.url
