@@ -642,6 +642,10 @@ sub onPlaylistStatus(event as Object)
     }
     if m.task.maxLoadedCategories > 0 then m.maxLoaded = m.task.maxLoadedCategories
     if m.task.maxLoadedItems > 0 then m.maxLoadedItems = m.task.maxLoadedItems
+    if isLowMemoryDevice()
+        if m.maxLoaded > 4 then m.maxLoaded = 4
+        if m.maxLoadedItems > 2000 then m.maxLoadedItems = 2000
+    end if
     m.loadedItems = 0
     if m.task.uiConfig <> invalid then m.config = m.task.uiConfig
     m.epgIndexes = {}
@@ -688,6 +692,20 @@ sub onPlaylistStatus(event as Object)
     end if
     autoStartLastChannel()
 end sub
+
+function isLowMemoryDevice() as Boolean
+    if m.lowMemChecked = true then return m.isLowMem
+    m.lowMemChecked = true
+    m.isLowMem = false
+    memMon = CreateObject("roAppMemoryMonitor")
+    if memMon <> invalid and FindMemberFunction(memMon, "GetChannelMemoryLimit") <> invalid
+        lim = memMon.GetChannelMemoryLimit()
+        if lim <> invalid and lim.channelAvailableMemory <> invalid and lim.channelAvailableMemory > 0 and lim.channelAvailableMemory < 160000
+            m.isLowMem = true
+        end if
+    end if
+    return m.isLowMem
+end function
 
 ' Respeita Ajustes > Acessibilidade > Reproducao automatica do Roku (OS 12.5.5+).
 function isSystemAutoPlayAllowed() as Boolean
