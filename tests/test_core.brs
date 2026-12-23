@@ -171,6 +171,15 @@ sub Main()
     assertEq(chOpt.httpUserAgent, "LibreTV/1.0", "parseM3U http-user-agent")
     assertEq(chOpt.httpReferrer, "https://ref.example/", "parseM3U http-referrer")
 
+    ' 17. Novas chaves I18n ui_* em PT, ES e EN
+    setActiveLang("en")
+    assertEq(loc("ui_guide"), "Guide", "i18n EN ui_guide")
+    assertEq(loc("ui_servers_title"), "SERVERS", "i18n EN ui_servers_title")
+    setActiveLang("es")
+    assertEq(loc("ui_guide"), "Guía", "i18n ES ui_guide")
+    setActiveLang("pt")
+    assertEq(loc("ui_guide"), "Guia", "i18n PT ui_guide")
+
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop
 end sub

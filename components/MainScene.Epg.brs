@@ -82,13 +82,13 @@ sub onEpgTimer()
     end if
     hasGuide = (item.streamId <> invalid and item.streamId <> "") or epgSliceFor(item) <> ""
     if key = "" or not hasGuide
-        m.epgNow.text = "Sem programação para este canal"
+        m.epgNow.text = loc("ui_no_epg")
         return
     end if
     ' O canal esta no lote que saiu ou no que espera a vez (requestNowWindow,
     ' logo acima, ja o pediu): onEpgReply desenha quando chegar.
     m.epgAwaitKey = key
-    m.epgNow.text = "Carregando programação..."
+    m.epgNow.text = loc("ui_epg_loading")
 end sub
 
 ' A chave de cache inclui o servidor para evitar colisoes com servidores combinados.
@@ -142,7 +142,7 @@ end sub
 ' Programa no ar, faixa de horario, progresso, sinopse e os dois proximos.
 sub renderEpg(listings as Object)
     if listings.Count() = 0
-        m.epgNow.text = "Sem programação para este canal"
+        m.epgNow.text = loc("ui_no_epg")
         return
     end if
     now = CreateObject("roDateTime").AsSeconds()
@@ -157,9 +157,9 @@ sub renderEpg(listings as Object)
     end for
 
     if current = invalid
-        m.epgNow.text = "Sem programa no ar agora"
+        m.epgNow.text = loc("ui_no_epg_now")
     else
-        m.epgNow.text = "AGORA   " + current.title
+        m.epgNow.text = loc1("ui_epg_now_prefix", current.title)
         m.epgTime.text = clockOf(current.startAt) + " – " + clockOf(current.endAt)
         m.epgDesc.text = current.description
         span = current.endAt - current.startAt
@@ -362,14 +362,14 @@ sub openGuide()
     if row.subtype() = "CategoryRow" and not row.loaded
         m.guidePending = true
         ensureLoaded(row)
-        m.hintLabel.text = "Carregando os canais do guia..."
+        m.hintLabel.text = loc("ui_guide_loading")
         return
     end if
     m.guidePending = false
 
     grid = CreateObject("roSGNode", "TimeGrid")
     if grid = invalid
-        m.hintLabel.text = "Guia indisponível neste aparelho"
+        m.hintLabel.text = loc("ui_guide_unavail")
         return
     end if
     m.top.signalBeacon("EPGLaunchInitiate")
@@ -422,12 +422,12 @@ sub openGuide()
     title.translation = [64, 32]
     title.font = "font:LargeBoldSystemFont"
     title.color = "0xFFFFFFFF"
-    title.text = "Guia · " + displayCategory(row.title)
+    title.text = loc("ui_guide") + " · " + displayCategory(row.title)
     hint = group.CreateChild("Label")
     hint.translation = [64, 676]
     hint.font = "font:SmallestSystemFont"
     hint.color = "0x8E8E93FF"
-    hint.text = "OK assiste o canal  ·  Esquerda/Direita anda no horário  ·  Voltar sai"
+    hint.text = loc("ui_guide_hint")
     group.appendChild(grid)
     m.top.appendChild(group)
 
@@ -477,7 +477,7 @@ sub fillGuide(first = 0 as Integer, last = -1 as Integer)
         end if
         if cached <> invalid and channel <> invalid and channel.getChildCount() = 0
             program = channel.CreateChild("ContentNode")
-            program.title = "Sem programação"
+            program.title = loc("ui_no_epg_short")
             program.PLAYSTART = m.guideStart
             program.PLAYDURATION = 6 * 3600
         end if

@@ -336,7 +336,7 @@ sub openSearchOptions()
         end for
     end if
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
-    dialog.title = "Busca"
+    dialog.title = loc("ui_search_title")
     dialog.buttons = buttons
     dialog.observeField("buttonSelected", "onSearchOption")
     m.top.dialog = dialog
@@ -408,7 +408,7 @@ end sub
 ' threads e uma lista de milhares de canais ainda filtra sem travar.
 function findChannels(term as String, limit as Integer) as Object
     row = CreateObject("roSGNode", "ContentNode")
-    row.title = "Resultados"
+    row.title = loc("ui_results")
     if m.playlistContent = invalid then return row
 
     for rowIndex = 0 to m.playlistContent.getChildCount() - 1

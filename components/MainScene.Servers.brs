@@ -18,9 +18,9 @@ sub openServers()
     updateSkeleton()
 
     setChromeVisible(true)
-    m.breadcrumb.text = "SERVIDORES"
+    m.breadcrumb.text = loc("ui_servers_title")
     m.countLabel.text = ""
-    m.hintLabel.text = "OK usa só este  ·  * mais opções  ·  Voltar: Ajustes"
+    m.hintLabel.text = loc("ui_servers_hint")
 
     refreshServerList()
     m.serverList.setFocus(true)
@@ -170,7 +170,7 @@ sub refreshServerList()
     if list.Count() > 1
         combine = content.CreateChild("ServerContent")
         combine.action = "combine"
-        combine.title = "Combinar catálogos"
+        combine.title = loc("ui_combine")
         combine.description = "Os canais de todos os servidores numa grade só"
         combine.active = allSourcesEnabled(list)
         if combine.active
@@ -525,7 +525,7 @@ end sub
 
 sub showNotice(text as String)
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
-    dialog.title = "Servidores"
+    dialog.title = loc("ui_servers_dialog")
     dialog.message = [text]
     dialog.buttons = ["OK"]
     dialog.observeField("buttonSelected", "onNoticeClosed")

@@ -21,7 +21,7 @@ sub openMovie(item as Object)
     m.seriesTitle = item.title
     showSeriesInfo({}, -1)
     buildMovieActions()
-    m.hintLabel.text = "OK escolhe  ·  * favorita  ·  Voltar sai"
+    m.hintLabel.text = loc("ui_movie_hint")
     m.movieActions.setFocus(true)
 
     task = CreateObject("roSGNode", "CategoryTask")
@@ -54,10 +54,10 @@ sub buildMovieActions()
 
     entry = progressFor(mediaKey(item.url))
     if entry <> invalid
-        addMovieAction(content, "resume", "Continuar de " + timeOf(entry.position))
-        addMovieAction(content, "restart", "Do começo")
+        addMovieAction(content, "resume", loc1("ui_resume_from", timeOf(entry.position)))
+        addMovieAction(content, "restart", loc("ui_restart"))
     else
-        addMovieAction(content, "play", "Assistir")
+        addMovieAction(content, "play", loc("ui_play"))
     end if
     if item.favorite = true
         addMovieAction(content, "favorite", loc("opt_fav_rem"))
@@ -149,7 +149,7 @@ sub openSeries(item as Object)
 
     m.seriesTask = task
     m.seriesTitle = item.title
-    m.hintLabel.text = "Abrindo " + item.title + "..."
+    m.hintLabel.text = loc1("ui_opening", item.title)
     task.control = "RUN"
 end sub
 
@@ -519,7 +519,7 @@ sub onSeriesStatus(event as Object)
     updateEpisodeInfo()
     startTmdb()
     m.rowList.visible = true
-    m.breadcrumb.text = "SÉRIES  ›  " + UCase(m.seriesTitle)
+    m.breadcrumb.text = loc1("ui_series_crumb", UCase(m.seriesTitle))
     m.rowList.setFocus(true)
     emitSimState()
 end sub

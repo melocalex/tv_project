@@ -165,7 +165,7 @@ sub enterTab()
         m.hintLabel.text = indexStatusText()
     else if m.tabId = "ajustes"
         m.settingsList.setFocus(true)
-        m.hintLabel.text = "OK abre  ·  Voltar: abas"
+        m.hintLabel.text = loc("ui_settings_hint")
     else if m.view = "browse" and m.browseRoot <> invalid
         m.navList.setFocus(true)
         navJumpTo(catNavIndex(m.browseRowIndex))
@@ -191,7 +191,7 @@ sub showHome()
     m.currentItem = 0
     if root.getChildCount() = 0
         m.rowList.visible = false
-        m.statusLabel.text = "Nada assistido ainda" + Chr(10) + "O que você assistir aparece aqui, para continuar de onde parou."
+        m.statusLabel.text = loc("ui_empty_home")
         return
     end if
     applyHomeShape(root)
@@ -868,7 +868,7 @@ function toggleFavoriteOf(item as Dynamic) as Boolean
     nowFavorite = toggleFavorite(entry)
     if m.storeWriteFailed = true
         m.storeWriteFailed = false
-        m.hintLabel.text = "Não coube: a TV guarda 16 KB por app e os favoritos encheram. Tire algum para entrar outro."
+        m.hintLabel.text = loc("ui_fav_full")
     end if
 
     syncFavoriteFlag(favoriteKey(entry), nowFavorite)

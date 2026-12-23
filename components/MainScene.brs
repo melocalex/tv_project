@@ -1247,7 +1247,7 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
             return true
         else if key = "left" and m.rowList.isInFocusChain()
             m.searchKeyboard.setFocus(true)
-            m.hintLabel.text = "Direita vê os resultados  ·  Voltar: abas"
+            m.hintLabel.text = loc("ui_search_right")
             return true
         else if key = "options" and m.rowList.isInFocusChain()
             openSearchOptions()

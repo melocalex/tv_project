@@ -142,7 +142,7 @@ sub askResume(item as Object, entry as Object)
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
     dialog.title = titleCase(item.title)
     dialog.message = ["Parou em " + timeOf(entry.position) + " de " + timeOf(entry.duration) + "."]
-    dialog.buttons = ["Continuar de " + timeOf(entry.position), "Do começo"]
+    dialog.buttons = [loc1("ui_resume_from", timeOf(entry.position)), loc("ui_restart")]
     dialog.observeField("buttonSelected", "onResumeChosen")
     m.resumeEntry = entry
     m.top.dialog = dialog
@@ -295,11 +295,11 @@ sub openPlayerOptions()
         m.optionIds.Push("dim")
     end if
     if audio <> invalid and audio.Count() > 1
-        buttons.Push("Áudio: " + currentAudioName())
+        buttons.Push(loc1("ui_audio_lbl", currentAudioName()))
         m.optionIds.Push("audio")
     end if
     if subtitles <> invalid and subtitles.Count() > 0
-        buttons.Push("Legenda: " + currentSubtitleName())
+        buttons.Push(loc1("ui_cc_lbl", currentSubtitleName()))
         m.optionIds.Push("legenda")
     end if
 
@@ -353,7 +353,7 @@ sub openAudioChoice()
         buttons.Push(label)
     end for
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
-    dialog.title = "Áudio"
+    dialog.title = loc("ui_audio")
     dialog.buttons = buttons
     dialog.observeField("buttonSelected", "onAudioChosen")
     dialog.observeField("wasClosed", "onPlayerDialogClosed")
@@ -364,7 +364,7 @@ sub onAudioChosen(event as Object)
     track = m.video.availableAudioTracks[event.getData()]
     closeDialog()
     m.video.audioTrack = track.Track
-    showOverlay("Áudio: " + trackLabel(track.Language, track.Name, event.getData()), false)
+    showOverlay(loc1("ui_audio_lbl", trackLabel(track.Language, track.Name, event.getData())), false)
 end sub
 
 sub openSubtitleChoice()
@@ -633,7 +633,7 @@ sub zap(delta as Integer)
     ' Um canal so (resultado unico da busca): Cima/Baixo reabria o mesmo
     ' stream, uma reconexao por tecla numa conta de uma tela. Mostra a faixa.
     if count = 1
-        showOverlay("Só este canal aqui  ·  Voltar e escolha outro", false)
+        showOverlay(loc("ui_only_channel"), false)
         return
     end if
 
@@ -686,7 +686,7 @@ sub onVideoState(event as Object)
     end if
 
     if state = "buffering"
-        showOverlay("Carregando...", false)
+        showOverlay(loc("ui_loading_short"), false)
     else if state = "playing"
         m.retries = 0
         ' Em filme e serie, a faixa ensina onde estao audio, legenda e timer.

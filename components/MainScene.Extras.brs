@@ -220,7 +220,7 @@ sub enterRadioDim()
     if item <> invalid
         m.radioDimTitle.text = titleCase(item.title)
     else
-        m.radioDimTitle.text = "Só áudio"
+        m.radioDimTitle.text = loc("ui_audio_only")
     end if
     hideOverlay()
     m.radioDim.visible = true
@@ -256,14 +256,14 @@ end sub
 sub openSleepTimerDialog(fromPlayer as Boolean)
     m.sleepFromPlayer = fromPlayer
     m.sleepChoices = [0, 15, 30, 60, 90]
-    labels = ["Desligar temporizador", "15 minutos", "30 minutos", "60 minutos", "90 minutos"]
+    labels = [loc("ui_sleep_off_btn"), "15 min", "30 min", "60 min", "90 min"]
     for idx = 0 to m.sleepChoices.Count() - 1
         if m.sleepMinutes = m.sleepChoices[idx] and (idx > 0 or m.sleepMinutes = 0)
             labels[idx] = "• " + labels[idx]
         end if
     end for
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
-    dialog.title = "Temporizador"
+    dialog.title = loc("ui_sleep_title")
     dialog.message = ["Para a reprodução automaticamente após o tempo escolhido."]
     dialog.buttons = labels
     dialog.observeField("buttonSelected", "onSleepTimerChosen")

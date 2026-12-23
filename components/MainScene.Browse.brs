@@ -318,7 +318,7 @@ sub enterBrowse()
         m.vodPreviewTimer.control = "stop"
         m.browseBar.visible = false
         m.breadcrumb.text = ""
-        m.statusLabel.text = "Nenhuma categoria de rádio ou música nesta lista."
+        m.statusLabel.text = loc("ui_no_music")
         return
     end if
     applyBrowseViewMode()
@@ -389,7 +389,7 @@ sub showCategoryNav()
     if activeSectionKey() = "canais" and m.navFilter = ""
         guide = content.CreateChild("ContentNode")
         guide.id = "guia"
-        guide.title = "Guia"
+        guide.title = loc("ui_guide")
         guide.HDPOSTERURL = "pkg:/images/icon_guia.png"
         m.navHead = 1
         m.navInitials.Push("")
@@ -480,7 +480,7 @@ sub showCategoryNav()
     if adult <> invalid and adult.Count() > 0 and m.navFilter = ""
         entry = content.CreateChild("ContentNode")
         entry.id = "adult:toggle"
-        if m.adultUnlocked then entry.title = "Bloquear adultos +18" else entry.title = "Adultos +18 (bloqueado)"
+        if m.adultUnlocked then entry.title = loc("ui_adult_lock") else entry.title = loc("ui_adult_locked")
     end if
 
     m.navLast = -1
@@ -647,7 +647,7 @@ sub updateCount()
             first = m.viewTopRow * columns + 1
             last = first + rows * columns - 1
             if last > total then last = total
-            m.countLabel.text = "Mostrando " + first.ToStr() + "–" + last.ToStr() + " de " + total.ToStr()
+            m.countLabel.text = loc2("ui_showing", first.ToStr(), last.ToStr()).Replace("%3", total.ToStr())
             emitSimState()
             return
         end if
@@ -657,7 +657,7 @@ sub updateCount()
             index = navPosition() - m.navHead
             count = m.navOrder.Count()
             if index >= 0 and index < count
-                m.countLabel.text = "Categoria " + (index + 1).ToStr() + " de " + count.ToStr()
+                m.countLabel.text = loc2("ui_cat_of", (index + 1).ToStr(), count.ToStr())
                 emitSimState()
                 return
             end if
@@ -891,8 +891,8 @@ sub openLetterPicker(target as String)
     m.letterPresent = present
     m.letterGrid.content = letters
     m.letterGrid.jumpToItem = first
-    m.letterTitle.text = "Ir para a letra"
-    if target = "list" then m.letterTitle.text = "Títulos pela letra"
+    m.letterTitle.text = loc("cat_letter")
+    if target = "list" then m.letterTitle.text = loc("cat_title_letter")
     m.letterPanel.visible = true
     m.letterGrid.setFocus(true)
 end sub
@@ -1264,7 +1264,7 @@ sub moveCategory(rowIndex as Integer, delta as Integer)
     saveCategoryOrder(section, ordered)
     if m.storeWriteFailed = true
         m.storeWriteFailed = false
-        m.hintLabel.text = "Não coube: a TV guarda 16 KB por app."
+        m.hintLabel.text = loc("ui_reg_full")
     end if
     showCategoryNav()
     navJumpTo(catNavIndex(rowIndex))
