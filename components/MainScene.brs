@@ -685,9 +685,17 @@ sub onPlaylistStatus(event as Object)
     autoStartLastChannel()
 end sub
 
+' Respeita Ajustes > Acessibilidade > Reproducao automatica do Roku (OS 12.5.5+).
+function isSystemAutoPlayAllowed() as Boolean
+    if m.deviceInfo = invalid then return true
+    if FindMemberFunction(m.deviceInfo, "isAutoPlayEnabled") = invalid then return true
+    return m.deviceInfo.isAutoPlayEnabled()
+end function
+
 sub autoStartLastChannel()
     if m.autoStarted = true then return
     m.autoStarted = true
+    if not isSystemAutoPlayAllowed() then return
     args = m.top.launchArgs
     if args <> invalid and args.view <> invalid and args.view <> "" then return
     if not openLastChannelEnabled() then return
