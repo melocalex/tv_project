@@ -795,20 +795,17 @@ function renderQrPng(text, scale = 6, border = 4) {
   const grid = encodeQrMatrix(text);
   const n = grid.length;
   const imgSize = (n + border * 2) * scale;
-  const rowBytes = Math.ceil(imgSize / 8);
-  const raw = new Uint8Array(imgSize * (1 + rowBytes));
-
-  // 1-bit grayscale PNG: 0=black, 1=white (filter byte 0 per row).
+  // 8-bit grayscale PNG (1 byte/pixel, filter=0) so every decoder (Roku OS,
+  // brs-scenegraph, Safari, Chrome) renders exact crisp squares with zero stride skew.
+  const raw = new Uint8Array(imgSize * (1 + imgSize));
   for (let py = 0; py < imgSize; py++) {
-    const rowStart = py * (1 + rowBytes);
+    const rowStart = py * (1 + imgSize);
     raw[rowStart] = 0;
     const gy = Math.floor(py / scale) - border;
     for (let px = 0; px < imgSize; px++) {
       const gx = Math.floor(px / scale) - border;
       const dark = gx >= 0 && gy >= 0 && gx < n && gy < n && grid[gy][gx] === 2;
-      if (!dark) {
-        raw[rowStart + 1 + (px >>> 3)] |= 0x80 >>> (px & 7);
-      }
+      raw[rowStart + 1 + px] = dark ? 0x00 : 0xff;
     }
   }
 
@@ -816,8 +813,8 @@ function renderQrPng(text, scale = 6, border = 4) {
   const dv = new DataView(ihdr.buffer);
   dv.setUint32(0, imgSize, false);
   dv.setUint32(4, imgSize, false);
-  ihdr[8] = 1; // bit depth 1
-  ihdr[9] = 0; // grayscale
+  ihdr[8] = 8; // bit depth 8 (grayscale, universally supported)
+  ihdr[9] = 0; // color type 0 (grayscale)
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
@@ -907,6 +904,8 @@ const HTML_PAGE = `<!doctype html>
       border: 1px solid var(--border);
       border-radius: 10px;
     }
+    .topbar .brand { visibility: hidden; }
+    .topbar { justify-content: flex-end; margin-bottom: 6px; }
     .aside-title { font-size: 15px; font-weight: 600; margin: 0 0 10px; color: var(--text); }
     .steps { list-style: none; padding: 0; margin: 0 0 18px; display: flex; flex-direction: column; gap: 12px; }
     .steps li { display: flex; gap: 10px; font-size: 13px; color: var(--muted); }
@@ -1502,7 +1501,7 @@ const T = {
     sendAnother: "Enviar outra lista",
     copyLink: "Copiar link com este código",
     remoteCode: "Código da TV",
-    searchPh: "Buscar filme, série ou canal na TV...",
+    searchPh: "Buscar filmes ou canais...",
     searchBtn: "Buscar",
     searching: "Buscando na TV...",
     noResults: "Nenhum título encontrado na TV.",
@@ -1572,7 +1571,7 @@ const T = {
     sendAnother: "Enviar otra lista",
     copyLink: "Copiar enlace con este código",
     remoteCode: "Código de la TV",
-    searchPh: "Buscar película, serie o canal en la TV...",
+    searchPh: "Buscar películas o canales...",
     searchBtn: "Buscar",
     searching: "Buscando en la TV...",
     noResults: "No se encontraron títulos en la TV.",
@@ -1642,7 +1641,7 @@ const T = {
     sendAnother: "Send another playlist",
     copyLink: "Copy link with this code",
     remoteCode: "TV Code",
-    searchPh: "Search movies, series, or channels on TV...",
+    searchPh: "Search movies or channels...",
     searchBtn: "Search",
     searching: "Searching on TV...",
     noResults: "No matching titles found on TV.",
