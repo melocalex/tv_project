@@ -191,6 +191,8 @@ sub showSeriesInfo(meta as Dynamic, seasonCount as Integer)
     if cast <> "" then people.Push("Com " + cast)
     director = valueOrEmpty(meta.director)
     if director <> "" then people.Push("Direção " + director)
+    trailer = valueOrEmpty(meta.trailer)
+    if trailer <> "" then people.Push(loc("vod_trailer"))
     m.seriesCast.text = joinParts(people, "  ·  ")
     m.seriesInfo.visible = true
 
