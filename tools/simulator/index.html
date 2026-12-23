@@ -329,94 +329,26 @@ function hitTest(rx, ry) {
   return null;
 }
 
+function sendPtr(payload) {
+  if (!brsReady || typeof brs === 'undefined') return false;
+  if (typeof brs.sendInput !== 'function') return false;
+  keyPill.textContent = 'ptr: ' + payload.ptr + (payload.id ? ':' + payload.id : payload.target ? ':' + payload.target : '');
+  brs.sendInput(payload);
+  return true;
+}
+
 function executeHit(hit) {
   if (!hit) return;
-  const steps = [];
-  if (hit.type === 'intro') { driveKeys(['select']); return; }
-  if (hit.type === 'back') { driveKeys(['back']); return; }
-  if (hit.type === 'ok') { driveKeys(['select']); return; }
-
-  if (hit.type === 'tab') {
-    const curTabIdx = sim.f === 'tabs' ? sim.ti : Math.max(0, TAB_IDS.indexOf(sim.t));
-    if (sim.f !== 'tabs') {
-      if (sim.v === 'servers') steps.push({ k: 'back', w: 160 });
-      if (sim.v === 'series' || sim.v === 'movie') steps.push({ k: 'back', w: 160 });
-      steps.push({ k: 'back', w: 160 });
-    }
-    const delta = hit.idx - curTabIdx;
-    for (let i = 0; i < Math.abs(delta); i++) steps.push({ k: delta > 0 ? 'right' : 'left', w: 120 });
-    steps.push({ k: 'select', w: 120 });
-    driveKeys(steps);
-    return;
-  }
-
-  if (hit.type === 'welcome') {
-    const delta = hit.row - sim.wi;
-    for (let i = 0; i < Math.abs(delta); i++) steps.push({ k: delta > 0 ? 'down' : 'up', w: 45 });
-    steps.push('select');
-    driveKeys(steps);
-    return;
-  }
-  if (hit.type === 'setting') {
-    if (sim.f === 'tabs') steps.push({ k: 'down', w: 80 });
-    const delta = (sim.st + hit.row) - sim.si;
-    for (let i = 0; i < Math.abs(delta); i++) steps.push({ k: delta > 0 ? 'down' : 'up', w: 45 });
-    steps.push('select');
-    driveKeys(steps);
-    return;
-  }
-  if (hit.type === 'server') {
-    const delta = hit.row - sim.sr;
-    for (let i = 0; i < Math.abs(delta); i++) steps.push({ k: delta > 0 ? 'down' : 'up', w: 45 });
-    steps.push('select');
-    driveKeys(steps);
-    return;
-  }
-  if (hit.type === 'nav') {
-    if (sim.f === 'tabs') {
-      steps.push({ k: 'down', w: 80 });
-    } else if (sim.f === 'list') {
-      const col = sim.k === 'canais' ? 0 : (sim.ci % 5);
-      for (let c = 0; c < col; c++) steps.push({ k: 'left', w: 40 });
-      steps.push({ k: 'left', w: 70 });
-    }
-    const delta = (sim.nt + hit.row) - sim.ni;
-    for (let i = 0; i < Math.abs(delta); i++) steps.push({ k: delta > 0 ? 'down' : 'up', w: 45 });
-    steps.push('select');
-    driveKeys(steps);
-    return;
-  }
-  if (hit.type === 'channel') {
-    if (sim.f === 'tabs') {
-      steps.push({ k: 'down', w: 70 });
-      steps.push({ k: 'right', w: 70 });
-    } else if (sim.f === 'nav') {
-      steps.push({ k: 'right', w: 70 });
-    }
-    const delta = (sim.ct + hit.row) - sim.ci;
-    for (let i = 0; i < Math.abs(delta); i++) steps.push({ k: delta > 0 ? 'down' : 'up', w: 45 });
-    steps.push('select');
-    driveKeys(steps);
-    return;
-  }
-  if (hit.type === 'poster') {
-    if (sim.f === 'tabs') {
-      steps.push({ k: 'down', w: 70 });
-      steps.push({ k: 'right', w: 70 });
-    } else if (sim.f === 'nav') {
-      steps.push({ k: 'right', w: 70 });
-    }
-    const curRow = Math.floor(sim.ci / 5);
-    const curCol = sim.ci % 5;
-    const targetRow = sim.ct + hit.row;
-    const targetCol = hit.col;
-    const dr = targetRow - curRow;
-    const dc = targetCol - curCol;
-    for (let i = 0; i < Math.abs(dr); i++) steps.push({ k: dr > 0 ? 'down' : 'up', w: 45 });
-    for (let i = 0; i < Math.abs(dc); i++) steps.push({ k: dc > 0 ? 'right' : 'left', w: 45 });
-    steps.push('select');
-    driveKeys(steps);
-  }
+  if (hit.type === 'intro') { sendPtr({ ptr: 'tab', id: sim.t || 'canais' }); return; }
+  if (hit.type === 'back') { sendPtr({ ptr: 'back' }); return; }
+  if (hit.type === 'ok') { sendPtr({ ptr: 'watch' }); return; }
+  if (hit.type === 'tab') { sendPtr({ ptr: 'tab', id: TAB_IDS[hit.idx] }); return; }
+  if (hit.type === 'welcome') { sendPtr({ ptr: 'welcome', index: String(hit.row) }); return; }
+  if (hit.type === 'setting') { sendPtr({ ptr: 'setting', index: String(sim.st + hit.row) }); return; }
+  if (hit.type === 'server') { sendPtr({ ptr: 'server', index: String(hit.row) }); return; }
+  if (hit.type === 'nav') { sendPtr({ ptr: 'nav', index: String(sim.nt + hit.row) }); return; }
+  if (hit.type === 'channel') { sendPtr({ ptr: 'list', index: String(sim.ct + hit.row) }); return; }
+  if (hit.type === 'poster') { sendPtr({ ptr: 'list', index: String((sim.ct + hit.row) * 5 + hit.col) }); return; }
 }
 
 function renderZones() {
@@ -532,72 +464,43 @@ stage.addEventListener('contextmenu', function (e) {
   tapKey('back');
   showRipple(e.clientX, e.clientY, '← back');
 });
-// Smart cursor-aware scrolling: focuses the panel under the mouse (categories,
-// channels/posters, settings, or tab bar) before sending the scroll step.
+// True pointer scrolling via roInputEvent (zero [control] remote commands!).
 let lastWheel = 0;
 stage.addEventListener('wheel', function (e) {
   e.preventDefault();
   const now = Date.now();
-  if (now - lastWheel < 145 || queueTimer) return;
+  if (now - lastWheel < 65) return;
   lastWheel = now;
 
   const r = stage.getBoundingClientRect();
   const rx = ((e.clientX - r.left) / r.width) * 1280;
   const ry = ((e.clientY - r.top) / r.height) * 720;
-  const horiz = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
-  const delta = horiz ? (e.deltaX || e.deltaY) : e.deltaY;
-  if (Math.abs(delta) < 1) return;
-  const dirKey = horiz ? (delta > 0 ? 'right' : 'left') : (delta > 0 ? 'down' : 'up');
+  const raw = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+  if (Math.abs(raw) < 1) return;
+  const step = raw > 0 ? '1' : '-1';
   const hit = hitTest(rx, ry);
 
   if (hit && hit.type === 'tab') {
-    const tk = delta > 0 ? 'right' : 'left';
-    if (sim.f !== 'tabs') driveKeys([{ k: 'back', w: 140 }, tk]);
-    else tapKey(tk);
+    sendPtr({ ptr: 'scroll', target: 'tab', delta: step });
     return;
   }
-
   if (hit && hit.type === 'nav' && sim.v === 'browse') {
-    if (sim.f === 'tabs') {
-      driveKeys([{ k: 'down', w: 130 }, dirKey]);
-      return;
-    }
-    if (sim.f === 'list') {
-      const steps = [];
-      const col = sim.k === 'canais' ? 0 : (sim.ci % 5);
-      for (let c = 0; c < col; c++) steps.push({ k: 'left', w: 115 });
-      steps.push({ k: 'left', w: 130 });
-      steps.push(dirKey);
-      driveKeys(steps);
-      return;
-    }
-    tapKey(dirKey);
+    sendPtr({ ptr: 'scroll', target: 'nav', delta: step });
     return;
   }
-
   if (hit && (hit.type === 'channel' || hit.type === 'poster') && sim.v === 'browse') {
-    if (sim.f === 'tabs') {
-      driveKeys([{ k: 'down', w: 130 }, { k: 'right', w: 130 }, dirKey]);
-      return;
-    }
-    if (sim.f === 'nav') {
-      driveKeys([{ k: 'right', w: 130 }, dirKey]);
-      return;
-    }
-    tapKey(dirKey);
+    sendPtr({ ptr: 'scroll', target: 'list', delta: step });
     return;
   }
-
   if (hit && hit.type === 'setting' && sim.v === 'settings') {
-    if (sim.f === 'tabs') {
-      driveKeys([{ k: 'down', w: 130 }, dirKey]);
-      return;
-    }
-    tapKey(dirKey);
+    sendPtr({ ptr: 'scroll', target: 'settings', delta: step });
     return;
   }
-
-  tapKey(dirKey);
+  if (sim.v === 'browse') {
+    sendPtr({ ptr: 'scroll', target: rx < 260 ? 'nav' : 'list', delta: step });
+  } else if (sim.v === 'settings') {
+    sendPtr({ ptr: 'scroll', target: 'settings', delta: step });
+  }
 }, { passive: false });
 
 (async function () {

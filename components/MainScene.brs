@@ -682,7 +682,205 @@ end sub
 
 sub onInputArgs(event as Object)
     args = event.getData()
-    if args <> invalid then handleDeepLink(args)
+    if args = invalid then return
+    if args.ptr <> invalid and args.ptr <> ""
+        handlePointerInput(args)
+        return
+    end if
+    handleDeepLink(args)
+end sub
+
+' Entrada direta de ponteiro/mouse via roInputEvent (usada pelo simulador;
+' hardware Roku real so envia teclas de controle remoto).
+sub handlePointerInput(args as Object)
+    cmd = args.ptr
+    if m.introOverlay <> invalid and m.introOverlay.visible
+        finishIntroSplash()
+        return
+    end if
+
+    if cmd = "back"
+        if m.aboutPanel.visible
+            closeAboutPanel()
+        else if m.pairPanel.visible
+            closePhonePairing()
+        else if m.letterPanel.visible
+            closeLetterPicker()
+        else if m.typePanel.visible
+            closeTypePanel()
+        else
+            goHome()
+        end if
+        emitSimState()
+        return
+    end if
+
+    if cmd = "tab"
+        tabId = valueOrEmpty(args.id)
+        if tabId = "inicio" or tabId = "canais" or tabId = "filmes" or tabId = "series" or tabId = "musica" or tabId = "buscar" or tabId = "ajustes"
+            if m.aboutPanel.visible then closeAboutPanel()
+            if m.pairPanel.visible then closePhonePairing()
+            if m.view = "servers" then closeServers()
+            selectTab(tabId)
+            enterTab()
+            emitSimState()
+        end if
+        return
+    end if
+
+    if cmd = "welcome"
+        if not m.welcomePanel.visible or m.welcomeList.content = invalid then return
+        idx = valueOrEmpty(args.index).ToInt()
+        if idx >= 0 and idx < m.welcomeList.content.getChildCount()
+            m.welcomeList.jumpToItem = idx
+            m.welcomeList.setFocus(true)
+            activateWelcomeIndex(idx)
+        end if
+        emitSimState()
+        return
+    end if
+
+    if cmd = "setting"
+        if m.view <> "settings" or m.settingsList.content = invalid then return
+        idx = valueOrEmpty(args.index).ToInt()
+        if idx >= 0 and idx < m.settingsList.content.getChildCount()
+            m.settingsList.jumpToItem = idx
+            m.settingsList.setFocus(true)
+            activateSettingIndex(idx)
+        end if
+        emitSimState()
+        return
+    end if
+
+    if cmd = "server"
+        if m.view <> "servers" or m.serverList.content = invalid then return
+        idx = valueOrEmpty(args.index).ToInt()
+        if idx >= 0 and idx < m.serverList.content.getChildCount()
+            m.serverList.jumpToItem = idx
+            m.serverList.setFocus(true)
+            activateServerIndex(idx)
+        end if
+        emitSimState()
+        return
+    end if
+
+    if cmd = "nav"
+        if m.view <> "browse" or m.navList.content = invalid then return
+        idx = valueOrEmpty(args.index).ToInt()
+        if idx >= 0 and idx < m.navList.content.getChildCount()
+            navJumpTo(idx)
+            m.navList.setFocus(true)
+            action = m.navList.content.getChild(idx).id
+            if action = "guia"
+                openGuide()
+            else if action = "adult:toggle"
+                toggleAdult()
+            else if action.Left(4) = "cat:"
+                openCategory(action.Mid(4).ToInt())
+                updateCount()
+            end if
+        end if
+        emitSimState()
+        return
+    end if
+
+    if cmd = "list"
+        if m.view <> "browse" then return
+        list = activeBrowseList()
+        if list = invalid or list.content = invalid then return
+        idx = valueOrEmpty(args.index).ToInt()
+        if idx >= 0 and idx < list.content.getChildCount()
+            m.currentItem = idx
+            list.jumpToItem = idx
+            list.setFocus(true)
+            updateCount()
+            updatePreview()
+            activateCurrent()
+        end if
+        emitSimState()
+        return
+    end if
+
+    if cmd = "watch"
+        if m.view = "browse" and m.browseKind = "canais" then activateCurrent()
+        emitSimState()
+        return
+    end if
+
+    if cmd = "scroll"
+        target = valueOrEmpty(args.target)
+        delta = valueOrEmpty(args.delta).ToInt()
+        if delta = 0 then return
+        if target = "nav" and m.view = "browse" and m.navList.content <> invalid
+            count = m.navList.content.getChildCount()
+            if count <= 0 then return
+            if m.simNavTop = invalid then m.simNavTop = 0
+            vis = 10
+            newTop = m.simNavTop + delta
+            if newTop < 0 then newTop = 0
+            if count > vis and newTop > count - vis then newTop = count - vis
+            if count <= vis then newTop = 0
+            if newTop <> m.simNavTop
+                m.simNavTop = newTop
+                ' Move the scroll window without yanking focus away from the list.
+                edge = newTop
+                if delta > 0 then edge = newTop + vis - 1
+                if edge >= count then edge = count - 1
+                m.navClock.Mark()
+                m.navLast = edge
+                m.navList.jumpToItem = edge
+                emitSimState()
+            end if
+        else if target = "list" and m.view = "browse"
+            list = activeBrowseList()
+            if list = invalid or list.content = invalid then return
+            count = list.content.getChildCount()
+            if count <= 0 then return
+            cols = 1
+            if list.subtype() = "MarkupGrid" then cols = list.numColumns
+            rows = list.numRows
+            totalRows = Int((count + cols - 1) / cols)
+            newTop = m.viewTopRow + delta
+            if newTop < 0 then newTop = 0
+            if totalRows > rows and newTop > totalRows - rows then newTop = totalRows - rows
+            if totalRows <= rows then newTop = 0
+            if newTop <> m.viewTopRow
+                m.viewTopRow = newTop
+                edgeRow = newTop
+                if delta > 0 then edgeRow = newTop + rows - 1
+                edgeIdx = edgeRow * cols
+                if edgeIdx >= count then edgeIdx = count - 1
+                m.currentItem = edgeIdx
+                list.jumpToItem = edgeIdx
+                emitSimState()
+            end if
+        else if target = "settings" and m.view = "settings" and m.settingsList.content <> invalid
+            count = m.settingsList.content.getChildCount()
+            if count <= 0 then return
+            if m.simSetTop = invalid then m.simSetTop = 0
+            vis = 7
+            newTop = m.simSetTop + delta
+            if newTop < 0 then newTop = 0
+            if count > vis and newTop > count - vis then newTop = count - vis
+            if count <= vis then newTop = 0
+            if newTop <> m.simSetTop
+                m.simSetTop = newTop
+                edge = newTop
+                if delta > 0 then edge = newTop + vis - 1
+                if edge >= count then edge = count - 1
+                m.settingsList.jumpToItem = edge
+                emitSimState()
+            end if
+        else if target = "tab"
+            curIdx = tabIndexOf(m.tabId)
+            nextIdx = curIdx + delta
+            entries = tabEntries()
+            if nextIdx >= 0 and nextIdx < entries.Count()
+                selectTab(entries[nextIdx].id)
+                emitSimState()
+            end if
+        end if
+    end if
 end sub
 
 sub handleDeepLink(args as Object)
@@ -1102,7 +1300,10 @@ sub onWelcomeFocused()
 end sub
 
 sub onSettingSelected(event as Object)
-    idx = event.getData()
+    activateSettingIndex(event.getData())
+end sub
+
+sub activateSettingIndex(idx as Integer)
     item = m.settingsList.content.getChild(idx)
     if item = invalid then return
     action = item.id
@@ -2374,7 +2575,11 @@ sub onAccountStatus(event as Object)
 end sub
 
 sub onServerSelected(event as Object)
-    item = m.serverList.content.getChild(event.getData())
+    activateServerIndex(event.getData())
+end sub
+
+sub activateServerIndex(idx as Integer)
+    item = m.serverList.content.getChild(idx)
     if item = invalid then return
 
     if item.action = "pair"
@@ -6111,7 +6316,11 @@ sub onWelcomeBlinkTimer()
 end sub
 
 sub onWelcomeSelected(event as Object)
-    item = m.welcomeList.content.getChild(event.getData())
+    activateWelcomeIndex(event.getData())
+end sub
+
+sub activateWelcomeIndex(idx as Integer)
+    item = m.welcomeList.content.getChild(idx)
     if item = invalid then return
     action = item.id
     if action = "pair"
