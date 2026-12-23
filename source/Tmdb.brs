@@ -73,12 +73,12 @@ function tmdbSeason(id as String, number as String, language as String, headers 
     parsed = tmdbGet("https://api.themoviedb.org/3/tv/" + id + "/season/" + number + "?language=" + language, headers, config)
     if parsed = invalid or parsed.episodes = invalid then return episodes
 
-    generic = CreateObject("roRegex", "^(Episódio|Episodio|Episode)\s+\d+$", "i")
+    if m.tmdbGenericRe = invalid then m.tmdbGenericRe = CreateObject("roRegex", "^(Episódio|Episodio|Episode)\s+\d+$", "i")
     for each episode in parsed.episodes
         if episode.episode_number <> invalid
             name = valueOrBlank(episode.name)
             ' "Episódio 4" e o que o TMDB poe quando nao ha nome traduzido.
-            if generic.IsMatch(name) then name = ""
+            if m.tmdbGenericRe.IsMatch(name) then name = ""
             still = ""
             if episode.still_path <> invalid and episode.still_path <> "" then still = "https://image.tmdb.org/t/p/w300" + episode.still_path
             runtime = 0
@@ -186,15 +186,20 @@ end function
 
 ' "A Escuta (2002) [L]" vira "A Escuta": marcas do provedor atrapalham a busca.
 function tmdbCleanName(name as String) as String
-    clean = CreateObject("roRegex", "\[[^\]]*\]|\(\d{4}\)", "").ReplaceAll(name, "")
+    if m.tmdbClean1Re = invalid
+        m.tmdbClean1Re = CreateObject("roRegex", "\[[^\]]*\]|\(\d{4}\)", "")
+        m.tmdbClean2Re = CreateObject("roRegex", "\s+-\s+(dublado|legendado|nacional)$|\s+(4k|fhd|hd|uhd)$", "i")
+    end if
+    clean = m.tmdbClean1Re.ReplaceAll(name, "")
     ' "Filme - Dublado", "Filme 4K": sufixo de versao tambem atrapalha.
-    clean = CreateObject("roRegex", "\s+-\s+(dublado|legendado|nacional)$|\s+(4k|fhd|hd|uhd)$", "i").ReplaceAll(clean.Trim(), "")
+    clean = m.tmdbClean2Re.ReplaceAll(clean.Trim(), "")
     return clean.Trim()
 end function
 
 function tmdbPosterFile(cover as String) as String
     if cover.Instr("image.tmdb.org") < 0 then return ""
-    match = CreateObject("roRegex", "/([A-Za-z0-9]+\.(jpg|png))$", "").Match(cover)
+    if m.tmdbPosterRe = invalid then m.tmdbPosterRe = CreateObject("roRegex", "/([A-Za-z0-9]+\.(jpg|png))$", "")
+    match = m.tmdbPosterRe.Match(cover)
     if match.Count() > 1 then return match[1]
     return ""
 end function

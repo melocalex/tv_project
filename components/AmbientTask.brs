@@ -158,7 +158,8 @@ end function
 ' e degrade, justo o que mais aparece em paisagem.
 function photoSource(choice as Object) as String
     url = valueText(choice.url)
-    match = CreateObject("roRegex", "^https://upload\.wikimedia\.org/wikipedia/commons/(\w)/(\w\w)/([^/]+\.(jpe?g|png))$", "i").Match(url)
+    if m.wikimediaRe = invalid then m.wikimediaRe = CreateObject("roRegex", "^https://upload\.wikimedia\.org/wikipedia/commons/(\w)/(\w\w)/([^/]+\.(jpe?g|png))$", "i")
+    match = m.wikimediaRe.Match(url)
     if match.Count() < 4 then return ""
     width = 0
     if choice.width <> invalid then width = choice.width
@@ -272,7 +273,8 @@ function creditOf(choice as Object) as String
     names = { cc0: "CC0", pdm: "Domínio público", by: "CC BY" }
     label = names[license]
     if label = invalid then label = UCase(license)
-    creator = CreateObject("roRegex", "<[^>]*>", "").ReplaceAll(valueText(choice.creator), "").Trim()
+    if m.htmlTagRe = invalid then m.htmlTagRe = CreateObject("roRegex", "<[^>]*>", "")
+    creator = m.htmlTagRe.ReplaceAll(valueText(choice.creator), "").Trim()
     if creator <> "" then return "Foto: " + creator + "  ·  " + label + "  ·  Wikimedia Commons"
     return label + "  ·  Wikimedia Commons"
 end function

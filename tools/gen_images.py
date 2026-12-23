@@ -583,9 +583,8 @@ TARGETS = {
     "mm_icon_focus_sd.png": (214, 144, focus_icon),
     "mm_icon_side_hd.png": (108, 69, side_icon),
     "mm_icon_side_sd.png": (80, 46, side_icon),
-    "splash_fhd.png": (1920, 1080, splash),
-    "splash_hd.png": (1280, 720, splash),
-    "splash_sd.png": (720, 480, splash),
+    # splash_*.jpg and intro_aurora.jpg are rendered by tools/render_brand.swift
+    # (opaque JPEGs keep the package ~10x smaller than raw RGBA PNGs).
     "placeholder_logo.png": (174, 66, placeholder_logo),
     "star.png": (28, 28, star),
 }
@@ -597,7 +596,6 @@ def main():
     brand_files = {
         "mm_icon_focus_fhd.png", "mm_icon_focus_hd.png", "mm_icon_focus_sd.png",
         "mm_icon_side_hd.png", "mm_icon_side_sd.png",
-        "splash_fhd.png", "splash_hd.png", "splash_sd.png",
     }
     for name, (w, h, build) in TARGETS.items():
         path = os.path.join(out_dir, name)

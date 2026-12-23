@@ -13,15 +13,21 @@ function detectSystemLang() as String
 end function
 
 function activeLang() as String
+    if m.i18nLang <> invalid and m.i18nLang <> "" then return m.i18nLang
     saved = storeRead("pref-lang")
-    if saved = "pt" or saved = "es" or saved = "en" then return saved
-    return detectSystemLang()
+    if saved = "pt" or saved = "es" or saved = "en"
+        m.i18nLang = saved
+        return saved
+    end if
+    detected = detectSystemLang()
+    m.i18nLang = detected
+    return detected
 end function
 
 sub setActiveLang(code as String)
     if code = "pt" or code = "es" or code = "en"
         storeWrite("pref-lang", code)
-        m.i18nLang = ""
+        m.i18nLang = code
         m.i18nMap = invalid
     end if
 end sub
@@ -85,6 +91,8 @@ function i18nPt() as Object
         set_memory: "Memória do aparelho: %1 / 16 KB",
         set_servers: "Listas e Servidores",
         set_servers_d: "Adicionar, trocar ou remover listas M3U e Xtream",
+        set_lighteye: "LightEye (TV Pública + Guia)",
+        set_lighteye_d: "Canais públicos medidos (iptv-org) com EPG de 24 h",
         set_reload: "Recarregar lista",
         set_reload_d: "Atualiza os canais e o catálogo direto do servidor",
         set_guide: "Guia de programação",
@@ -133,8 +141,20 @@ function i18nPt() as Object
         welcome_pair: "Parear pelo Celular (código)",
         welcome_pair_d: "Cole sua lista M3U ou Xtream pelo celular, sem digitar no controle",
         welcome_demo: "Testar com vídeo público",
+        welcome_lighteye: "Carregar LightEye (TV Pública + EPG)",
+        welcome_lighteye_d: "Canais públicos validados diariamente (iptv-org) com guia",
         welcome_lang: "Idioma: Português (BR)",
         welcome_about: "Sobre o LibreTV",
+
+        le_title: "LightEye — TV Pública Gratuita",
+        le_msg: "Listas públicas medidas diariamente (iptv-org) com EPG de 24 h. Recortes menores abrem bem mais rápido na TV Roku.",
+        le_br: "Brasil (98 KB · rápido)",
+        le_pt: "Áudio em Português (118 KB · rápido)",
+        le_movies: "Filmes (177 KB)",
+        le_series: "Séries (118 KB)",
+        le_sports: "Esportes (119 KB)",
+        le_full: "Catálogo completo (~2,6 MB · 7,9 mil canais)",
+        le_cancel: "Cancelar",
 
         pair_title: "Parear pelo Celular",
         pair_step: "1. Abra no celular: %1" + Chr(10) + "2. Digite este código e cole sua lista M3U ou Xtream:",
@@ -195,6 +215,8 @@ function i18nEs() as Object
         set_memory: "Memoria del dispositivo: %1 / 16 KB",
         set_servers: "Listas y Servidores",
         set_servers_d: "Agregar, cambiar o eliminar listas M3U y Xtream",
+        set_lighteye: "LightEye (TV Pública + Guía)",
+        set_lighteye_d: "Canales públicos medidos (iptv-org) con EPG de 24 h",
         set_reload: "Recargar lista",
         set_reload_d: "Actualiza canales y catálogo desde el servidor",
         set_guide: "Guía de programación",
@@ -243,8 +265,20 @@ function i18nEs() as Object
         welcome_pair: "Vincular con Celular (código)",
         welcome_pair_d: "Pega tu lista M3U o Xtream desde el celular, sin escribir con el control",
         welcome_demo: "Probar con video público",
+        welcome_lighteye: "Cargar LightEye (TV Pública + EPG)",
+        welcome_lighteye_d: "Canales públicos validados a diario (iptv-org) con guía",
         welcome_lang: "Idioma: Español",
         welcome_about: "Acerca de LibreTV",
+
+        le_title: "LightEye — TV Pública Gratis",
+        le_msg: "Listas públicas medidas a diario (iptv-org) con EPG de 24 h. Los recortes pequeños abren mucho más rápido en Roku.",
+        le_br: "Brasil (98 KB · rápido)",
+        le_pt: "Audio en Portugués (118 KB · rápido)",
+        le_movies: "Películas (177 KB)",
+        le_series: "Series (118 KB)",
+        le_sports: "Deportes (119 KB)",
+        le_full: "Catálogo completo (~2,6 MB · 7,9 mil canales)",
+        le_cancel: "Cancelar",
 
         pair_title: "Vincular con Celular",
         pair_step: "1. Abre en tu celular: %1" + Chr(10) + "2. Ingresa este código y pega tu lista M3U o Xtream:",
@@ -305,6 +339,8 @@ function i18nEn() as Object
         set_memory: "Device memory: %1 / 16 KB",
         set_servers: "Playlists & Servers",
         set_servers_d: "Add, switch, or remove M3U playlists and Xtream servers",
+        set_lighteye: "LightEye (Public TV + EPG)",
+        set_lighteye_d: "Evidence-measured public streams (iptv-org) with 24 h guide",
         set_reload: "Reload Playlist",
         set_reload_d: "Fetch fresh channels and catalog from your server",
         set_guide: "TV Guide",
@@ -353,8 +389,20 @@ function i18nEn() as Object
         welcome_pair: "Pair from Phone (code)",
         welcome_pair_d: "Paste your M3U or Xtream from your phone — no remote typing",
         welcome_demo: "Try Public Demo Stream",
+        welcome_lighteye: "Load LightEye (Public TV + EPG)",
+        welcome_lighteye_d: "Daily-probed public streams (iptv-org) with sliced EPG",
         welcome_lang: "Language: English",
         welcome_about: "About LibreTV",
+
+        le_title: "LightEye — Free Public TV",
+        le_msg: "Public iptv-org playlists probed daily with a 24 h sliced EPG. Smaller slices load much faster on Roku TV.",
+        le_br: "Brazil (98 KB · fast)",
+        le_pt: "Portuguese Audio (118 KB · fast)",
+        le_movies: "Movies (177 KB)",
+        le_series: "Series (118 KB)",
+        le_sports: "Sports (119 KB)",
+        le_full: "Full Catalog (~2.6 MB · 7.9k channels)",
+        le_cancel: "Cancel",
 
         pair_title: "Pair from Phone",
         pair_step: "1. Open on your phone: %1" + Chr(10) + "2. Enter this code and paste your M3U or Xtream playlist:",

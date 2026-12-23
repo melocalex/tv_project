@@ -584,41 +584,70 @@
              text="OK escolhe  ·  Voltar cancela" />
     </Group>
 
-    <!-- Boas-vindas (primeiro uso sem listas): aviso BYOC obrigatorio + atalhos -->
+    <!-- Boas-vindas (primeiro uso sem listas): aviso BYOC obrigatorio + atalhos + Tux vivo -->
     <Group id="welcomePanel" visible="false">
       <Rectangle width="1280" height="720" color="0x000000FF" />
       <Label id="welcomeTitle"
-             translation="[96,52]"
+             translation="[96,36]"
              width="1088"
-             height="52"
+             height="48"
              font="font:LargeBoldSystemFont"
              color="0xFFFFFFFF" />
       <Label id="welcomeBody"
-             translation="[96,112]"
+             translation="[96,88]"
              width="1020"
-             height="58"
+             height="52"
              wrap="true"
              maxLines="2"
              font="font:MediumSystemFont"
              color="0xE5E5EAFF" />
-      <Rectangle translation="[96,184]" width="1088" height="2" color="0x2C2C2EFF" />
+      <Rectangle translation="[96,148]" width="1088" height="2" color="0x2C2C2EFF" />
       <MarkupList id="welcomeList"
-                  translation="[96,204]"
+                  translation="[96,164]"
                   itemComponentName="SettingsItem"
                   itemSize="[720,72]"
-                  itemSpacing="[0,10]"
-                  numRows="5"
+                  itemSpacing="[0,6]"
+                  numRows="6"
                   vertFocusAnimationStyle="floatingFocus"
                   drawFocusFeedback="false" />
+      <!-- Mascote Tux animado a direita (texturas carregadas so enquanto visivel). -->
+      <Group id="welcomeTuxWrap"
+             translation="[878,228]"
+             scaleRotateCenter="[160,160]"
+             scale="[0.82,0.82]">
+        <Poster id="welcomeTux"
+                width="320"
+                height="320"
+                loadWidth="320"
+                loadHeight="320" />
+        <Poster id="welcomeEyesHalf"
+                translation="[122,92]"
+                width="88"
+                height="30"
+                loadWidth="88"
+                loadHeight="30"
+                visible="false" />
+        <Poster id="welcomeEyesClosed"
+                translation="[122,92]"
+                width="88"
+                height="30"
+                loadWidth="88"
+                loadHeight="30"
+                visible="false" />
+      </Group>
       <Label id="welcomeDisclaimer"
-             translation="[96,642]"
+             translation="[96,644]"
              width="1088"
-             height="54"
+             height="52"
              wrap="true"
              maxLines="2"
              font="font:SmallestSystemFont"
              color="0x8E8E93FF" />
     </Group>
+    <Animation id="welcomeTuxBob" duration="2.8" repeat="true" easeFunction="inOutQuad">
+      <Vector2DFieldInterpolator key="[0.0, 0.5, 1.0]" keyValue="[[878,228], [878,216], [878,228]]" fieldToInterp="welcomeTuxWrap.translation" />
+    </Animation>
+    <Timer id="welcomeBlinkTimer" duration="2.6" repeat="false" />
 
     <!-- Pareamento pelo celular (codigo de 6 caracteres) -->
     <Group id="pairPanel" visible="false">
@@ -727,7 +756,7 @@
     <Group id="introOverlay" visible="true" opacity="1.0">
       <Rectangle width="1280" height="720" color="0x000000FF" />
       <Poster id="introAurora"
-              uri="pkg:/images/intro_aurora.png"
+              uri="pkg:/images/intro_aurora.jpg"
               width="1280"
               height="720"
               loadWidth="1280"
@@ -735,16 +764,35 @@
               scaleRotateCenter="[640,360]"
               scale="[1.14,1.14]"
               opacity="0.0" />
-      <Poster id="introEmblem"
-              uri="pkg:/images/intro_emblem.png"
-              translation="[480,122]"
-              width="320"
-              height="320"
-              loadWidth="320"
-              loadHeight="320"
-              scaleRotateCenter="[160,160]"
-              scale="[0.72,0.72]"
-              opacity="0.0" />
+      <Group id="introEmblemWrap"
+             translation="[480,122]"
+             scaleRotateCenter="[160,160]"
+             scale="[0.66,0.66]"
+             rotation="-0.08"
+             opacity="0.0">
+        <Poster id="introEmblem"
+                uri="pkg:/images/intro_emblem.png"
+                width="320"
+                height="320"
+                loadWidth="320"
+                loadHeight="320" />
+        <Poster id="introEyesHalf"
+                uri="pkg:/images/intro_eyes_half.png"
+                translation="[122,92]"
+                width="88"
+                height="30"
+                loadWidth="88"
+                loadHeight="30"
+                visible="false" />
+        <Poster id="introEyesClosed"
+                uri="pkg:/images/intro_eyes_closed.png"
+                translation="[122,92]"
+                width="88"
+                height="30"
+                loadWidth="88"
+                loadHeight="30"
+                visible="false" />
+      </Group>
       <Poster id="introWordmark"
               uri="pkg:/images/intro_wordmark.png"
               translation="[380,476]"
@@ -764,28 +812,33 @@
              opacity="0.0" />
     </Group>
     <ParallelAnimation id="introEnterAnim">
-      <Animation duration="1.15" easeFunction="outCubic">
+      <Animation duration="1.05" easeFunction="outCubic">
         <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="introAurora.opacity" />
         <Vector2DFieldInterpolator key="[0.0, 1.0]" keyValue="[[1.14,1.14], [1.0,1.0]]" fieldToInterp="introAurora.scale" />
       </Animation>
-      <Animation duration="0.85" easeFunction="outCubic">
-        <FloatFieldInterpolator key="[0.0, 0.35, 1.0]" keyValue="[0.0, 1.0, 1.0]" fieldToInterp="introEmblem.opacity" />
-        <Vector2DFieldInterpolator key="[0.0, 0.72, 1.0]" keyValue="[[0.72,0.72], [1.05,1.05], [1.0,1.0]]" fieldToInterp="introEmblem.scale" />
+      <Animation duration="0.82" easeFunction="outCubic">
+        <FloatFieldInterpolator key="[0.0, 0.30, 1.0]" keyValue="[0.0, 1.0, 1.0]" fieldToInterp="introEmblemWrap.opacity" />
+        <Vector2DFieldInterpolator key="[0.0, 0.62, 0.84, 1.0]" keyValue="[[0.66,0.66], [1.06,1.06], [0.98,0.98], [1.0,1.0]]" fieldToInterp="introEmblemWrap.scale" />
+        <FloatFieldInterpolator key="[0.0, 0.62, 0.84, 1.0]" keyValue="[-0.08, 0.035, -0.012, 0.0]" fieldToInterp="introEmblemWrap.rotation" />
       </Animation>
-      <Animation duration="0.95" delay="0.22" easeFunction="outCubic">
+      <Animation duration="0.85" delay="0.18" easeFunction="outCubic">
         <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="introWordmark.opacity" />
         <Vector2DFieldInterpolator key="[0.0, 1.0]" keyValue="[[380,476], [380,444]]" fieldToInterp="introWordmark.translation" />
       </Animation>
-      <Animation duration="0.7" delay="0.52" easeFunction="outQuad">
+      <Animation duration="0.65" delay="0.45" easeFunction="outQuad">
         <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 0.92]" fieldToInterp="introTagline.opacity" />
       </Animation>
     </ParallelAnimation>
+    <Animation id="introBobAnim" duration="1.6" repeat="true" easeFunction="inOutQuad">
+      <Vector2DFieldInterpolator key="[0.0, 0.5, 1.0]" keyValue="[[480,122], [480,111], [480,122]]" fieldToInterp="introEmblemWrap.translation" />
+    </Animation>
     <ParallelAnimation id="introExitAnim">
-      <Animation duration="0.45" easeFunction="inOutQuad">
+      <Animation duration="0.40" easeFunction="inOutQuad">
         <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[1.0, 0.0]" fieldToInterp="introOverlay.opacity" />
-        <Vector2DFieldInterpolator key="[0.0, 1.0]" keyValue="[[1.0,1.0], [1.08,1.08]]" fieldToInterp="introEmblem.scale" />
+        <Vector2DFieldInterpolator key="[0.0, 1.0]" keyValue="[[1.0,1.0], [1.08,1.08]]" fieldToInterp="introEmblemWrap.scale" />
       </Animation>
     </ParallelAnimation>
-    <Timer id="introHoldTimer" duration="1.85" repeat="false" />
+    <Timer id="introBlinkTimer" duration="0.92" repeat="false" />
+    <Timer id="introHoldTimer" duration="2.10" repeat="false" />
   </children>
 </component>

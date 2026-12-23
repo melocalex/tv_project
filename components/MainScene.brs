@@ -62,6 +62,15 @@ sub init()
     m.welcomeDisclaimer = m.top.findNode("welcomeDisclaimer")
     m.welcomeList = m.top.findNode("welcomeList")
     m.welcomeList.observeField("itemSelected", "onWelcomeSelected")
+    m.welcomeTux = m.top.findNode("welcomeTux")
+    m.welcomeEyesHalf = m.top.findNode("welcomeEyesHalf")
+    m.welcomeEyesClosed = m.top.findNode("welcomeEyesClosed")
+    m.welcomeTuxBob = m.top.findNode("welcomeTuxBob")
+    m.welcomeBlinkTimer = m.top.findNode("welcomeBlinkTimer")
+    m.welcomeBlinkTimer.observeField("fire", "onWelcomeBlinkTimer")
+    m.welcomeBlinkStep = 0
+    m.welcomeBlinkCount = 0
+    m.welcomeTuxLoaded = false
     m.pairPanel = m.top.findNode("pairPanel")
     m.pairTitle = m.top.findNode("pairTitle")
     m.pairStep = m.top.findNode("pairStep")
@@ -82,14 +91,24 @@ sub init()
     m.aboutHint = m.top.findNode("aboutHint")
     m.introOverlay = m.top.findNode("introOverlay")
     m.introAurora = m.top.findNode("introAurora")
+    m.introEmblemWrap = m.top.findNode("introEmblemWrap")
     m.introEmblem = m.top.findNode("introEmblem")
+    m.introEyesHalf = m.top.findNode("introEyesHalf")
+    m.introEyesClosed = m.top.findNode("introEyesClosed")
     m.introWordmark = m.top.findNode("introWordmark")
     m.introEnterAnim = m.top.findNode("introEnterAnim")
+    m.introBobAnim = m.top.findNode("introBobAnim")
     m.introExitAnim = m.top.findNode("introExitAnim")
     m.introExitAnim.observeField("state", "onIntroExitState")
+    m.introBlinkTimer = m.top.findNode("introBlinkTimer")
+    m.introBlinkTimer.observeField("fire", "onIntroBlinkTimer")
+    m.introBlinkStep = 0
     m.introHoldTimer = m.top.findNode("introHoldTimer")
     m.introHoldTimer.observeField("fire", "onIntroHoldDone")
     m.introDone = false
+    m.analyticsTasks = []
+    m.homeSeed = invalid
+    m.clockDt = invalid
     m.channelList = m.top.findNode("channelList")
     m.posterGrid = m.top.findNode("posterGrid")
     m.previewPanel = m.top.findNode("previewPanel")
@@ -304,14 +323,55 @@ end sub
 sub startIntroSplash()
     if m.introOverlay = invalid then return
     m.introDone = false
+    m.introBlinkStep = 0
+    m.introEyesHalf.visible = false
+    m.introEyesClosed.visible = false
     m.introOverlay.visible = true
     m.introOverlay.opacity = 1.0
     m.introEnterAnim.control = "start"
+    m.introBobAnim.control = "start"
+    m.introBlinkTimer.duration = 0.92
+    m.introBlinkTimer.control = "start"
     m.introHoldTimer.control = "start"
+end sub
+
+sub onIntroBlinkTimer()
+    if m.introDone = true then return
+    stepIdx = m.introBlinkStep
+    m.introBlinkStep = stepIdx + 1
+    if stepIdx = 0
+        m.introEyesHalf.visible = true
+        m.introEyesClosed.visible = false
+        m.introBlinkTimer.duration = 0.055
+        m.introBlinkTimer.control = "start"
+    else if stepIdx = 1
+        m.introEyesHalf.visible = false
+        m.introEyesClosed.visible = true
+        m.introBlinkTimer.duration = 0.115
+        m.introBlinkTimer.control = "start"
+    else if stepIdx = 2
+        m.introEyesClosed.visible = false
+        m.introEyesHalf.visible = true
+        m.introBlinkTimer.duration = 0.055
+        m.introBlinkTimer.control = "start"
+    else if stepIdx = 3
+        m.introEyesHalf.visible = false
+        m.introEyesClosed.visible = false
+        m.introBlinkTimer.duration = 0.36
+        m.introBlinkTimer.control = "start"
+    else if stepIdx = 4
+        m.introEyesClosed.visible = true
+        m.introBlinkTimer.duration = 0.095
+        m.introBlinkTimer.control = "start"
+    else
+        m.introEyesHalf.visible = false
+        m.introEyesClosed.visible = false
+    end if
 end sub
 
 sub onIntroHoldDone()
     if m.introDone = true then return
+    m.introBobAnim.control = "stop"
     m.introExitAnim.control = "start"
 end sub
 
@@ -323,12 +383,18 @@ sub finishIntroSplash()
     if m.introDone = true then return
     m.introDone = true
     m.introHoldTimer.control = "stop"
+    m.introBlinkTimer.control = "stop"
     m.introEnterAnim.control = "stop"
+    m.introBobAnim.control = "stop"
     m.introExitAnim.control = "stop"
+    m.introEyesHalf.visible = false
+    m.introEyesClosed.visible = false
     m.introOverlay.visible = false
     ' Libera as texturas da abertura da RAM assim que o app abre.
     m.introAurora.uri = ""
     m.introEmblem.uri = ""
+    m.introEyesHalf.uri = ""
+    m.introEyesClosed.uri = ""
     m.introWordmark.uri = ""
 end sub
 
@@ -384,7 +450,7 @@ sub loadPlaylist(forceRefresh = false as Boolean)
     m.statusLabel.text = loc("loading_list")
     m.countLabel.text = ""
     m.rowList.visible = false
-    m.welcomePanel.visible = false
+    hideWelcome()
     m.searchActive = false
 
     m.task = CreateObject("roSGNode", "PlaylistTask")
@@ -447,9 +513,13 @@ sub onPlaylistStatus(event as Object)
     startEpgWorker()
     m.sectionIndex = firstFilledSection()
     m.sectionCategory = {}
-    ' Abre no Inicio quando ha o que continuar; senao, na primeira secao com
-    ' conteudo, nas categorias.
-    if progressList().Count() + favoritesList().Count() + recentsList().Count() > 0
+    ' Le as 3 listas do registry uma unica vez no boot (antes lia e fazia
+    ' ParseJson duas vezes seguidas ao abrir na aba Inicio).
+    seedProgress = progressList()
+    seedFavorites = favoritesList()
+    seedRecents = recentsList()
+    if seedProgress.Count() + seedFavorites.Count() + seedRecents.Count() > 0
+        m.homeSeed = { progress: seedProgress, favorites: seedFavorites, recents: seedRecents }
         selectTab("inicio")
     else
         selectTab(m.sectionList[m.sectionIndex].key)
@@ -518,27 +588,29 @@ sub handleDeepLink(args as Object)
 
     view = args.view
     if view = "servers"
-        m.welcomePanel.visible = false
+        hideWelcome()
         selectTab("ajustes")
         openServers()
     else if view = "about"
         openAboutPanel()
     else if view = "pair"
         openPhonePairing()
+    else if view = "lighteye"
+        openLightEyePicker(m.welcomePanel.visible)
     else if view = "inicio" or view = "canais" or view = "filmes" or view = "series" or view = "musica" or view = "ajustes" or view = "buscar"
-        m.welcomePanel.visible = false
+        hideWelcome()
         selectTab(view)
         enterTab()
     else if view = "guia"
-        m.welcomePanel.visible = false
+        hideWelcome()
         selectTab("canais")
         openGuide()
     else if view = "ambiente"
-        m.welcomePanel.visible = false
+        hideWelcome()
         selectTab("ajustes")
         openAmbient()
     else if view = "fotos"
-        m.welcomePanel.visible = false
+        hideWelcome()
         selectTab("ajustes")
         openPhotos()
     end if
@@ -762,9 +834,28 @@ end sub
 
 function homeContent() as Object
     root = CreateObject("roSGNode", "ContentNode")
-    favSet = favoritesSet()
+    if m.homeSeed <> invalid
+        rawProgress = m.homeSeed.progress
+        favorites = m.homeSeed.favorites
+        recents = m.homeSeed.recents
+        m.homeSeed = invalid
+        favSet = {}
+        for each fEntry in favorites
+            fKey = favoriteKey(fEntry)
+            if fKey <> "" then favSet[fKey] = true
+        end for
+    else
+        rawProgress = progressList()
+        favorites = favoritesList()
+        recents = recentsList()
+        favSet = {}
+        for each fEntry in favorites
+            fKey = favoriteKey(fEntry)
+            if fKey <> "" then favSet[fKey] = true
+        end for
+    end if
     shown = {}
-    progress = homeEntries(progressList(), false, shown)
+    progress = homeEntries(rawProgress, false, shown)
     row = addHomeRow(root, "Continuar assistindo", progress, "continueRow", favSet)
     if row <> invalid
         for index = 0 to row.getChildCount() - 1
@@ -772,10 +863,8 @@ function homeContent() as Object
             if entry.duration > 0 then row.getChild(index).progressPct = entry.position / entry.duration
         end for
     end if
-    favorites = favoritesList()
     addHomeRow(root, "Canais favoritos", homeEntries(favorites, true, invalid), "canaisFavoritos", favSet)
     addHomeRow(root, "Filmes e séries favoritos", homeEntries(favorites, false, invalid), "favoritos", favSet)
-    recents = recentsList()
     addHomeRow(root, "Canais recentes", homeEntries(recents, true, invalid), "canaisRecentes", favSet)
     ' O que ja esta em Continuar nao se repete aqui.
     addHomeRow(root, "Vistos recentemente", homeEntries(recents, false, shown), "recentes", favSet)
@@ -848,6 +937,7 @@ end sub
 function settingsEntries() as Object
     entries = [
         { id: "servidores", title: loc("set_servers"), detail: loc("set_servers_d") },
+        { id: "lighteye", title: loc("set_lighteye"), detail: loc("set_lighteye_d") },
         { id: "parear", title: loc("welcome_pair"), detail: loc("welcome_pair_d") },
         { id: "recarregar", title: loc("set_reload"), detail: loc("set_reload_d") },
         { id: "guia", title: loc("set_guide"), detail: loc("set_guide_d") }
@@ -904,6 +994,8 @@ sub onSettingSelected(event as Object)
     action = item.id
     if action = "servidores"
         openServers()
+    else if action = "lighteye"
+        openLightEyePicker(false)
     else if action = "parear"
         openPhonePairing()
     else if action = "recarregar"
@@ -1106,11 +1198,19 @@ sub showCategoryNav()
             if rowId = "favoritesRow" or rowId = "recentsRow" or rowId = "continueRow" then m.navOrder.Push(index)
         end for
     end if
+    rowsByTitle = {}
+    for index = 0 to m.browseRoot.getChildCount() - 1
+        row = m.browseRoot.getChild(index)
+        if not rowsByTitle.DoesExist(row.title) then rowsByTitle[row.title] = []
+        rowsByTitle[row.title].Push(index)
+    end for
     for each title in pinnedList
-        for index = 0 to m.browseRoot.getChildCount() - 1
-            row = m.browseRoot.getChild(index)
-            if row.title = title and navAccepts(row) then m.navOrder.Push(index)
-        end for
+        matches = rowsByTitle[title]
+        if matches <> invalid
+            for each index in matches
+                if navAccepts(m.browseRoot.getChild(index)) then m.navOrder.Push(index)
+            end for
+        end if
     end for
     for index = 0 to m.browseRoot.getChildCount() - 1
         row = m.browseRoot.getChild(index)
@@ -2913,10 +3013,10 @@ sub renderEpg(listings as Object)
 end sub
 
 function clockOf(seconds as Integer) as String
-    moment = CreateObject("roDateTime")
-    moment.FromSeconds(seconds)
-    moment.ToLocalTime()
-    return Right("0" + Str(moment.GetHours()).Trim(), 2) + ":" + Right("0" + Str(moment.GetMinutes()).Trim(), 2)
+    if m.clockDt = invalid then m.clockDt = CreateObject("roDateTime")
+    m.clockDt.FromSeconds(seconds)
+    m.clockDt.ToLocalTime()
+    return Right("0" + m.clockDt.GetHours().ToStr(), 2) + ":" + Right("0" + m.clockDt.GetMinutes().ToStr(), 2)
 end function
 
 function joinLines(lines as Object) as String
@@ -3013,6 +3113,13 @@ sub onEpgReply(event as Object)
             end for
             m.nowCache[key] = { listings: listings, until: until, limit: reply.limit }
         end for
+        ' Limita o cache de EPG para nao crescer sem fim em TVs com 450 MB de RAM.
+        if m.nowCache.Count() > 250
+            for each cKey in m.nowCache.Keys()
+                if m.nowCache[cKey].until < now then m.nowCache.Delete(cKey)
+            end for
+            if m.nowCache.Count() > 220 then m.nowCache = {}
+        end if
     end if
 
     job = m.nowJob
@@ -5725,6 +5832,7 @@ sub showWelcome()
     content = CreateObject("roSGNode", "ContentNode")
     rows = [
         { id: "pair", title: loc("welcome_pair"), desc: loc("welcome_pair_d") },
+        { id: "lighteye", title: loc("welcome_lighteye"), desc: loc("welcome_lighteye_d") },
         { id: "add", title: loc("welcome_add"), desc: "Xtream Codes / M3U / M3U8" },
         { id: "demo", title: loc("welcome_demo"), desc: "Public Domain HLS (Mux Test Stream)" },
         { id: "lang", title: loc("welcome_lang"), desc: "Português (BR) · Español · English" },
@@ -5737,8 +5845,77 @@ sub showWelcome()
         node.description = entry.desc
     end for
     m.welcomeList.content = content
+    if m.welcomeTuxLoaded <> true
+        m.welcomeTux.uri = "pkg:/images/intro_emblem.png"
+        m.welcomeEyesHalf.uri = "pkg:/images/intro_eyes_half.png"
+        m.welcomeEyesClosed.uri = "pkg:/images/intro_eyes_closed.png"
+        m.welcomeTuxLoaded = true
+    end if
+    m.welcomeEyesHalf.visible = false
+    m.welcomeEyesClosed.visible = false
+    m.welcomeBlinkStep = 0
+    m.welcomeBlinkTimer.duration = 2.6
+    m.welcomeBlinkTimer.control = "start"
+    m.welcomeTuxBob.control = "start"
     m.welcomePanel.visible = true
     m.welcomeList.setFocus(true)
+end sub
+
+sub hideWelcome()
+    m.welcomePanel.visible = false
+    m.welcomeBlinkTimer.control = "stop"
+    m.welcomeTuxBob.control = "stop"
+    m.welcomeEyesHalf.visible = false
+    m.welcomeEyesClosed.visible = false
+    if m.welcomeTuxLoaded = true
+        m.welcomeTux.uri = ""
+        m.welcomeEyesHalf.uri = ""
+        m.welcomeEyesClosed.uri = ""
+        m.welcomeTuxLoaded = false
+    end if
+end sub
+
+sub onWelcomeBlinkTimer()
+    if not m.welcomePanel.visible then return
+    stepIdx = m.welcomeBlinkStep
+    if stepIdx = 0
+        m.welcomeEyesHalf.visible = true
+        m.welcomeEyesClosed.visible = false
+        m.welcomeBlinkStep = 1
+        m.welcomeBlinkTimer.duration = 0.055
+    else if stepIdx = 1
+        m.welcomeEyesHalf.visible = false
+        m.welcomeEyesClosed.visible = true
+        m.welcomeBlinkStep = 2
+        m.welcomeBlinkTimer.duration = 0.115
+    else if stepIdx = 2
+        m.welcomeEyesClosed.visible = false
+        m.welcomeEyesHalf.visible = true
+        m.welcomeBlinkStep = 3
+        m.welcomeBlinkTimer.duration = 0.055
+    else if stepIdx = 3
+        m.welcomeEyesHalf.visible = false
+        m.welcomeEyesClosed.visible = false
+        m.welcomeBlinkCount = m.welcomeBlinkCount + 1
+        if (m.welcomeBlinkCount MOD 3) = 0
+            ' Piscada dupla ocasional para dar vida ao mascote.
+            m.welcomeBlinkStep = 4
+            m.welcomeBlinkTimer.duration = 0.28
+        else
+            m.welcomeBlinkStep = 0
+            m.welcomeBlinkTimer.duration = 3.2
+        end if
+    else if stepIdx = 4
+        m.welcomeEyesClosed.visible = true
+        m.welcomeBlinkStep = 5
+        m.welcomeBlinkTimer.duration = 0.095
+    else
+        m.welcomeEyesHalf.visible = false
+        m.welcomeEyesClosed.visible = false
+        m.welcomeBlinkStep = 0
+        m.welcomeBlinkTimer.duration = 3.4
+    end if
+    m.welcomeBlinkTimer.control = "start"
 end sub
 
 sub onWelcomeSelected(event as Object)
@@ -5747,8 +5924,10 @@ sub onWelcomeSelected(event as Object)
     action = item.id
     if action = "pair"
         openPhonePairing()
+    else if action = "lighteye"
+        openLightEyePicker(true)
     else if action = "add"
-        m.welcomePanel.visible = false
+        hideWelcome()
         openServers()
         startServerWizard(invalid)
     else if action = "demo"
@@ -5760,9 +5939,68 @@ sub onWelcomeSelected(event as Object)
     end if
 end sub
 
+' ------------------------------------------------- LightEye (public iptv-org + EPG)
+
+function lightEyeSlices() as Object
+    base = "https://raw.githubusercontent.com/melocalex/lighteye/main/"
+    return [
+        { key: "br", name: "LightEye · BR", label: loc("le_br"), url: base + "playlist-br.m3u" },
+        { key: "pt", name: "LightEye · PT", label: loc("le_pt"), url: base + "playlist-pt.m3u" },
+        { key: "movies", name: "LightEye · Movies", label: loc("le_movies"), url: base + "playlist-movies.m3u" },
+        { key: "series", name: "LightEye · Series", label: loc("le_series"), url: base + "playlist-series.m3u" },
+        { key: "sports", name: "LightEye · Sports", label: loc("le_sports"), url: base + "playlist-sports.m3u" },
+        { key: "full", name: "LightEye · All", label: loc("le_full"), url: base + "playlist.m3u" }
+    ]
+end function
+
+sub openLightEyePicker(fromWelcome as Boolean)
+    m.lightEyeFromWelcome = fromWelcome
+    m.lightEyeChoices = lightEyeSlices()
+    buttons = []
+    for each slice in m.lightEyeChoices
+        buttons.Push(slice.label)
+    end for
+    buttons.Push(loc("le_cancel"))
+
+    dialog = CreateObject("roSGNode", "StandardMessageDialog")
+    dialog.title = loc("le_title")
+    dialog.message = [loc("le_msg")]
+    dialog.buttons = buttons
+    dialog.observeField("buttonSelected", "onLightEyeChosen")
+    m.top.dialog = dialog
+end sub
+
+sub onLightEyeChosen(event as Object)
+    idx = event.getData()
+    closeDialog()
+    if m.lightEyeChoices = invalid or idx < 0 or idx >= m.lightEyeChoices.Count()
+        if m.lightEyeFromWelcome = true
+            m.welcomeList.setFocus(true)
+        else if m.view = "settings"
+            m.settingsList.setFocus(true)
+        end if
+        return
+    end if
+
+    slice = m.lightEyeChoices[idx]
+    src = sourceTemplate()
+    src.id = "lighteye-" + slice.key
+    src.name = slice.name
+    src.mode = "m3u"
+    src.url = slice.url
+    src.epgUrl = "https://raw.githubusercontent.com/melocalex/lighteye/main/docs/epg/index.json"
+    src.enabled = true
+    upsertSource(src)
+
+    trackEvent("feature_use", "lighteye_" + slice.key)
+    hideWelcome()
+    m.serverPanel.visible = false
+    loadPlaylist(true)
+end sub
+
 ' Public-domain Mux test stream for Roku Store QA deep linking & first-run preview.
 sub playPublicDemoStream(contentId as String)
-    m.welcomePanel.visible = false
+    hideWelcome()
     node = CreateObject("roSGNode", "ChannelContent")
     node.setFields({
         title: "LibreTV Public Demo (" + contentId + ")",
@@ -6076,7 +6314,7 @@ sub onPairStatus(event as Object)
         m.pairStatus.text = loc("pair_received")
         trackEvent("pair_success", mode)
         m.pairPanel.visible = false
-        m.welcomePanel.visible = false
+        hideWelcome()
         m.serverPanel.visible = false
         loadPlaylist(true)
     end if
@@ -6088,10 +6326,18 @@ sub trackEvent(eventName as String, bucket = "default" as String)
     if not analyticsEnabled() then return
     srv = defaultPairServer()
     if srv = "" then return
+    if m.analyticsTasks = invalid then m.analyticsTasks = []
+    ' Mantem referencias ativas para eventos seguidos nao se cancelarem no GC.
+    kept = []
+    for each t in m.analyticsTasks
+        if t.state <> "stop" then kept.Push(t)
+    end for
+    if kept.Count() >= 6 then kept.Shift()
     task = CreateObject("roSGNode", "AnalyticsTask")
     task.server = srv
     task.eventName = eventName
     task.bucket = bucket
-    m.analyticsTask = task
+    kept.Push(task)
+    m.analyticsTasks = kept
     task.control = "RUN"
 end sub

@@ -84,6 +84,16 @@ sub Main()
     setActiveLang("en")
     assertEq(loc("tab_movies"), "Movies", "i18n EN Movies")
     assertTrue(loc("about_dedication").Instr("Jesus Christ") >= 0, "i18n EN dedicatoria")
+    assertEq(activeLang(), "en", "i18n cache mantem EN")
+    storeWrite("pref-lang", "pt")
+    assertEq(activeLang(), "en", "i18n activeLang usa cache sem reler registry")
+    setActiveLang("pt")
+    assertEq(activeLang(), "pt", "setActiveLang atualiza cache")
+    assertTrue(loc("le_title").Instr("LightEye") >= 0, "i18n PT LightEye")
+    setActiveLang("es")
+    assertTrue(loc("le_title").Instr("LightEye") >= 0, "i18n ES LightEye")
+    setActiveLang("en")
+    assertTrue(loc("le_title").Instr("LightEye") >= 0, "i18n EN LightEye")
 
     print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
     if m.failed > 0 then stop

@@ -72,9 +72,9 @@ sub loadEpgIndex(config as Object)
 end sub
 
 function baseOf(url as String) as String
-    re = CreateObject("roRegex", "^(.*/)[^/]*$", "")
-    match = re.Match(url)
-    if match.Count() > 1 then return match[1]
+    for idx = url.Len() to 1 step -1
+        if Mid(url, idx, 1) = "/" then return url.Left(idx)
+    end for
     return url
 end function
 

@@ -243,7 +243,8 @@ function xtreamSeriesMeta(info as Object) as Object
     if type(raw) = "roArray" and raw.Count() > 0
         backdrop = xtreamText(raw[0])
     else
-        match = CreateObject("roRegex", "https?://[^'" + Chr(34) + "\]\s]+", "").Match(xtreamText(raw))
+        if m.backdropRe = invalid then m.backdropRe = CreateObject("roRegex", "https?://[^'" + Chr(34) + "\]\s]+", "")
+        match = m.backdropRe.Match(xtreamText(raw))
         if match.Count() > 0 then backdrop = match[0]
     end if
 
