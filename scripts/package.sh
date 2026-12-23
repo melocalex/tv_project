@@ -17,10 +17,10 @@ zip -q -r "$OUT" \
   images \
   content \
   playlists \
-  -x '*.DS_Store' '__MACOSX/*' 'playlists/amostra.m3u'
+  -x '*.DS_Store' '__MACOSX/*' 'playlists/amostra.m3u' 'config/playlist.json'
 
-if unzip -l "$OUT" | grep -q "playlist.json"; then
-  echo "ERRO: playlist.json nao deve entrar no pacote publico!" >&2
+if unzip -l "$OUT" | grep -qiE "playlist\.json|amostra\.m3u"; then
+  echo "ERRO: arquivo privado detectado no pacote publico!" >&2
   exit 1
 fi
 
