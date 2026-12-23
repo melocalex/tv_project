@@ -125,7 +125,7 @@ sub onVodPreviewMeta(event as Object)
     task = event.getRoSGNode()
     if m.vodMetaTask = invalid or not task.isSameNode(m.vodMetaTask) then return
     meta = task.seriesMeta
-    if meta = invalid then meta = {}
+    meta = meta ?? {}
     if m.vodMetaCache.Count() > 200 then m.vodMetaCache = {}
     m.vodMetaCache[m.vodMetaTaskKey] = meta
     if m.vodMetaTaskItem <> invalid
@@ -276,7 +276,7 @@ sub toggleViewMode()
     if m.browseRoot = invalid then return
     curItem = m.currentItem
     row = activeBrowseList().content
-    if row = invalid then row = m.browseRoot.getChild(m.browseRowIndex)
+    row = row ?? m.browseRoot.getChild(m.browseRowIndex)
     nextMode = "list"
     if LibreTV.Store.viewModeFor(m.browseKind) = "list" then nextMode = "grid"
     LibreTV.Store.saveViewMode(m.browseKind, nextMode)
@@ -349,7 +349,7 @@ end function
 ' casa letra acentuada dentro de [ ].
 function isMusicCategory(title as Dynamic) as Boolean
     if title = invalid or title = "" then return false
-    if m.musicRe = invalid then m.musicRe = CreateObject("roRegex", "radio|music|\bfm\b|\bshows?\b", "i")
+    m.musicRe = m.musicRe ?? CreateObject("roRegex", "radio|music|\bfm\b|\bshows?\b", "i")
     if m.musicRe.IsMatch(LibreTV.M3U.normalizeText(title)) then return true
     return m.musicRe.IsMatch(LibreTV.M3U.normalizeText(LibreTV.Text.prettyCategory(title)))
 end function
@@ -484,7 +484,7 @@ sub showCategoryNav()
             letter = LibreTV.Text.initialOf(label)
             if not m.navLetterFirst.DoesExist(letter) then m.navLetterFirst[letter] = m.navInitials.Count()
             count = m.navLetterCount[letter]
-            if count = invalid then count = 0
+            count = count ?? 0
             m.navLetterCount[letter] = count + 1
         end if
         m.navInitials.Push(letter)
@@ -815,7 +815,7 @@ sub jumpNavTo(letter as String, positions as Object)
     if position = invalid then return
     navJumpTo(position)
     count = m.navLetterCount[letter]
-    if count = invalid then count = 0
+    count = count ?? 0
     noun = " categorias"
     if count = 1 then noun = " categoria"
     showLetterHint(letter, count.ToStr() + noun, [272 + (984 - 150) / 2, 246])

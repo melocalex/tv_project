@@ -4,6 +4,7 @@ import "pkg:/source/Settings.bs"
 import "pkg:/source/Xtream.bs"
 import "pkg:/source/Net.bs"
 import "pkg:/source/Text.bs"
+import "pkg:/source/Types.bs"
 
 ' SearchTask.brs
 ' Busca global. O Xtream nao tem busca na API, e o catalogo inteiro da conta
@@ -29,11 +30,11 @@ sub runTask()
 end sub
 
 function searchKinds() as Object
-    return ["filmes", "series", "canais"]
+    return [LibreTV.Types.SectionKind.movies, LibreTV.Types.SectionKind.series, LibreTV.Types.SectionKind.live]
 end function
 
 function searchIndexFile(source as Object, kind as String) as String
-    return "cachefs:/idx-" + source.id + "-" + kind + ".txt"
+    return `cachefs:/idx-${source.id}-${kind}.txt`
 end function
 
 ' ------------------------------------------------------------- montagem
@@ -88,8 +89,8 @@ sub buildKind(source as Object, kind as String, path as String, config as Object
     chunks = []
     done = 0
     catTotal = categories.Count()
-    if m.indexedTotal = invalid then m.indexedTotal = 0
-    m.top.progress = labels[kind] + " 0/" + catTotal.ToStr()
+    m.indexedTotal = m.indexedTotal ?? 0
+    m.top.progress = `${labels[kind]} 0/${catTotal.ToStr()}`
     m.top.progressInfo = { state: "building", kind: kind, done: 0, total: catTotal, pct: 0, indexed: m.indexedTotal }
     ' Primeira montagem (sem indice antigo para usar enquanto isso): grava o
     ' que ja tem a cada 5 categorias, com data 0 (incompleto: refeito na
@@ -117,15 +118,15 @@ sub buildKind(source as Object, kind as String, path as String, config as Object
         done = done + 1
         pct = 0
         if catTotal > 0 then pct = Int((done * 100) / catTotal)
-        m.top.progress = labels[kind] + " " + done.ToStr() + "/" + catTotal.ToStr()
+        m.top.progress = `${labels[kind]} ${done.ToStr()}/${catTotal.ToStr()}`
         m.top.progressInfo = { state: "building", kind: kind, done: done, total: catTotal, pct: pct, indexed: m.indexedTotal }
     end for
 
     savedAt = CreateObject("roDateTime").AsSeconds()
     text = chunks.Join(chr(10))
-    WriteAsciiFile(path, savedAt.ToStr() + chr(10) + text)
-    LibreTV.Store.storeWrite("idxAt-" + source.id + "-" + kind, savedAt.ToStr())
-    print "[indice] " + source.id + " " + kind + ": " + categories.Count().ToStr() + " categorias, " + text.Len().ToStr() + " bytes, " + clock.TotalMilliseconds().ToStr() + " ms"
+    WriteAsciiFile(path, `${savedAt.ToStr()}${chr(10)}${text}`)
+    LibreTV.Store.storeWrite(`idxAt-${source.id}-${kind}`, savedAt.ToStr())
+    print `[indice] ${source.id} ${kind}: ${categories.Count().ToStr()} categorias, ${text.Len().ToStr()} bytes, ${clock.TotalMilliseconds().ToStr()} ms`
 end sub
 
 sub waitWhilePaused(kind = "" as String, done = 0 as Integer, catTotal = 0 as Integer)
@@ -264,7 +265,7 @@ sub loadIndexes()
             if indexed then servers.Push({ id: source.id, name: source.name })
         end if
     end for
-    print "[indice] carregado: " + FormatJson(info) + " em " + clock.TotalMilliseconds().ToStr() + " ms"
+    print `[indice] carregado: ${FormatJson(info)} em ${clock.TotalMilliseconds().ToStr()} ms`
     m.serverCount = servers.Count()
     m.top.servers = servers
     m.top.indexInfo = info
@@ -305,9 +306,8 @@ sub answer(query as String)
                     if hits.Count() > 0
                         row = CreateObject("roSGNode", "ContentNode")
                         row.id = kind
-                        label = labels[kind]
-                        if split then label = label + " · " + group[0].source.name
-                        row.title = label + " (" + hits.Count().ToStr() + ")"
+                        label = split ? `${labels[kind]} · ${group[0].source.name}` : labels[kind]
+                        row.title = `${label} (${hits.Count().ToStr()})`
                         for each hit in hits
                             LibreTV.M3U.appendChannel(row, entryFromLine(hit.index, hit.line, kind), favSet, m.config.defaultStreamFormat, kind, hit.index.source.id)
                         end for

@@ -6,6 +6,7 @@ import "pkg:/source/Net.bs"
 import "pkg:/source/Tmdb.bs"
 import "pkg:/source/Text.bs"
 import "pkg:/source/Xmltv.bs"
+import "pkg:/source/Types.bs"
 
 ' CategoryTask.brs
 ' Busca sob demanda na API Xtream, fora da thread de render:
@@ -82,7 +83,7 @@ sub loadEpgIndex(config as Object)
                 progs.Push({ t: p.title, d: p.description, s: p.startAt, e: p.endAt })
             end for
             safeId = chId.Replace("/", "_").Replace(":", "_").Replace(" ", "_")
-            slicePath = "cachefs:/xmltv-" + m.top.sourceId + "-" + safeId + ".json"
+            slicePath = `cachefs:/xmltv-${m.top.sourceId}-${safeId}.json`
             if WriteAsciiFile(slicePath, FormatJson({ programmes: progs }))
                 index[chId] = slicePath
             end if
@@ -124,7 +125,7 @@ sub loadCategory(source as Object, config as Object)
     ' sincronizacao com a thread da tela, e o laco abaixo roda por item.
     kind = m.top.kind
     catName = m.top.categoryName
-    m.top.progress = "Baixando " + catName + "..."
+    m.top.progress = `Baixando ${catName}...`
     entries = LibreTV.Xtream.xtreamItems(source, kind, m.top.categoryId, catName, config)
     if entries.Count() = 0
         m.top.progress = ""
@@ -134,11 +135,11 @@ sub loadCategory(source as Object, config as Object)
     itemsMs = clock.TotalMilliseconds()
     dedupCount = 0
     rawCount = entries.Count()
-    if kind <> "canais"
+    if kind <> LibreTV.Types.SectionKind.live
         entries = dedupeEntries(entries)
         dedupCount = rawCount - entries.Count()
     end if
-    if entries.Count() > 100 then m.top.progress = "Ordenando " + entries.Count().ToStr() + " itens..."
+    if entries.Count() > 100 then m.top.progress = `Ordenando ${entries.Count().ToStr()} itens...`
     caps = { hasYear: false, hasRating: false, hasAdded: false, hasDirector: false, hasGenre: false, hasPlot: false }
     for each entry in entries
         if entry.year <> invalid and entry.year > 0 then caps.hasYear = true
@@ -158,7 +159,7 @@ sub loadCategory(source as Object, config as Object)
     favSet = LibreTV.Store.favoritesSet()
     aliases = LibreTV.Store.itemAliasesMap()
     progress = {}
-    if kind = "filmes" then progress = LibreTV.Store.progressMap()
+    if kind = LibreTV.Types.SectionKind.movies then progress = LibreTV.Store.progressMap()
     outbox = CreateObject("roSGNode", "ContentNode")
     m.top.outbox = outbox
 
@@ -172,16 +173,12 @@ sub loadCategory(source as Object, config as Object)
     firstMs = 0
     for each entry in entries
         if aliases.Count() > 0
-            if kind = "series"
-                aKey = LibreTV.Store.seriesFavoriteKey(source.id, valueTextOf(entry.id))
-            else
-                aKey = LibreTV.Store.xtreamFavoriteKey(source.id, kind, valueTextOf(entry.id))
-            end if
+            aKey = kind = LibreTV.Types.SectionKind.series ? LibreTV.Store.seriesFavoriteKey(source.id, valueTextOf(entry.id)) : LibreTV.Store.xtreamFavoriteKey(source.id, kind, valueTextOf(entry.id))
             al = aliases[aKey]
             if al <> invalid
-                if al.name <> invalid and al.name <> "" then entry.name = al.name
-                if al.num <> invalid and al.num <> "" then entry.channelNumber = al.num
-                if al.poster <> invalid and al.poster <> "" then entry.logo = al.poster
+                if (al?.name ?? "") <> "" then entry.name = al.name
+                if (al?.num ?? "") <> "" then entry.channelNumber = al.num
+                if (al?.poster ?? "") <> "" then entry.logo = al.poster
             end if
         end if
         item = LibreTV.M3U.appendChannel(holder, entry, favSet, config.defaultStreamFormat, kind, source.id)
@@ -198,7 +195,7 @@ sub loadCategory(source as Object, config as Object)
             outbox.appendChild(holder)
             published = published + 1
             if published = 1 then firstMs = clock.TotalMilliseconds()
-            m.top.progress = "Carregando " + count.ToStr() + " / " + entries.Count().ToStr() + "..."
+            m.top.progress = `Carregando ${count.ToStr()} / ${entries.Count().ToStr()}...`
             m.top.chunkCount = published
             holder = CreateObject("roSGNode", "ContentNode")
         end if
@@ -217,10 +214,9 @@ sub loadCategory(source as Object, config as Object)
         totalMs = clock.TotalMilliseconds()
         buildMs = itemsMs - perf.readMs - perf.parseMs
         nodesMs = totalMs - itemsMs - sortMs
-        line = "[carga] " + kind + " " + m.top.categoryName + ": " + entries.Count().ToStr() + " itens, " + perf.bytes.ToStr() + " bytes"
-        if dedupCount > 0 then line = line + " (dedup " + dedupCount.ToStr() + ")"
-        line = line + " | disco/rede " + perf.readMs.ToStr() + " | json " + perf.parseMs.ToStr() + " | itens " + buildMs.ToStr()
-        line = line + " | ordem " + sortMs.ToStr() + " | nos " + nodesMs.ToStr() + " | 1o lote " + firstMs.ToStr() + " | total " + totalMs.ToStr() + " ms"
+        line = `[carga] ${kind} ${m.top.categoryName}: ${entries.Count().ToStr()} itens, ${perf.bytes.ToStr()} bytes`
+        if dedupCount > 0 then line = `${line} (dedup ${dedupCount.ToStr()})`
+        line = `${line} | disco/rede ${perf.readMs.ToStr()} | json ${perf.parseMs.ToStr()} | itens ${buildMs.ToStr()} | ordem ${sortMs.ToStr()} | nos ${nodesMs.ToStr()} | 1o lote ${firstMs.ToStr()} | total ${totalMs.ToStr()} ms`
         print line
     end if
     m.top.progress = ""
@@ -288,7 +284,7 @@ end function
 ' (cortando ~90% do tempo de ordem em categorias grandes como Netflix).
 sub sortEntries(entries as Object, mode as String)
     if mode = "" or entries.Count() <= 1 then return
-    if mode = "aleatorio"
+    if mode = LibreTV.Types.SortMode.random
         for idx = entries.Count() - 1 to 1 step -1
             swapIdx = Rnd(idx + 1) - 1
             tmp = entries[idx]
@@ -297,26 +293,22 @@ sub sortEntries(entries as Object, mode as String)
         end for
         return
     end if
-    if mode = "recentes" and entries[0].added <> invalid
+    if mode = LibreTV.Types.SortMode.newest and entries[0].added <> invalid
         entries.SortBy("added", "r")
         return
     end if
-    if mode = "ano" and entries[0].year <> invalid
+    if mode = LibreTV.Types.SortMode.year and entries[0].year <> invalid
         entries.SortBy("year", "r")
         return
     end if
-    if mode = "nota" and entries[0].rating <> invalid
+    if mode = LibreTV.Types.SortMode.rating and entries[0].rating <> invalid
         entries.SortBy("rating", "r")
         return
     end if
     for each entry in entries
         entry.sortKey = LibreTV.Text.sortKeyOf(entry.name)
     end for
-    if mode = "za"
-        entries.SortBy("sortKey", "r")
-    else
-        entries.SortBy("sortKey", "i")
-    end if
+    entries.SortBy("sortKey", mode = LibreTV.Types.SortMode.reverse ? "r" : "i")
 end sub
 
 ' Ficha de filme: provedor, e o TMDB no que ficou vazio. O resultado fica em
@@ -387,7 +379,7 @@ sub loadSeries(source as Object, config as Object)
     seriesLogo = m.top.seriesLogo
     for each season in seasons
         row = root.CreateChild("ContentNode")
-        row.title = "Temporada " + season.season
+        row.title = `Temporada ${season.season}`
         ' Numero puro, para casar com o TMDB depois.
         row.id = season.season
         for each episode in season.episodes

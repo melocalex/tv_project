@@ -303,6 +303,49 @@ sub Main()
     assertEq(cs.formattedCode(), "ABC-123", "CompanionState formattedCode")
     assertEq(cs.statusLabel(), "Roku TV (ABC-123)", "CompanionState statusLabel")
 
-    print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
+    ' 32. Domain models: SourceEntry, ProfileModel, EpgEntry
+    srcX = new LibreTV.Models.SourceEntry({ id: "s1", mode: "xtream", host: "http://example.com:8080///", user: "u", pass: "p" })
+    assertTrue(srcX.isXtream(), "SourceEntry.isXtream")
+    assertTrue(srcX.isConfigured(), "SourceEntry.isConfigured")
+    assertEq(srcX.trimmedHost(), "http://example.com:8080", "SourceEntry.trimmedHost")
+    assertEq(srcX.displayUrl(), "http://example.com:8080", "SourceEntry.displayUrl")
+    assertEq(srcX.shortLabel(), "Xtream · http://example.com:8080///", "SourceEntry.shortLabel")
+    assertEq(srcX.toConfig().id, "s1", "SourceEntry.toConfig")
+    assertTrue(srcX.enabled, "SourceEntry.enabled default true")
+
+    srcOff = new LibreTV.Models.SourceEntry({ id: "s2", mode: "m3u", url: "http://x/list.m3u", enabled: false })
+    assertTrue(not srcOff.isXtream(), "SourceEntry m3u not xtream")
+    assertTrue(not srcOff.enabled, "SourceEntry.enabled preserves false")
+    assertEq(srcOff.shortLabel(), "http://x/list.m3u", "SourceEntry m3u shortLabel")
+
+    srcEmpty = new LibreTV.Models.SourceEntry()
+    assertTrue(not srcEmpty.isConfigured(), "SourceEntry empty not configured")
+    assertEq(srcEmpty.shortLabel(), "Lista sem URL", "SourceEntry empty shortLabel")
+
+    profPrimary = new LibreTV.Models.ProfileModel("", "  Principal  ")
+    assertTrue(profPrimary.isPrimary(), "ProfileModel.isPrimary")
+    assertEq(profPrimary.initial(), "P", "ProfileModel.initial")
+    assertEq(profPrimary.storageKey("favorites"), "favorites", "ProfileModel primary storageKey")
+
+    profKid = new LibreTV.Models.ProfileModel("p2", "kids")
+    assertTrue(not profKid.isPrimary(), "ProfileModel non-primary")
+    assertEq(profKid.initial(), "K", "ProfileModel kid initial")
+    assertEq(profKid.storageKey("favorites"), "p2-favorites", "ProfileModel kid storageKey")
+    assertEq(profKid.toRecord().id, "p2", "ProfileModel.toRecord")
+
+    epg = new LibreTV.Models.EpgEntry("Live News", "Evening bulletin", 1700000000, 1700003600)
+    assertTrue(epg.isValid(), "EpgEntry.isValid")
+    assertTrue(epg.isLiveAt(1700001800), "EpgEntry.isLiveAt inside")
+    assertTrue(not epg.isLiveAt(1700004000), "EpgEntry.isLiveAt after")
+    assertEq(epg.durationMinutes(), 60, "EpgEntry.durationMinutes")
+    assertTrue(epg.timeRange().Instr(":") > 0 and epg.timeRange().Instr("–") > 0, "EpgEntry.timeRange format")
+    assertEq(epg.toItem().startAt, 1700000000, "EpgEntry.toItem startAt")
+
+    epgBad = new LibreTV.Models.EpgEntry("Bad", "", 200, 100)
+    assertTrue(not epgBad.isValid(), "EpgEntry invalid when end <= start")
+    assertEq(epgBad.durationMinutes(), 0, "EpgEntry invalid duration 0")
+    assertEq(epgBad.timeRange(), "", "EpgEntry invalid timeRange empty")
+
+    print `TESTES BRS: ${m.passed.ToStr()} ok, ${m.failed.ToStr()} falhas`
     if m.failed > 0 then stop
 end sub

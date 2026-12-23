@@ -874,12 +874,13 @@ sub togglePhoneRemote(settingsIdx as Integer)
     m.pairModeRemote = true
     m.pairActiveCode = code
     srv = defaultPairServer()
+    cs = new LibreTV.Models.CompanionState(code, tvDeviceName())
     m.pairTitle.text = LibreTV.I18n.loc("pair_remote_title")
     m.pairStep.text = LibreTV.I18n.loc1("pair_remote_step", srv)
-    m.pairCode.text = code.Left(3) + "   " + code.Mid(3)
+    m.pairCode.text = cs.formattedCode().Replace("-", "   ")
     m.pairStatus.text = LibreTV.I18n.loc("pair_remote_status")
     m.pairHint.text = LibreTV.I18n.loc("pair_hint")
-    if m.pairQr <> invalid then m.pairQr.uri = srv + "/api/qr?code=" + code + "&tab=remote&t=" + tok
+    if m.pairQr <> invalid then m.pairQr.uri = `${srv}/api/qr?code=${code}&tab=remote&t=${tok}`
     if m.pairQrCaption <> invalid then m.pairQrCaption.text = LibreTV.I18n.loc("pair_qr_caption")
     m.pairPanel.visible = true
     m.top.setFocus(true)
@@ -1322,7 +1323,7 @@ sub trackEvent(eventName as String, bucket = "default" as String)
     if not LibreTV.Store.analyticsEnabled() then return
     srv = defaultPairServer()
     if srv = "" then return
-    if m.analyticsTasks = invalid then m.analyticsTasks = []
+    m.analyticsTasks = m.analyticsTasks ?? []
     ' Mantem referencias ativas para eventos seguidos nao se cancelarem no GC.
     kept = []
     for each t in m.analyticsTasks

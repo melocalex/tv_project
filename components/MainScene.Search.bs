@@ -182,7 +182,7 @@ sub openSearch()
     stopPreview()
     closeGuide()
     if m.searchTask = invalid then startSearch()
-    if m.searchKeyboard = invalid then m.searchKeyboard = createSearchKeyboard()
+    m.searchKeyboard = m.searchKeyboard ?? createSearchKeyboard()
     m.searchLive = true
     m.view = "search"
     m.channelList.visible = false
@@ -202,7 +202,7 @@ end sub
 ' MiniKeyboard antigo.
 function createSearchKeyboard() as Object
     keyboard = CreateObject("roSGNode", "DynamicMiniKeyboard")
-    if keyboard = invalid then keyboard = CreateObject("roSGNode", "MiniKeyboard")
+    keyboard = keyboard ?? CreateObject("roSGNode", "MiniKeyboard")
     palette = CreateObject("roSGNode", "RSGPalette")
     palette.colors = {
         PrimaryTextColor: "0xF2F2F7FF",
@@ -314,7 +314,7 @@ sub onSearchResults(event as Object)
     ' fechada.
     if m.searchLive <> true or task.resultsFor <> m.searchTerm then return
     root = event.getData()
-    if root = invalid then root = CreateObject("roSGNode", "ContentNode")
+    root = root ?? CreateObject("roSGNode", "ContentNode")
     if root.getChildCount() = 0
         searchStatus("Nada com " + Chr(34) + m.searchTerm + Chr(34))
         clearSearchResults()

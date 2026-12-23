@@ -4,6 +4,7 @@ import "pkg:/source/Settings.bs"
 import "pkg:/source/Net.bs"
 import "pkg:/source/Xtream.bs"
 import "pkg:/source/Text.bs"
+import "pkg:/source/Types.bs"
 
 ' PlaylistTask.brs
 ' Monta as tres secoes. Roda fora da thread de render.
@@ -17,11 +18,11 @@ import "pkg:/source/Text.bs"
 ' e pequena, e nao ha API para pedir por partes.
 
 function cacheFileFor(id as String) as String
-    return "cachefs:/meloplayer-" + id + ".m3u"
+    return `cachefs:/meloplayer-${id}.m3u`
 end function
 
 function sectionKinds() as Object
-    return ["canais", "filmes", "series"]
+    return [LibreTV.Types.SectionKind.live, LibreTV.Types.SectionKind.movies, LibreTV.Types.SectionKind.series]
 end function
 
 sub init()
@@ -67,23 +68,23 @@ sub runLoad()
         if source.mode = "xtream"
             added = addXtreamCategories(source, config, roots, counts)
             if added = 0
-                failures.Push(source.name + ": nenhuma categoria")
+                failures.Push(`${source.name}: nenhuma categoria`)
             else
                 labels.Push(source.name)
             end if
         else
             m.top.progressInfo = { stage: "download", source: source.name, done: 0, total: 0, pct: -1 }
-            m.top.progress = "Downloading " + source.name + "..."
+            m.top.progress = `Downloading ${source.name}...`
             result = loadSource(source, config)
             if result.text = ""
-                failures.Push(source.name + ": " + result.error)
+                failures.Push(`${source.name}: ${result.error}`)
             else
                 if result.fromCache then usedCache = true
                 labels.Push(source.name)
                 m.top.progressInfo = { stage: "parse", source: source.name, done: 0, total: 0, pct: 20 }
                 mergeParsed(merged, LibreTV.M3U.parseM3U(result.text, m.top), source.id)
                 ' Lista com EPG fatiado (indice JSON opcional do usuario).
-                if source.epgUrl <> invalid and source.epgUrl <> ""
+                if (source?.epgUrl ?? "") <> ""
                     epgSources.Push({ sourceId: source.id, epgUrl: source.epgUrl })
                 end if
             end if
@@ -92,14 +93,14 @@ sub runLoad()
 
     if merged.total > 0
         m.top.progressInfo = { stage: "build", source: "", done: 0, total: merged.total, pct: 52 }
-        m.top.progress = "Building " + merged.total.ToStr() + " items..."
+        m.top.progress = `Building ${merged.total.ToStr()} items...`
         appendSections(roots, counts, LibreTV.M3U.buildSections(merged, LibreTV.Store.favoritesSet(), config.defaultStreamFormat, m.top))
     end if
 
     m.top.sourceLabel = joinWith(labels, " + ")
 
     if totalGroups(counts) = 0
-        m.top.status = "Nenhuma lista carregou. " + joinWith(failures, " · ")
+        m.top.status = `Nenhuma lista carregou. ${joinWith(failures, " · ")}`
         return
     end if
 
@@ -108,7 +109,7 @@ sub runLoad()
     publish(roots, counts, usedCache)
 
     ' Carregou em parte: mostra a grade e diz o que faltou.
-    if failures.Count() > 0 then m.top.warning = "Falhou: " + joinWith(failures, " · ")
+    if failures.Count() > 0 then m.top.warning = `Falhou: ${joinWith(failures, " · ")}`
 
     ' A grade ja esta na tela. Agora, por tras, o indice de busca das listas
     ' M3U: a SearchTask procura nele como no do Xtream, e a tela nao varre
@@ -139,16 +140,12 @@ sub writeM3uIndexes(merged as Object, config as Object)
             kind = LibreTV.M3U.sectionFor(entries[0].url, groupName)
             group = indexText(groupName)
             for each entry in entries
-                fileKey = entry.sourceId + sep + kind
-                lines = files[fileKey]
-                if lines = invalid
-                    lines = []
-                    files[fileKey] = lines
-                end if
+                fileKey = `${entry.sourceId}${sep}${kind}`
+                lines = files[fileKey] ?? []
+                files[fileKey] = lines
                 name = indexText(entry.name)
-                epg = ""
-                if entry.epgId <> invalid then epg = indexText(entry.epgId)
-                lines.Push(LibreTV.Text.sortKeyOf(name) + sep + name + sep + sep + sep + indexText(entry.logo) + sep + group + sep + epg + sep + sep + indexText(entry.url))
+                epg = indexText(entry?.epgId ?? "")
+                lines.Push(`${LibreTV.Text.sortKeyOf(name)}${sep}${name}${sep}${sep}${sep}${indexText(entry.logo)}${sep}${group}${sep}${epg}${sep}${sep}${indexText(entry.url)}`)
             end for
         end if
     end for
@@ -156,7 +153,7 @@ sub writeM3uIndexes(merged as Object, config as Object)
     savedAt = CreateObject("roDateTime").AsSeconds().ToStr()
     for each fileKey in files
         parts = fileKey.Split(sep)
-        WriteAsciiFile("cachefs:/idx-" + parts[0] + "-" + parts[1] + ".txt", savedAt + chr(10) + files[fileKey].Join(chr(10)))
+        WriteAsciiFile(`cachefs:/idx-${parts[0]}-${parts[1]}.txt`, `${savedAt}${chr(10)}${files[fileKey].Join(chr(10))}`)
     end for
 end sub
 
@@ -183,12 +180,12 @@ function addXtreamCategories(source as Object, config as Object, roots as Object
     for each kind in sectionKinds()
         stepNum = stepNum + 1
         m.top.progressInfo = { stage: "categories", source: source.name, done: stepNum, total: 3, pct: Int((stepNum - 1) * 33) + 10 }
-        m.top.progress = "Categories: " + source.name + "..."
+        m.top.progress = `Categories: ${source.name}...`
         queued = 0
         for each category in LibreTV.Xtream.xtreamCategories(source, kind, config)
             ' Canais sao leves e a primeira categoria abre na hora; o que
             ' pesa e Filmes e Series (Netflix: 1.792 itens, 1,35 MB).
-            if kind <> "canais" and queued < config.prefetchCategories
+            if kind <> LibreTV.Types.SectionKind.live and queued < config.prefetchCategories
                 m.prefetch.Push({ source: source, kind: kind, categoryId: category.id })
                 queued = queued + 1
             end if
@@ -224,11 +221,10 @@ sub loadFromPackage(config as Object)
     else
         m.top.sourceLabel = config.file
         if LibreTV.Net.fileExists(config.file)
-            text = ReadAsciiFile(config.file)
-            if text = invalid then text = ""
+            text = ReadAsciiFile(config.file) ?? ""
         end if
         if text = ""
-            m.top.status = "Não consegui ler a lista em " + config.file
+            m.top.status = `Não consegui ler a lista em ${config.file}`
             return
         end if
     end if
@@ -237,7 +233,7 @@ sub loadFromPackage(config as Object)
     mergeParsed(merged, LibreTV.M3U.parseM3U(text))
 
     if merged.total = 0
-        m.top.status = "A lista foi lida mas não tem nenhum canal (" + m.top.sourceLabel + ")"
+        m.top.status = `A lista foi lida mas não tem nenhum canal (${m.top.sourceLabel})`
         return
     end if
 
@@ -378,8 +374,7 @@ function readCache(id as String, url as String, maxAgeMinutes as Integer) as Str
     if not LibreTV.Net.fileExists(path) then return ""
 
     body = ReadAsciiFile(path)
-    if body = invalid then return ""
-    return body
+    return body ?? ""
 end function
 
 ' Download nao-bloqueante com timeout de inatividade (cancela apenas se os

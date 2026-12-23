@@ -1,8 +1,9 @@
 import "pkg:/source/Types.bs"
+import "pkg:/source/Models.bs"
 
 namespace LibreTV.Settings
 
-    ' Settings.brs
+    ' Settings.bs
     ' As listas do usuario. Varias, cada uma ligavel ou desligavel, e o canal
     ' carrega todas as ligadas de uma vez, juntando por grupo.
     '
@@ -10,39 +11,33 @@ namespace LibreTV.Settings
     ' escreve no proprio pacote. O config/playlist.json que vai no zip serve de
     ' semente para quem prefere configurar pelo Mac; o registry vence.
     '
-    ' Formato de uma fonte:
-    '   { id, name, mode: "xtream" | "m3u", host, user, pass, url, enabled }
+    ' Formato de uma fonte: LibreTV.Types.SourceConfig / LibreTV.Models.SourceEntry.
 
     ' epgUrl: so lista M3U. Indice de EPG fatiado por canal (o do agregador,
     ' docs/epg/index.json); vazio = lista sem programacao.
-    function sourceTemplate() as Object
-        return { id: "", name: "", mode: "m3u", host: "", user: "", pass: "", url: "", epgUrl: "", enabled: true }
+    function sourceTemplate() as LibreTV.Types.SourceConfig
+        entry = new LibreTV.Models.SourceEntry()
+        return entry.toConfig()
     end function
 
-    function newSource(name as String, mode as String) as Object
-        source = sourceTemplate()
-        ' Segundos sozinhos colidem se dois forem criados no mesmo segundo; o id
-        ' tambem nomeia o arquivo de cache, entao nao pode repetir.
-        source.id = CreateObject("roDateTime").AsSeconds().ToStr() + "-" + Rnd(99999).ToStr()
-        source.name = name
-        source.mode = mode
-        return source
+    function newSource(name as String, mode as String) as LibreTV.Types.SourceConfig
+        source = new LibreTV.Models.SourceEntry({
+            ' Segundos sozinhos colidem se dois forem criados no mesmo segundo; o id
+            ' tambem nomeia o arquivo de cache, entao nao pode repetir.
+            id: `${CreateObject("roDateTime").AsSeconds().ToStr()}-${Rnd(99999).ToStr()}`,
+            name: name,
+            mode: mode
+        })
+        return source.toConfig()
     end function
 
     ' Normaliza o que veio do registry: campo que falta ganha o padrao, para uma
     ' entrada velha nao derrubar a leitura.
-    function normalizeSource(raw as Object) as Object
-        source = sourceTemplate()
-        if raw = invalid then return source
-
-        for each key in source
-            if raw[key] <> invalid then source[key] = raw[key]
-        end for
-
-        if source.id = "" then source.id = Rnd(2147483647).ToStr()
-        if source.name = "" then source.name = sourceLabel(source)
-
-        return source
+    function normalizeSource(raw as Object) as LibreTV.Types.SourceConfig
+        entry = new LibreTV.Models.SourceEntry(raw)
+        if entry.id = "" then entry.id = Rnd(2147483647).ToStr()
+        if entry.name = "" then entry.name = entry.shortLabel()
+        return entry.toConfig()
     end function
 
     function sourceList() as Object
@@ -85,7 +80,8 @@ namespace LibreTV.Settings
 
         changed = false
         for each raw in seed
-            if raw.id <> invalid and raw.id <> "" and not known.DoesExist(raw.id) and not blocked.DoesExist(raw.id)
+            seedId = raw?.id ?? ""
+            if seedId <> "" and not known.DoesExist(seedId) and not blocked.DoesExist(seedId)
                 list.Push(normalizeSource(raw))
                 changed = true
             end if
@@ -172,30 +168,22 @@ namespace LibreTV.Settings
     ' URL efetiva da lista, ou "" quando a fonte ainda nao da para usar.
     ' So em Task: cria roUrlTransfer, que a Roku proibe na thread de render.
     function sourceUrlFor(source as Object) as String
-        if source.mode = "xtream"
-            if source.host = "" or source.user = "" then return ""
-
-            base = source.host
-            while base.Len() > 0 and base.Right(1) = "/"
-                base = base.Left(base.Len() - 1)
-            end while
+        entry = new LibreTV.Models.SourceEntry(source)
+        if entry.isXtream()
+            if not entry.isConfigured() then return ""
 
             ' output=m3u8 devolve HLS. O padrao de muitos paineis e ts cru, que o
             ' Video node da Roku engasga.
             escaper = CreateObject("roUrlTransfer")
-            return base + "/get.php?username=" + escaper.Escape(source.user) + "&password=" + escaper.Escape(source.pass) + "&type=m3u_plus&output=m3u8"
+            return `${entry.trimmedHost()}/get.php?username=${escaper.Escape(entry.user)}&password=${escaper.Escape(entry.pass)}&type=m3u_plus&output=m3u8`
         end if
 
-        return source.url
+        return entry.url
     end function
 
     ' Como mostrar a fonte na tela, sem vazar a senha.
     function sourceLabel(source as Object) as String
-        if source.mode = "xtream"
-            if source.host = "" then return "Xtream (sem servidor)"
-            return "Xtream · " + source.host
-        end if
-        if source.url = "" then return "Lista sem URL"
-        return source.url
+        entry = new LibreTV.Models.SourceEntry(source)
+        return entry.shortLabel()
     end function
 end namespace

@@ -10,10 +10,10 @@ namespace LibreTV.M3U
     ' Anexado tanto na PlaylistTask (parse do arquivo baixado) quanto na
     ' MainScene (montagem das linhas de Favoritos e Recentes).
 
-    ' Resultado: { groupOrder: [nomes], groups: { nome: [canais] }, total: n }
-    function parseM3U(text as String, progressNode = invalid as Dynamic) as Object
+    ' Resultado: LibreTV.Types.M3uParsed ({ groupOrder, groups, total })
+    function parseM3U(text as String, progressNode = invalid as Dynamic) as LibreTV.Types.M3uParsed
         quote = chr(34)
-        attrPattern = "([a-zA-Z0-9_\-]+)\s*=\s*" + quote + "([^" + quote + "]*)" + quote
+        attrPattern = `([a-zA-Z0-9_\-]+)\s*=\s*${quote}([^${quote}]*)${quote}`
         reAttr = CreateObject("roRegex", attrPattern, "")
 
         result = { groupOrder: [], groups: {}, total: 0 }
@@ -33,7 +33,7 @@ namespace LibreTV.M3U
                 else if line.Left(8) = "#EXTGRP:"
                     extGroup = line.Mid(8).Trim()
                 else if line.Left(11) = "#EXTVLCOPT:"
-                    if pending = invalid then pending = { name: "", logo: "", group: "", id: "" }
+                    pending = pending ?? { name: "", logo: "", group: "", id: "" }
                     opt = line.Mid(11).Trim()
                     lowOpt = LCase(opt)
                     if lowOpt.Left(16) = "http-user-agent="
@@ -92,21 +92,12 @@ namespace LibreTV.M3U
     end function
 
     sub addChannel(result as Object, pending as Object, extGroup as String, url as String)
-        name = ""
-        logo = ""
-        group = ""
-        id = ""
-        ua = ""
-        ref = ""
-
-        if pending <> invalid
-            name = pending.name
-            logo = pending.logo
-            group = pending.group
-            id = pending.id
-            if pending.httpUserAgent <> invalid then ua = pending.httpUserAgent
-            if pending.httpReferrer <> invalid then ref = pending.httpReferrer
-        end if
+        name = pending?.name ?? ""
+        logo = pending?.logo ?? ""
+        group = pending?.group ?? ""
+        id = pending?.id ?? ""
+        ua = pending?.httpUserAgent ?? ""
+        ref = pending?.httpReferrer ?? ""
 
         if group = "" then group = extGroup
         if group = "" then group = "Sem grupo"
@@ -135,14 +126,14 @@ namespace LibreTV.M3U
         query = clean.Instr("?")
         if query >= 0 then clean = clean.Left(query)
 
-        if clean.Instr(".m3u8") >= 0 then return "hls"
-        if clean.Instr(".mpd") >= 0 then return "dash"
-        if clean.Instr(".ism") >= 0 then return "ism"
-        if clean.Instr(".mp4") >= 0 or clean.Instr(".mov") >= 0 or clean.Instr(".m4v") >= 0 then return "mp4"
-        if clean.Instr(".mkv") >= 0 then return "mkv"
-        if clean.Instr(".mp3") >= 0 then return "mp3"
-        if clean.Right(4) = ".avi" or clean.Right(4) = ".wmv" or clean.Right(4) = ".flv" or clean.Right(5) = ".rmvb" or clean.Right(4) = ".vob" or clean.Right(5) = ".divx" then return "unsupported"
-        if clean.Instr(".ts") >= 0 then return "ts"
+        if clean.Instr(".m3u8") >= 0 then return LibreTV.Types.StreamKind.hls
+        if clean.Instr(".mpd") >= 0 then return LibreTV.Types.StreamKind.dash
+        if clean.Instr(".ism") >= 0 then return LibreTV.Types.StreamKind.ism
+        if clean.Instr(".mp4") >= 0 or clean.Instr(".mov") >= 0 or clean.Instr(".m4v") >= 0 then return LibreTV.Types.StreamKind.mp4
+        if clean.Instr(".mkv") >= 0 then return LibreTV.Types.StreamKind.mkv
+        if clean.Instr(".mp3") >= 0 then return LibreTV.Types.StreamKind.mp3
+        if clean.Right(4) = ".avi" or clean.Right(4) = ".wmv" or clean.Right(4) = ".flv" or clean.Right(5) = ".rmvb" or clean.Right(4) = ".vob" or clean.Right(5) = ".divx" then return LibreTV.Types.StreamKind.unsupported
+        if clean.Instr(".ts") >= 0 then return LibreTV.Types.StreamKind.ts
         return fallback
     end function
 
@@ -151,7 +142,7 @@ namespace LibreTV.M3U
     function normalizeText(text as String) as String
         out = LCase(text)
         ' Texto so ASCII (a maioria dos nomes) nao passa pelas 28 trocas.
-        if m.normNonAscii = invalid then m.normNonAscii = CreateObject("roRegex", "[^\x00-\x7F]", "")
+        m.normNonAscii = m.normNonAscii ?? CreateObject("roRegex", "[^\x00-\x7F]", "")
         if not m.normNonAscii.IsMatch(out) then return out
         out = out.Replace("Á", "a").Replace("À", "a").Replace("Ã", "a").Replace("Â", "a")
         out = out.Replace("á", "a").Replace("à", "a").Replace("ã", "a").Replace("â", "a")
@@ -176,15 +167,15 @@ namespace LibreTV.M3U
         query = path.Instr("?")
         if query >= 0 then path = path.Left(query)
 
-        if path.Instr("/movie/") >= 0 or path.Instr("/movies/") >= 0 then return "filmes"
-        if path.Instr("/series/") >= 0 then return "series"
-        if path.Instr("/live/") >= 0 then return "canais"
+        if path.Instr("/movie/") >= 0 or path.Instr("/movies/") >= 0 then return LibreTV.Types.SectionKind.movies
+        if path.Instr("/series/") >= 0 then return LibreTV.Types.SectionKind.series
+        if path.Instr("/live/") >= 0 then return LibreTV.Types.SectionKind.live
 
-        if not isVodFile(path) then return "canais"
+        if not isVodFile(path) then return LibreTV.Types.SectionKind.live
 
         name = normalizeText(groupTitle)
-        if name.Instr("serie") >= 0 or name.Instr("temporada") >= 0 or name.Instr("anime") >= 0 or name.Instr("tv show") >= 0 then return "series"
-        return "filmes"
+        if name.Instr("serie") >= 0 or name.Instr("temporada") >= 0 or name.Instr("anime") >= 0 or name.Instr("tv show") >= 0 then return LibreTV.Types.SectionKind.series
+        return LibreTV.Types.SectionKind.movies
     end function
 
     function isVodFile(path as String) as Boolean

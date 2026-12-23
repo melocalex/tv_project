@@ -4,6 +4,8 @@
  *   - LTV001: MainScene.xml must never import Net.bs / Net.brs (render-thread crash).
  *   - LTV002: Render-safe source modules (Store, M3U, Text, I18n, Settings, Xmltv, Types, Models)
  *             must never import Net.bs.
+ *   - LTV003: Private data files (config/playlist.json, playlists/amostra.m3u) must never enter
+ *             the compiled program.
  */
 const path = require("path");
 
@@ -18,13 +20,34 @@ const RENDER_SAFE_MODULES = new Set([
   "models.bs",
 ]);
 
+const FORBIDDEN_PRIVATE_PATHS = [
+  "config/playlist.json",
+  "playlists/amostra.m3u",
+];
+
 module.exports = function libreTvGuardPlugin() {
   return {
     name: "libretv-guard",
     afterProgramValidate(program) {
       let mainSceneChecked = false;
       for (const file of Object.values(program.files)) {
-        const base = path.basename(file.pkgPath || "").toLowerCase();
+        const pkgPath = (file.pkgPath || "").replace(/\\/g, "/").toLowerCase();
+        const base = path.basename(pkgPath);
+
+        // LTV003: Block private playlists / credentials from ever entering the build graph
+        for (const forbidden of FORBIDDEN_PRIVATE_PATHS) {
+          if (pkgPath.endsWith(`/${forbidden}`) || pkgPath === forbidden) {
+            program.addDiagnostics([
+              {
+                file,
+                code: "LTV003",
+                severity: 1, // Error
+                message: `Private file must never be bundled in LibreTV (${file.pkgPath}).`,
+                range: { start: { line: 0, character: 0 }, end: { line: 0, character: 10 } },
+              },
+            ]);
+          }
+        }
 
         // LTV001: Verify MainScene.xml never pulls in Net.bs / Net.brs
         if (base === "mainscene.xml" && typeof file.getAllDependencies === "function") {

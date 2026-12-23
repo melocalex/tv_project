@@ -748,7 +748,7 @@ function buildRow(title as String, entries as Object, rowId as String, sectionKe
     row.id = rowId
     row.title = title
 
-    if favSet = invalid then favSet = LibreTV.Store.favoritesSet()
+    favSet = favSet ?? LibreTV.Store.favoritesSet()
     for each entry in entries
         ' O servidor de origem vai junto: apagar o servidor leva o item.
         LibreTV.M3U.appendChannel(row, entry, favSet, "hls", sectionKey, valueOrEmpty(entry.source))

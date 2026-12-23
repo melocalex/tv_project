@@ -3,6 +3,7 @@ import "pkg:/source/Store.bs"
 import "pkg:/source/Settings.bs"
 import "pkg:/source/Xtream.bs"
 import "pkg:/source/Net.bs"
+import "pkg:/source/Models.bs"
 
 ' EpgTask.brs
 ' Duas fontes de EPG: Xtream (get_short_epg pelo streamId) e lista M3U com
@@ -45,7 +46,7 @@ sub answer(initialRequest as Object, port as Object)
         for each k in m.config
             epgCfg[k] = m.config[k]
         end for
-        if epgCfg.timeoutSeconds = invalid or epgCfg.timeoutSeconds > 5 then epgCfg.timeoutSeconds = 5
+        if (epgCfg?.timeoutSeconds ?? 0) <= 0 or epgCfg.timeoutSeconds > 5 then epgCfg.timeoutSeconds = 5
 
         out = {}
         sent = 0
@@ -53,11 +54,10 @@ sub answer(initialRequest as Object, port as Object)
         total = curReq.keys.Count()
         for idx = 0 to total - 1
             entry = curReq.keys[idx]
-            outKey = entry.cacheKey
-            if outKey = invalid or outKey = "" then outKey = entry.key
-            if entry.slice <> invalid and entry.slice <> ""
+            outKey = (entry?.cacheKey ?? "") <> "" ? entry.cacheKey : entry.key
+            if (entry?.slice ?? "") <> ""
                 out[outKey] = epgSliceListings(entry.slice, epgCfg)
-            else if source <> invalid and source.mode = "xtream"
+            else if source?.mode = "xtream"
                 out[outKey] = LibreTV.Xtream.xtreamShortEpg(source, entry.key, epgCfg, curReq.limit)
             else
                 out[outKey] = []
@@ -104,9 +104,8 @@ function epgSliceListings(url as String, config as Object) as Object
     if parsed = invalid or parsed.programmes = invalid then return out
 
     for each programme in parsed.programmes
-        description = programme.d
-        if description = invalid then description = ""
-        out.Push({ title: programme.t, description: description, startAt: programme.s, endAt: programme.e })
+        epg = new LibreTV.Models.EpgEntry(programme.t, programme?.d ?? "", programme.s, programme.e)
+        out.Push(epg.toItem())
     end for
     return out
 end function

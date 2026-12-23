@@ -69,19 +69,19 @@ sub updateServerCard()
     end if
 
     if item.action = "combine"
-        state = "Desligado"
-        if item.active then state = "Ligado"
-        fillCard("muted", "Combinar catálogos: " + state, "Todos numa grade só", "Cada conta abre a sua própria conexão", "", "OK  liga ou desliga")
+        state = item.active ? "Ligado" : "Desligado"
+        fillCard("muted", `Combinar catálogos: ${state}`, "Todos numa grade só", "Cada conta abre a sua própria conexão", "", "OK  liga ou desliga")
         return
     end if
 
     source = LibreTV.Settings.findSource(item.sourceId)
     if source = invalid then return
+    srcModel = new LibreTV.Models.SourceEntry(source)
 
-    keys = "OK  usar só este" + chr(10) + "*  editar, desligar ou remover"
+    keys = `OK  usar só este${chr(10)}*  editar, desligar ou remover`
 
-    if source.mode <> "xtream"
-        fillCard("muted", "Lista M3U", "Sem validade informada", "A lista não informa", "", keys)
+    if not srcModel.isXtream()
+        fillCard("muted", "Lista M3U", "Sem validade informada", srcModel.shortLabel(), "", keys)
         return
     end if
 
@@ -102,7 +102,7 @@ sub updateServerCard()
     else if account.latencyMs >= m.config.slowLatencyMs
         level = "warn"
     end if
-    statusText = "Online  ·  " + Str(account.latencyMs).Trim() + " ms"
+    statusText = `Online  ·  ${Str(account.latencyMs).Trim()} ms`
 
     screens = ""
     if account.maxConnections = "1"
@@ -474,7 +474,7 @@ sub askNextField()
 
     field = m.wizardSteps[m.wizardIndex]
     value = m.draft[field]
-    if value = invalid then value = ""
+    value = value ?? ""
     if field = "host" and value = "" then value = "http://"
     if field = "name" and value = "" then value = defaultServerName(m.draft)
 

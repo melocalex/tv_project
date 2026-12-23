@@ -388,7 +388,7 @@ sub init()
     m.categoryJobs = {}
     m.loadedRows = []
     m.maxLoaded = 8
-    m.maxLoadedItems = 6000
+    m.maxLoadedItems = LibreTV.Types.MAX_LOADED_ITEMS_DEFAULT
     m.loadedItems = 0
 
     ' Pilha de telas para o Voltar: abrir uma serie empilha a grade anterior.
@@ -679,8 +679,8 @@ sub onPlaylistStatus(event as Object)
     if m.task.maxLoadedCategories > 0 then m.maxLoaded = m.task.maxLoadedCategories
     if m.task.maxLoadedItems > 0 then m.maxLoadedItems = m.task.maxLoadedItems
     if isLowMemoryDevice()
-        if m.maxLoaded > 4 then m.maxLoaded = 4
-        if m.maxLoadedItems > 2000 then m.maxLoadedItems = 2000
+        if m.maxLoaded > LibreTV.Types.MAX_LOADED_LOW_MEM then m.maxLoaded = LibreTV.Types.MAX_LOADED_LOW_MEM
+        if m.maxLoadedItems > LibreTV.Types.MAX_LOADED_ITEMS_LOW_MEM then m.maxLoadedItems = LibreTV.Types.MAX_LOADED_ITEMS_LOW_MEM
     end if
     m.loadedItems = 0
     if m.task.uiConfig <> invalid then m.config = m.task.uiConfig
@@ -1019,7 +1019,7 @@ sub handlePointerInput(args as Object)
         if target = "nav" and m.view = "browse" and m.navList.content <> invalid
             count = m.navList.content.getChildCount()
             if count <= 0 then return
-            if m.simNavTop = invalid then m.simNavTop = 0
+            m.simNavTop = m.simNavTop ?? 0
             vis = 10
             newTop = m.simNavTop + delta
             if newTop < 0 then newTop = 0
@@ -1062,7 +1062,7 @@ sub handlePointerInput(args as Object)
         else if target = "settings" and m.view = "settings" and m.settingsList.content <> invalid
             count = m.settingsList.content.getChildCount()
             if count <= 0 then return
-            if m.simSetTop = invalid then m.simSetTop = 0
+            m.simSetTop = m.simSetTop ?? 0
             vis = 7
             newTop = m.simSetTop + delta
             if newTop < 0 then newTop = 0
@@ -1453,24 +1453,22 @@ sub emitSimState()
     if m.tabBar.isInFocusChain() and m.tabBar.itemFocused >= 0 then ti = m.tabBar.itemFocused
     ni = navPosition()
     if ni < 0 then ni = 0
-    if m.simNavTop = invalid then m.simNavTop = 0
+    m.simNavTop = m.simNavTop ?? 0
     if ni < m.simNavTop then m.simNavTop = ni
     if ni > m.simNavTop + 9 then m.simNavTop = ni - 9
     si = m.settingsList.itemFocused
     if si < 0 then si = 0
-    if m.simSetTop = invalid then m.simSetTop = 0
+    m.simSetTop = m.simSetTop ?? 0
     if si < m.simSetTop then m.simSetTop = si
     if si > m.simSetTop + 6 then m.simSetTop = si - 6
     wi = m.welcomeList.itemFocused
     if wi < 0 then wi = 0
     srv = m.serverList.itemFocused
     if srv < 0 then srv = 0
-    vm = "g"
-    if m.browseKind = "canais" or LibreTV.Store.viewModeFor(m.browseKind) = "list" then vm = "l"
-    sf = "0"
-    if m.view = "series" and m.seriesFavBtn <> invalid and m.seriesFavBtn.visible then sf = "1"
-    line = f + "," + m.view + "," + m.tabId + "," + m.browseKind + "," + ti.ToStr() + "," + ni.ToStr() + "," + m.simNavTop.ToStr() + "," + m.currentItem.ToStr() + "," + m.viewTopRow.ToStr() + "," + si.ToStr() + "," + m.simSetTop.ToStr() + "," + wi.ToStr() + "," + srv.ToStr() + "," + vm + "," + sf
+    vm = (m.browseKind = LibreTV.Types.SectionKind.live or LibreTV.Store.viewModeFor(m.browseKind) = "list") ? "l" : "g"
+    sf = (m.view = "series" and m.seriesFavBtn?.visible = true) ? "1" : "0"
+    line = `${f},${m.view},${m.tabId},${m.browseKind},${ti.ToStr()},${ni.ToStr()},${m.simNavTop.ToStr()},${m.currentItem.ToStr()},${m.viewTopRow.ToStr()},${si.ToStr()},${m.simSetTop.ToStr()},${wi.ToStr()},${srv.ToStr()},${vm},${sf}`
     if m.lastSimLine = line then return
     m.lastSimLine = line
-    print "[sim] " + line
+    print `[sim] ${line}`
 end sub

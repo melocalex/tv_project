@@ -49,8 +49,7 @@ sub onItemContentChanged()
     nameWidth = m.nameWidth
     m.star.visible = (content.favorite = true)
 
-    nowText = content.nowText
-    if nowText = invalid then nowText = ""
+    nowText = content.nowText ?? ""
     m.now.text = nowText
     m.now.visible = (nowText <> "")
     m.name.width = nameWidth
@@ -69,9 +68,7 @@ sub onItemContentChanged()
         m.badge.translation = [288, 17]
     end if
 
-    uri = content.HDGRIDPOSTERURL
-    if uri = invalid or uri = "" then uri = content.HDPOSTERURL
-    if uri = invalid then uri = ""
+    uri = (content.HDGRIDPOSTERURL ?? "") <> "" ? content.HDGRIDPOSTERURL : (content.HDPOSTERURL ?? "")
 
     if uri <> ""
         m.number.visible = false
@@ -85,12 +82,11 @@ end sub
 ' Numero do canal quando o provedor manda; senao as iniciais do nome.
 function badgeFor(content as Object) as String
     if content = invalid then return ""
-    number = content.channelNumber
-    if number <> invalid and number <> "" and number <> "0" then return number
+    number = content?.channelNumber ?? ""
+    if number <> "" and number <> "0" then return number
 
-    title = content.title
-    if title = invalid or title = "" then return ""
-    return UCase(title.Left(2))
+    title = content?.title ?? ""
+    return title <> "" ? UCase(title.Left(2)) : ""
 end function
 
 ' Tres estados: focado (lista com foco), selecionado (item corrente com o foco

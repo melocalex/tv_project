@@ -45,7 +45,7 @@ namespace LibreTV.Text
         m.textDigitRe = CreateObject("roRegex", "[0-9+]", "")
         m.textLowerPairs = [["Á", "á"], ["À", "à"], ["Â", "â"], ["Ã", "ã"], ["É", "é"], ["Ê", "ê"], ["Í", "í"], ["Ó", "ó"], ["Ô", "ô"], ["Õ", "õ"], ["Ú", "ú"], ["Ü", "ü"], ["Ç", "ç"], ["Ñ", "ñ"]]
         m.textUpperPairs = [["á", "Á"], ["à", "À"], ["â", "Â"], ["ã", "Ã"], ["é", "É"], ["ê", "Ê"], ["í", "Í"], ["ó", "Ó"], ["ô", "Ô"], ["õ", "Õ"], ["ú", "Ú"], ["ü", "Ü"], ["ç", "Ç"], ["ñ", "Ñ"]]
-        if m.textNonAscii = invalid then m.textNonAscii = CreateObject("roRegex", "[^\x00-\x7F]", "")
+        m.textNonAscii = m.textNonAscii ?? CreateObject("roRegex", "[^\x00-\x7F]", "")
     end sub
 
     function titleCase(text as String) as String
@@ -74,8 +74,8 @@ namespace LibreTV.Text
                 piece = upperPt(lower.Left(1)) + lower.Mid(1)
             end if
 
-            if index > 0 then out = out + " "
-            out = out + piece
+            if index > 0 then out = `${out} `
+            out = `${out}${piece}`
         end for
 
         return out
@@ -127,7 +127,7 @@ namespace LibreTV.Text
         out = LCase(stripLeadingSymbols(text))
         ' Pela propria tabela: o regex pode ja existir (textTables o cria).
         if m.textFold = invalid
-            if m.textNonAscii = invalid then m.textNonAscii = CreateObject("roRegex", "[^\x00-\x7F]", "")
+            m.textNonAscii = m.textNonAscii ?? CreateObject("roRegex", "[^\x00-\x7F]", "")
             m.textFold = [["á", "a"], ["à", "a"], ["â", "a"], ["ã", "a"], ["ä", "a"], ["Á", "a"], ["À", "a"], ["Â", "a"], ["Ã", "a"], ["é", "e"], ["è", "e"], ["ê", "e"], ["ë", "e"], ["É", "e"], ["Ê", "e"], ["í", "i"], ["ì", "i"], ["î", "i"], ["ï", "i"], ["Í", "i"], ["ó", "o"], ["ò", "o"], ["ô", "o"], ["õ", "o"], ["ö", "o"], ["Ó", "o"], ["Ô", "o"], ["Õ", "o"], ["ú", "u"], ["ù", "u"], ["û", "u"], ["ü", "u"], ["Ú", "u"], ["Ü", "u"], ["ç", "c"], ["Ç", "c"], ["ñ", "n"], ["Ñ", "n"]]
         end if
         if not m.textNonAscii.IsMatch(out) then return out
@@ -140,15 +140,14 @@ namespace LibreTV.Text
     ' "A".."Z", ou "#" para numero e o resto.
     function initialOf(text as String) as String
         first = sortKeyOf(text).Left(1)
-        if first >= "a" and first <= "z" then return UCase(first)
-        return "#"
+        return (first >= "a" and first <= "z") ? UCase(first) : "#"
     end function
 
     ' Qualidade no fim do nome vira selo: "GLOBO SP FHD" -> { name: "GLOBO SP",
     ' label: "FHD" }. 4K e UHD viram "4K"; FULL HD, "FHD". Sem qualidade no fim,
     ' label vazio e o nome como veio.
     function qualityOf(title as String) as Object
-        if m.qualityRe = invalid then m.qualityRe = CreateObject("roRegex", "^(.*?)[\s\-\|\[\(]+(4K|UHD|FHD|FULL ?HD|HD)[\]\)]?\s*$", "i")
+        m.qualityRe = m.qualityRe ?? CreateObject("roRegex", "^(.*?)[\s\-\|\[\(]+(4K|UHD|FHD|FULL ?HD|HD)[\]\)]?\s*$", "i")
         name = title
         label = ""
         rank = { HD: 1, FHD: 2, "4K": 3 }
@@ -183,12 +182,8 @@ namespace LibreTV.Text
             end for
             return diffs <= 1
         end if
-        shorter = candidate
-        longer = term
-        if la > lb
-            shorter = term
-            longer = candidate
-        end if
+        shorter = la > lb ? term : candidate
+        longer = la > lb ? candidate : term
         si = 0
         li = 0
         skipped = false

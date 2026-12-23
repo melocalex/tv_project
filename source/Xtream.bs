@@ -2,6 +2,7 @@ import "pkg:/source/Net.bs"
 import "pkg:/source/M3U.bs"
 import "pkg:/source/Text.bs"
 import "pkg:/source/Types.bs"
+import "pkg:/source/Models.bs"
 
 namespace LibreTV.Xtream
 
@@ -15,25 +16,22 @@ namespace LibreTV.Xtream
     ' saem temporada, episodio e EPG prontos, sem adivinhar nada do nome.
 
     function xtreamBase(source as Object) as String
-        base = source.host
-        while base.Len() > 0 and base.Right(1) = "/"
-            base = base.Left(base.Len() - 1)
-        end while
-        return base
+        entry = new LibreTV.Models.SourceEntry(source)
+        return entry.trimmedHost()
     end function
 
     function xtreamApiUrl(source as Object, action as String, extra as String) as String
         escaper = CreateObject("roUrlTransfer")
-        url = xtreamBase(source) + "/player_api.php?username=" + escaper.Escape(source.user) + "&password=" + escaper.Escape(source.pass)
-        if action <> "" then url = url + "&action=" + action
-        if extra <> "" then url = url + "&" + extra
+        url = `${xtreamBase(source)}/player_api.php?username=${escaper.Escape(source.user)}&password=${escaper.Escape(source.pass)}`
+        if action <> "" then url = `${url}&action=${action}`
+        if extra <> "" then url = `${url}&${extra}`
         return url
     end function
 
     ' Os tres tipos de midia, com o nome que a API usa em cada um.
     function xtreamActions(kind as String) as Object
-        if kind = "filmes" then return { categories: "get_vod_categories", items: "get_vod_streams", idField: "stream_id", path: "movie" }
-        if kind = "series" then return { categories: "get_series_categories", items: "get_series", idField: "series_id", path: "series" }
+        if kind = LibreTV.Types.SectionKind.movies then return { categories: "get_vod_categories", items: "get_vod_streams", idField: "stream_id", path: "movie" }
+        if kind = LibreTV.Types.SectionKind.series then return { categories: "get_series_categories", items: "get_series", idField: "series_id", path: "series" }
         return { categories: "get_live_categories", items: "get_live_streams", idField: "stream_id", path: "live" }
     end function
 
@@ -43,17 +41,16 @@ namespace LibreTV.Xtream
     ' servidor: monta uma vez por thread, e nao um roUrlTransfer por item (1.792
     ' por categoria na Netflix).
     function xtreamStreamUrl(source as Object, path as String, id as String, extension as String) as String
-        key = source.id + chr(9) + source.user + chr(9) + source.pass
-        if m.xtreamPrefix = invalid then m.xtreamPrefix = {}
+        key = `${source.id}${chr(9)}${source.user}${chr(9)}${source.pass}`
+        m.xtreamPrefix = m.xtreamPrefix ?? {}
         prefix = m.xtreamPrefix[key]
         if prefix = invalid
             escaper = CreateObject("roUrlTransfer")
-            prefix = { base: xtreamBase(source) + "/", creds: "/" + escaper.Escape(source.user) + "/" + escaper.Escape(source.pass) + "/" }
+            prefix = { base: `${xtreamBase(source)}/`, creds: `/${escaper.Escape(source.user)}/${escaper.Escape(source.pass)}/` }
             m.xtreamPrefix[key] = prefix
         end if
-        suffix = extension
-        if suffix = "" then suffix = "m3u8"
-        return prefix.base + path + prefix.creds + id + "." + suffix
+        suffix = extension <> "" ? extension : "m3u8"
+        return `${prefix.base}${path}${prefix.creds}${id}.${suffix}`
     end function
 
     ' Devolve [{ id, name }] ou [] quando falha. Usa cache em disco e timeout curto
@@ -170,7 +167,7 @@ namespace LibreTV.Xtream
                         if type(rawBd) = "roArray" and rawBd.Count() > 0
                             item.backdropUrl = xtreamText(rawBd[0])
                         else
-                            if m.backdropRe = invalid then m.backdropRe = CreateObject("roRegex", "https?://[^'" + Chr(34) + "\]\s]+", "")
+                            m.backdropRe = m.backdropRe ?? CreateObject("roRegex", `https?://[^'${Chr(34)}\]\s]+`, "")
                             bdMatch = m.backdropRe.Match(xtreamText(rawBd))
                             if bdMatch.Count() > 0 then item.backdropUrl = bdMatch[0]
                         end if
@@ -222,7 +219,7 @@ namespace LibreTV.Xtream
     ' canal e nao comporta uma chave por categoria.
 
     function categoryCacheFile(source as Object, kind as String, categoryId as String) as String
-        return "cachefs:/cat-" + source.id + "-" + kind + "-" + categoryId + ".json"
+        return `cachefs:/cat-${source.id}-${kind}-${categoryId}.json`
     end function
 
     ' JSON da categoria: do disco se estiver valido, senao da rede (e grava).
@@ -258,7 +255,7 @@ namespace LibreTV.Xtream
         ' a categoria so vem da rede.
         ' ToStr, nao Str: na Roku Str recebe Float e um epoch de 10 digitos sai
         ' "1.79282e+09", que ToInt le como 1 e o cache parece sempre vencido.
-        WriteAsciiFile(path, savedAt.ToStr() + chr(10) + body)
+        WriteAsciiFile(path, `${savedAt.ToStr()}${chr(10)}${body}`)
     end sub
 
     ' Aquece o disco sem montar no nenhum: so baixa o JSON se nao houver cache.
@@ -323,7 +320,7 @@ namespace LibreTV.Xtream
         if type(raw) = "roArray" and raw.Count() > 0
             backdrop = xtreamText(raw[0])
         else
-            if m.backdropRe = invalid then m.backdropRe = CreateObject("roRegex", "https?://[^'" + Chr(34) + "\]\s]+", "")
+            m.backdropRe = m.backdropRe ?? CreateObject("roRegex", `https?://[^'${Chr(34)}\]\s]+`, "")
             match = m.backdropRe.Match(xtreamText(raw))
             if match.Count() > 0 then backdrop = match[0]
         end if
@@ -369,7 +366,7 @@ namespace LibreTV.Xtream
     ' Nota de 0-10 para 0-5 com uma casa: 7.4 -> "3.7".
     function ratingFive(ten as Float) as String
         tenths = Int(ten * 5 + 0.5)
-        return (tenths \ 10).ToStr() + "." + (tenths MOD 10).ToStr()
+        return `${(tenths \ 10).ToStr()}.${(tenths MOD 10).ToStr()}`
     end function
 
     ' "O11ZE S02E04" vira "Episodio 4". Se sobrar nome depois do SxxEyy, ele vai
@@ -380,28 +377,28 @@ namespace LibreTV.Xtream
         if number = "" then return title
 
         label = "Episódio " + number
-        if m.episodeNameRe = invalid then m.episodeNameRe = CreateObject("roRegex", "S\d+\s*E\d+\s*[-:]?\s*(.*)$", "i")
+        m.episodeNameRe = m.episodeNameRe ?? CreateObject("roRegex", "S\d+\s*E\d+\s*[-:]?\s*(.*)$", "i")
         match = m.episodeNameRe.Match(title)
-        if match.Count() > 1 and match[1].Trim() <> "" then label = label + " · " + match[1].Trim()
+        if match.Count() > 1 and match[1].Trim() <> "" then label = `${label} · ${match[1].Trim()}`
         return label
     end function
 
-    ' Programacao curta de um canal: [{ title, start, end }]. Pequeno de proposito,
-    ' carregado so para o canal em foco.
+    ' Programacao curta de um canal: [{ title, startAt, endAt, description }].
     ' limit 4 cobre a previa (agora + 2 proximos); o Guia pede 12, umas horas.
     function xtreamShortEpg(source as Object, streamId as String, config as Object, limit = 4 as Integer) as Object
-        parsed = xtreamFetchJson(xtreamApiUrl(source, "get_short_epg", "stream_id=" + streamId + "&limit=" + limit.ToStr()), config)
+        parsed = xtreamFetchJson(xtreamApiUrl(source, "get_short_epg", `stream_id=${streamId}&limit=${limit.ToStr()}`), config)
 
         out = []
-        if parsed = invalid or parsed.epg_listings = invalid then return out
+        if parsed?.epg_listings = invalid then return out
 
         for each entry in parsed.epg_listings
-            out.Push({
-                title: xtreamDecode(xtreamText(entry.title)),
-                description: xtreamDecode(xtreamText(entry.description)),
-                startAt: xtreamText(entry.start_timestamp).ToInt(),
-                endAt: xtreamText(entry.stop_timestamp).ToInt()
-            })
+            item = new LibreTV.Models.EpgEntry(
+                xtreamDecode(xtreamText(entry.title)),
+                xtreamDecode(xtreamText(entry.description)),
+                xtreamText(entry.start_timestamp).ToInt(),
+                xtreamText(entry.stop_timestamp).ToInt()
+            )
+            out.Push(item.toItem())
         end for
 
         return out

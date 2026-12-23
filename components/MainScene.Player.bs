@@ -809,7 +809,7 @@ function trySiblingBackupChannel(item as Dynamic) as Boolean
     if item = invalid then return false
     container = currentContainer()
     if container = invalid then return false
-    if m.triedBackupUrls = invalid then m.triedBackupUrls = {}
+    m.triedBackupUrls = m.triedBackupUrls ?? {}
     m.triedBackupUrls[valueOrEmpty(item.url)] = true
     baseName = LibreTV.Text.sortKeyOf(LibreTV.Text.qualityOf(item.title).name)
     if baseName.Len() < 3 then return false

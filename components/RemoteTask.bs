@@ -1,6 +1,6 @@
 import "pkg:/source/Net.bs"
 
-' RemoteTask.brs
+' RemoteTask.bs
 ' Comunicacao autenticada (X-Companion-Token) entre a TV e o companheiro mobile.
 ' Nenhuma credencial ou URL de reproducao sai da TV.
 
@@ -9,11 +9,11 @@ sub init()
 end sub
 
 sub runRemoteTask()
-    server = m.top.server
-    code = m.top.code
-    mode = m.top.mode
-    token = m.top.token
-    if server = invalid or server = "" or code = invalid or code = "" or token = invalid or token = ""
+    server = m.top.server ?? ""
+    code = m.top.code ?? ""
+    mode = m.top.mode ?? ""
+    token = m.top.token ?? ""
+    if server = "" or code = "" or token = ""
         m.top.status = "idle"
         return
     end if
@@ -24,16 +24,16 @@ sub runRemoteTask()
     headers = { "X-Companion-Token": token }
 
     if mode = "session"
-        postRemoteJson(server + "/api/session/" + code, m.top.bodyJson, token, 6)
+        postRemoteJson(`${server}/api/session/${code}`, m.top.bodyJson, token, 6)
         m.top.status = "sent"
         return
     else if mode = "results"
-        postRemoteJson(server + "/api/results/" + code, m.top.bodyJson, token, 8)
+        postRemoteJson(`${server}/api/results/${code}`, m.top.bodyJson, token, 8)
         m.top.status = "sent"
         return
     end if
 
-    res = LibreTV.Net.fetchUrl(server + "/api/cmd/" + code, headers, 8)
+    res = LibreTV.Net.fetchUrl(`${server}/api/cmd/${code}`, headers, 8)
     if res.code = 204 or res.code = 404
         m.top.status = "idle"
         return

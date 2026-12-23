@@ -1,4 +1,5 @@
 import "pkg:/source/Net.bs"
+import "pkg:/source/Types.bs"
 
 ' AmbientTask.brs
 ' Conteudo e imagens do modo Ambiente. Cada camada cai de um jeito diferente,
@@ -34,8 +35,8 @@ sub loadPhrases(config as Object)
             phrases = phrasesOf(readIfExists(copy))
         end if
     end if
-    if phrases = invalid then phrases = phrasesOf(readIfExists("pkg:/content/frases.json"))
-    if phrases = invalid then phrases = ["Take a deep breath: everything else can wait."]
+    phrases = phrases ?? phrasesOf(readIfExists("pkg:/content/frases.json"))
+    phrases = phrases ?? ["Take a deep breath: everything else can wait."]
 
     m.top.settings = {
         phraseSeconds: config.ambientPhraseSeconds,
@@ -81,9 +82,7 @@ end function
 
 function readIfExists(path as String) as String
     if not LibreTV.Net.fileExists(path) then return ""
-    text = ReadAsciiFile(path)
-    if text = invalid then return ""
-    return text
+    return ReadAsciiFile(path) ?? ""
 end function
 
 ' ------------------------------------------------------------------ fotos
@@ -111,7 +110,7 @@ sub loadPhoto(config as Object)
         dropOverflow(index, fs, config, fresh)
         writeIndex(index)
         m.top.credit = index[fresh].credit
-        m.top.photoPath = ambientDir() + "/" + fresh
+        m.top.photoPath = `${ambientDir()}/${fresh}`
         m.top.status = "ok"
         return
     end if
@@ -120,7 +119,7 @@ sub loadPhoto(config as Object)
     pick = randomCached(index, fs)
     if pick <> ""
         m.top.credit = index[pick].credit
-        m.top.photoPath = ambientDir() + "/" + pick
+        m.top.photoPath = `${ambientDir()}/${pick}`
         m.top.status = "cache"
         return
     end if
@@ -130,17 +129,15 @@ end sub
 function downloadNew(theme as String, index as Object, fs as Object, config as Object) as Dynamic
     escaper = CreateObject("roUrlTransfer")
     ' Pagina sorteada: senao as mesmas vinte fotos voltam sempre.
-    url = "https://api.openverse.org/v1/images/?license=cc0,pdm,by&source=wikimedia&aspect_ratio=wide&size=large&page_size=20"
-    url = url + "&page=" + Rnd(5).ToStr() + "&q=" + escaper.Escape(theme)
+    url = `https://api.openverse.org/v1/images/?license=cc0,pdm,by&source=wikimedia&aspect_ratio=wide&size=large&page_size=20&page=${Rnd(5).ToStr()}&q=${escaper.Escape(theme)}`
     response = LibreTV.Net.fetchUrl(url, { "User-Agent": userAgent() }, config.timeoutSeconds)
-    parsed = invalid
-    if response.body <> "" then parsed = ParseJson(response.body)
-    if parsed = invalid or parsed.results = invalid then return invalid
+    parsed = response.body <> "" ? ParseJson(response.body) : invalid
+    if parsed?.results = invalid then return invalid
 
     results = parsed.results
     tries = 0
     for each choice in shuffled(results)
-        name = valueText(choice.id) + ".jpg"
+        name = `${valueText(choice.id)}.jpg`
         source = photoSource(choice)
         if source <> "" and not index.DoesExist(name)
             tries = tries + 1
@@ -160,13 +157,12 @@ end function
 ' e degrade, justo o que mais aparece em paisagem.
 function photoSource(choice as Object) as String
     url = valueText(choice.url)
-    if m.wikimediaRe = invalid then m.wikimediaRe = CreateObject("roRegex", "^https://upload\.wikimedia\.org/wikipedia/commons/(\w)/(\w\w)/([^/]+\.(jpe?g|png))$", "i")
+    m.wikimediaRe = m.wikimediaRe ?? CreateObject("roRegex", "^https://upload\.wikimedia\.org/wikipedia/commons/(\w)/(\w\w)/([^/]+\.(jpe?g|png))$", "i")
     match = m.wikimediaRe.Match(url)
     if match.Count() < 4 then return ""
-    width = 0
-    if choice.width <> invalid then width = choice.width
+    width = choice?.width ?? 0
     if width <= 1280 then return url
-    return "https://upload.wikimedia.org/wikipedia/commons/thumb/" + match[1] + "/" + match[2] + "/" + match[3] + "/1280px-" + match[3]
+    return `https://upload.wikimedia.org/wikipedia/commons/thumb/${match[1]}/${match[2]}/${match[3]}/1280px-${match[3]}`
 end function
 
 ' Baixa para .part e so renomeia no fim: conexao que cai no meio deixaria
@@ -264,21 +260,18 @@ function totalBytes(index as Object) as Double
 end function
 
 function fileSize(fs as Object, name as String) as Integer
-    stat = fs.Stat(ambientDir() + "/" + name)
-    if stat = invalid or stat.size = invalid then return 0
-    return stat.size
+    stat = fs.Stat(`${ambientDir()}/${name}`)
+    return stat?.size ?? 0
 end function
 
 ' "Foto: Fulano · CC BY · Wikimedia Commons": CC BY exige o credito na tela.
 function creditOf(choice as Object) as String
     license = LCase(valueText(choice.license))
     names = { cc0: "CC0", pdm: "Domínio público", by: "CC BY" }
-    label = names[license]
-    if label = invalid then label = UCase(license)
-    if m.htmlTagRe = invalid then m.htmlTagRe = CreateObject("roRegex", "<[^>]*>", "")
+    label = names[license] ?? UCase(license)
+    m.htmlTagRe = m.htmlTagRe ?? CreateObject("roRegex", "<[^>]*>", "")
     creator = m.htmlTagRe.ReplaceAll(valueText(choice.creator), "").Trim()
-    if creator <> "" then return "Foto: " + creator + "  ·  " + label + "  ·  Wikimedia Commons"
-    return label + "  ·  Wikimedia Commons"
+    return creator <> "" ? `Foto: ${creator}  ·  ${label}  ·  Wikimedia Commons` : `${label}  ·  Wikimedia Commons`
 end function
 
 function shuffled(list as Object) as Object

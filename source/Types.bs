@@ -112,8 +112,8 @@ namespace LibreTV.Types
     interface EpgItem
         title as String
         description as String
-        startEpoch as Integer
-        endEpoch as Integer
+        startAt as Integer
+        endAt as Integer
     end interface
 
 end namespace

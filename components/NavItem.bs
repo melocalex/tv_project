@@ -14,8 +14,7 @@ sub onItemContentChanged()
     m.label.text = content.title
     m.scroller.text = content.title
 
-    uri = content.HDPOSTERURL
-    if uri = invalid then uri = ""
+    uri = content.HDPOSTERURL ?? ""
     m.icon.uri = uri
 
     ' Categoria nao tem icone: o rotulo ocupa o espaco dele, e nome de

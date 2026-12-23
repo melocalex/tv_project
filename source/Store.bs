@@ -1,5 +1,6 @@
 import "pkg:/source/Text.bs"
 import "pkg:/source/Types.bs"
+import "pkg:/source/Models.bs"
 
 namespace LibreTV.Store
 
@@ -84,21 +85,26 @@ namespace LibreTV.Store
     end function
 
     function profileKey(baseKey as String) as String
-        pid = activeProfileId()
-        if pid = "" then return baseKey
-        return pid + "-" + baseKey
+        prof = new LibreTV.Models.ProfileModel(activeProfileId())
+        return prof.storageKey(baseKey)
     end function
 
     function profilesList() as Object
         list = storeReadList("profiles")
-        if list.Count() = 0 then return [{ id: "", name: "Principal" }]
+        if list.Count() = 0
+            primary = new LibreTV.Models.ProfileModel("", "Principal")
+            return [primary.toRecord()]
+        end if
         return list
     end function
 
     function activeProfileName() as String
         pid = activeProfileId()
         for each prof in profilesList()
-            if prof.id = pid then return prof.name
+            if prof.id = pid
+                model = new LibreTV.Models.ProfileModel(prof.id, prof.name)
+                return model.displayName()
+            end if
         end for
         return "Principal"
     end function
@@ -112,17 +118,18 @@ namespace LibreTV.Store
         if clean = "" then return ""
         list = profilesList()
         if list.Count() >= LibreTV.Types.MAX_PROFILES then return ""
-        newId = "p" + (list.Count() + 1).ToStr()
+        newId = `p${(list.Count() + 1).ToStr()}`
         used = {}
         for each prof in list
             used[prof.id] = true
         end for
         n = 2
         while used.DoesExist(newId)
-            newId = "p" + n.ToStr()
+            newId = `p${n.ToStr()}`
             n = n + 1
         end while
-        list.Push({ id: newId, name: clean })
+        created = new LibreTV.Models.ProfileModel(newId, clean)
+        list.Push(created.toRecord())
         storeWriteList("profiles", list)
         return newId
     end function
@@ -153,33 +160,29 @@ namespace LibreTV.Store
     ' servidor mais o id. Pela URL, que e vazia, duas series favoritadas se
     ' anulavam e nenhuma ganhava a estrela.
     function seriesFavoriteKey(sourceId as Dynamic, seriesId as Dynamic) as String
-        if seriesId = invalid or seriesId = "" then return ""
-        if sourceId = invalid then sourceId = ""
-        return "serie:" + sourceId + ":" + seriesId
+        if (seriesId ?? "") = "" then return ""
+        return `serie:${sourceId ?? ""}:${seriesId}`
     end function
 
     function xtreamFavoriteKey(sourceId as Dynamic, section as Dynamic, streamId as Dynamic) as String
-        if sourceId = invalid or sourceId = "" then return ""
-        if streamId = invalid or streamId = "" then return ""
-        sec = "canais"
-        if section <> invalid and section <> "" then sec = section
-        return "xt:" + sourceId + ":" + sec + ":" + streamId
+        if (sourceId ?? "") = "" or (streamId ?? "") = "" then return ""
+        sec = (section ?? "") <> "" ? section : LibreTV.Types.SectionKind.live
+        return `xt:${sourceId}:${sec}:${streamId}`
     end function
 
     ' Chave de uma entrada gravada: serie, xtream (sem credenciais) ou URL legada/M3U.
     function favoriteKey(entry as Object) as String
-        if entry.seriesId <> invalid and entry.seriesId <> "" then return seriesFavoriteKey(entry.source, entry.seriesId)
-        if entry.source <> invalid and entry.source <> "" and entry.streamId <> invalid and entry.streamId <> ""
+        if (entry?.seriesId ?? "") <> "" then return seriesFavoriteKey(entry.source, entry.seriesId)
+        if (entry?.source ?? "") <> "" and (entry?.streamId ?? "") <> ""
             return xtreamFavoriteKey(entry.source, entry.section, entry.streamId)
         end if
-        if entry.url <> invalid and entry.url <> "" then return entry.url
-        return ""
+        return entry?.url ?? ""
     end function
 
     ' Resolve URL de favorito Xtream salvo sem credenciais (funciona na thread de render).
     function resolveFavoriteUrl(entry as Object, sources = invalid as Dynamic) as String
-        if entry.url <> invalid and entry.url <> "" then return entry.url
-        if entry.source = invalid or entry.source = "" or entry.streamId = invalid or entry.streamId = "" then return ""
+        if (entry?.url ?? "") <> "" then return entry.url
+        if (entry?.source ?? "") = "" or (entry?.streamId ?? "") = "" then return ""
         if sources = invalid
             rawSrc = storeRead("sources")
             if rawSrc <> ""
@@ -188,34 +191,23 @@ namespace LibreTV.Store
             end if
         end if
         if sources = invalid then return ""
-        src = invalid
+        srcEntry = invalid
         for each cand in sources
             if cand.id = entry.source
-                src = cand
+                srcEntry = new LibreTV.Models.SourceEntry(cand)
                 exit for
             end if
         end for
-        if src = invalid or src.mode <> "xtream" or src.host = "" or src.user = "" then return ""
-        base = src.host
-        while base.Len() > 0 and base.Right(1) = "/"
-            base = base.Left(base.Len() - 1)
-        end while
-        sec = "canais"
-        if entry.section <> invalid and entry.section <> "" then sec = entry.section
-        path = "live"
-        if sec = "filmes" then path = "movie"
-        if sec = "series" then path = "series"
-        ext = "m3u8"
-        if entry.ext <> invalid and entry.ext <> "" then ext = entry.ext
-        uEsc = basicUriEscape(src.user)
-        pEsc = basicUriEscape(src.pass)
-        return base + "/" + path + "/" + uEsc + "/" + pEsc + "/" + entry.streamId + "." + ext
+        if srcEntry = invalid or not srcEntry.isXtream() or not srcEntry.isConfigured() then return ""
+        sec = (entry?.section ?? "") <> "" ? entry.section : LibreTV.Types.SectionKind.live
+        path = sec = LibreTV.Types.SectionKind.movies ? "movie" : (sec = LibreTV.Types.SectionKind.series ? "series" : "live")
+        ext = (entry?.ext ?? "") <> "" ? entry.ext : "m3u8"
+        return `${srcEntry.trimmedHost()}/${path}/${basicUriEscape(srcEntry.user)}/${basicUriEscape(srcEntry.pass)}/${entry.streamId}.${ext}`
     end function
 
     function basicUriEscape(text as String) as String
         if text = invalid then return ""
-        out = text.Replace("%", "%25").Replace(" ", "%20").Replace("&", "%26").Replace("?", "%3F").Replace("#", "%23").Replace("/", "%2F").Replace("@", "%40").Replace(":", "%3A")
-        return out
+        return text.Replace("%", "%25").Replace(" ", "%20").Replace("&", "%26").Replace("?", "%3F").Replace("#", "%23").Replace("/", "%2F").Replace("@", "%40").Replace(":", "%3A")
     end function
 
     ' Monta URL padrao Xtream timeshift/catch-up (compativel com thread de render).
@@ -229,22 +221,18 @@ namespace LibreTV.Store
             end if
         end if
         if sources = invalid then return ""
-        src = invalid
+        srcEntry = invalid
         for each cand in sources
             if cand.id = sourceId
-                src = cand
+                srcEntry = new LibreTV.Models.SourceEntry(cand)
                 exit for
             end if
         end for
-        if src = invalid or src.mode <> "xtream" or src.host = "" or src.user = "" then return ""
-        base = src.host
-        while base.Len() > 0 and base.Right(1) = "/"
-            base = base.Left(base.Len() - 1)
-        end while
+        if srcEntry = invalid or not srcEntry.isXtream() or not srcEntry.isConfigured() then return ""
         dt = CreateObject("roDateTime")
         dt.FromSeconds(startEpoch)
-        stamp = dt.GetYear().ToStr() + "-" + Right("0" + dt.GetMonth().ToStr(), 2) + "-" + Right("0" + dt.GetDayOfMonth().ToStr(), 2) + ":" + Right("0" + dt.GetHours().ToStr(), 2) + "-" + Right("0" + dt.GetMinutes().ToStr(), 2)
-        return base + "/timeshift/" + basicUriEscape(src.user) + "/" + basicUriEscape(src.pass) + "/" + durationMin.ToStr() + "/" + stamp + "/" + streamId + ".m3u8"
+        stamp = `${dt.GetYear().ToStr()}-${Right(`0${dt.GetMonth().ToStr()}`, 2)}-${Right(`0${dt.GetDayOfMonth().ToStr()}`, 2)}:${Right(`0${dt.GetHours().ToStr()}`, 2)}-${Right(`0${dt.GetMinutes().ToStr()}`, 2)}`
+        return `${srcEntry.trimmedHost()}/timeshift/${basicUriEscape(srcEntry.user)}/${basicUriEscape(srcEntry.pass)}/${durationMin.ToStr()}/${stamp}/${streamId}.m3u8`
     end function
 
     function urlExtOf(url as String) as String
@@ -374,7 +362,7 @@ namespace LibreTV.Store
         if url = invalid or url = "" then return ""
         ' Regex compilado uma vez por thread: roda por item na carga e por
         ' episodio na pagina da serie.
-        if m.mediaKeyRe = invalid then m.mediaKeyRe = CreateObject("roRegex", "/([^/?]+?)(\.[A-Za-z0-9]+)?(\?.*)?$", "")
+        m.mediaKeyRe = m.mediaKeyRe ?? CreateObject("roRegex", "/([^/?]+?)(\.[A-Za-z0-9]+)?(\?.*)?$", "")
         match = m.mediaKeyRe.Match(url)
         if match.Count() > 1
             stem = match[1]
@@ -463,29 +451,26 @@ namespace LibreTV.Store
     ' Ordem dos titulos de Filmes e Series: "nome" (A-Z), "za" (Z-A),
     ' "recentes", "nota" ou "aleatorio" (embaralhado). Uma por secao.
     function sortModeFor(sectionKey as String) as String
-        if sectionKey <> "filmes" and sectionKey <> "series" then return ""
-        mode = storeRead("sort-" + sectionKey)
-        if mode = "" then mode = "nome"
-        return mode
+        if sectionKey <> LibreTV.Types.SectionKind.movies and sectionKey <> LibreTV.Types.SectionKind.series then return ""
+        mode = storeRead(`sort-${sectionKey}`)
+        return mode <> "" ? mode : LibreTV.Types.SortMode.alpha
     end function
 
     sub saveSortMode(sectionKey as String, mode as String)
-        storeWrite("sort-" + sectionKey, mode)
+        storeWrite(`sort-${sectionKey}`, mode)
     end sub
 
     ' Modo de exibicao de Filmes e Series: "grid" (padrao) ou "list".
     function viewModeFor(sectionKey as String) as String
-        if sectionKey <> "filmes" and sectionKey <> "series" then return "list"
-        mode = storeRead("view-" + sectionKey)
-        if mode <> "list" then return "grid"
-        return "list"
+        if sectionKey <> LibreTV.Types.SectionKind.movies and sectionKey <> LibreTV.Types.SectionKind.series then return "list"
+        return storeRead(`view-${sectionKey}`) = "list" ? "list" : "grid"
     end function
 
     sub saveViewMode(sectionKey as String, mode as String)
         if mode = "list"
-            storeWrite("view-" + sectionKey, "list")
+            storeWrite(`view-${sectionKey}`, "list")
         else
-            storeDelete("view-" + sectionKey)
+            storeDelete(`view-${sectionKey}`)
         end if
     end sub
 
@@ -540,13 +525,11 @@ namespace LibreTV.Store
     end sub
 
     ' Valida deep link Roku (mediaType oficial; ao vivo = "livefeed").
-    function validateDeepLink(args as Dynamic) as Object
+    function validateDeepLink(args as Dynamic) as LibreTV.Types.DeepLinkResult
         out = { ok: false, contentId: "", mediaType: "", reason: "empty" }
         if args = invalid then return out
-        cid = ""
-        if args.contentId <> invalid then cid = args.contentId.Trim()
-        mt = ""
-        if args.mediaType <> invalid then mt = LCase(args.mediaType.Trim())
+        cid = (args?.contentId ?? "").Trim()
+        mt = LCase((args?.mediaType ?? "").Trim())
         if cid = "" or mt = ""
             out.reason = "missing"
             return out
@@ -685,11 +668,7 @@ namespace LibreTV.Store
     end function
 
     sub setOpenLastChannel(enabled as Boolean)
-        if enabled
-            prefWrite("openLastChannel", "1")
-        else
-            prefWrite("openLastChannel", "0")
-        end if
+        prefWrite("openLastChannel", enabled ? "1" : "0")
     end sub
 
     function analyticsEnabled() as Boolean
@@ -697,11 +676,7 @@ namespace LibreTV.Store
     end function
 
     sub setAnalyticsEnabled(enabled as Boolean)
-        if enabled
-            prefWrite("analytics", "1")
-        else
-            prefWrite("analytics", "0")
-        end if
+        prefWrite("analytics", enabled ? "1" : "0")
     end sub
 
     function livePreviewEnabled(defaultOn = true as Boolean) as Boolean
@@ -712,11 +687,7 @@ namespace LibreTV.Store
     end function
 
     sub setLivePreviewEnabled(enabled as Boolean)
-        if enabled
-            prefWrite("livePreview", "1")
-        else
-            prefWrite("livePreview", "0")
-        end if
+        prefWrite("livePreview", enabled ? "1" : "0")
     end sub
 
     function refreshIntervalHours() as Integer
@@ -724,11 +695,7 @@ namespace LibreTV.Store
     end function
 
     sub setRefreshIntervalHours(hours as Integer)
-        if hours <= 0
-            prefWrite("refreshHours", "")
-        else
-            prefWrite("refreshHours", hours.ToStr())
-        end if
+        prefWrite("refreshHours", hours <= 0 ? "" : hours.ToStr())
     end sub
 
     ' Remove URLs (que podem conter credenciais em listas M3U ou legadas) do backup.

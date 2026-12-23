@@ -177,7 +177,7 @@ sub renderEpg(listings as Object)
 end sub
 
 function clockOf(seconds as Integer) as String
-    if m.clockDt = invalid then m.clockDt = CreateObject("roDateTime")
+    m.clockDt = m.clockDt ?? CreateObject("roDateTime")
     m.clockDt.FromSeconds(seconds)
     m.clockDt.ToLocalTime()
     return Right("0" + m.clockDt.GetHours().ToStr(), 2) + ":" + Right("0" + m.clockDt.GetMinutes().ToStr(), 2)

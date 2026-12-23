@@ -92,4 +92,151 @@ namespace LibreTV.Models
         end function
     end class
 
+    class SourceEntry
+        id as String
+        name as String
+        mode as String
+        host as String
+        user as String
+        pass as String
+        url as String
+        epgUrl as String
+        enabled as Boolean
+
+        sub new(raw = invalid as Dynamic)
+            m.id = raw?.id ?? ""
+            m.name = raw?.name ?? ""
+            m.mode = raw?.mode ?? "m3u"
+            m.host = raw?.host ?? ""
+            m.user = raw?.user ?? ""
+            m.pass = raw?.pass ?? ""
+            m.url = raw?.url ?? ""
+            m.epgUrl = raw?.epgUrl ?? ""
+            m.enabled = raw?.enabled ?? true
+        end sub
+
+        function isXtream() as Boolean
+            return m.mode = "xtream"
+        end function
+
+        function trimmedHost() as String
+            base = m.host
+            while base.Len() > 0 and base.Right(1) = "/"
+                base = base.Left(base.Len() - 1)
+            end while
+            return base
+        end function
+
+        function isConfigured() as Boolean
+            if m.isXtream() then return m.host <> "" and m.user <> ""
+            return m.url <> ""
+        end function
+
+        function shortLabel() as String
+            if m.isXtream()
+                return m.host <> "" ? `Xtream · ${m.host}` : "Xtream (sem servidor)"
+            end if
+            return m.url <> "" ? m.url : "Lista sem URL"
+        end function
+
+        function displayUrl() as String
+            return m.isXtream() ? m.trimmedHost() : m.url
+        end function
+
+        function toConfig() as LibreTV.Types.SourceConfig
+            return {
+                id: m.id,
+                name: m.name,
+                mode: m.mode,
+                enabled: m.enabled,
+                url: m.url,
+                host: m.host,
+                user: m.user,
+                pass: m.pass,
+                epgUrl: m.epgUrl
+            }
+        end function
+    end class
+
+    class ProfileModel
+        id as String
+        name as String
+
+        sub new(id = "" as String, name = "Principal" as String)
+            m.id = id ?? ""
+            clean = (name ?? "").Trim()
+            m.name = clean <> "" ? clean : "Principal"
+        end sub
+
+        function isPrimary() as Boolean
+            return m.id = ""
+        end function
+
+        function initial() as String
+            return m.name <> "" ? UCase(m.name.Left(1)) : "P"
+        end function
+
+        function storageKey(baseKey as String) as String
+            return m.id = "" ? baseKey : `${m.id}-${baseKey}`
+        end function
+
+        function displayName() as String
+            return m.isPrimary() ? m.name : `${m.name}`
+        end function
+
+        function toRecord() as LibreTV.Types.ProfileRecord
+            return { id: m.id, name: m.name }
+        end function
+    end class
+
+    class EpgEntry
+        title as String
+        description as String
+        startAt as Integer
+        endAt as Integer
+
+        sub new(title = "" as String, description = "" as String, startAt = 0 as Integer, endAt = 0 as Integer)
+            m.title = title ?? ""
+            m.description = description ?? ""
+            m.startAt = startAt ?? 0
+            m.endAt = endAt ?? 0
+        end sub
+
+        function isValid() as Boolean
+            return m.startAt > 0 and m.endAt > m.startAt
+        end function
+
+        function isLiveAt(nowEpoch as Integer) as Boolean
+            return m.isValid() and nowEpoch >= m.startAt and nowEpoch < m.endAt
+        end function
+
+        function durationMinutes() as Integer
+            return m.isValid() ? (m.endAt - m.startAt) \ 60 : 0
+        end function
+
+        function timeRange() as String
+            if not m.isValid() then return ""
+            dtStart = CreateObject("roDateTime")
+            dtStart.FromSeconds(m.startAt)
+            dtStart.ToLocalTime()
+            dtEnd = CreateObject("roDateTime")
+            dtEnd.FromSeconds(m.endAt)
+            dtEnd.ToLocalTime()
+            sH = Right(`0${dtStart.GetHours().ToStr()}`, 2)
+            sM = Right(`0${dtStart.GetMinutes().ToStr()}`, 2)
+            eH = Right(`0${dtEnd.GetHours().ToStr()}`, 2)
+            eM = Right(`0${dtEnd.GetMinutes().ToStr()}`, 2)
+            return `${sH}:${sM}–${eH}:${eM}`
+        end function
+
+        function toItem() as LibreTV.Types.EpgItem
+            return {
+                title: m.title,
+                description: m.description,
+                startAt: m.startAt,
+                endAt: m.endAt
+            }
+        end function
+    end class
+
 end namespace

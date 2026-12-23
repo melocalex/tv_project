@@ -1,4 +1,5 @@
 import "pkg:/source/Net.bs"
+import "pkg:/source/Types.bs"
 
 namespace LibreTV.Tmdb
 
@@ -13,7 +14,7 @@ namespace LibreTV.Tmdb
     ' Resultado: { "<temporada>": { "<episodio>": { name, overview, still, runtime } } }
 
     function tmdbEpisodes(meta as Object, seriesName as String, seasons as Object, config as Object) as Object
-        headers = { Authorization: "Bearer " + config.tmdbToken, accept: "application/json" }
+        headers = { Authorization: `Bearer ${config.tmdbToken}`, accept: "application/json" }
 
         id = tmdbFindSeries(tmdbCleanName(seriesName), valueOrBlank(meta.year), tmdbPosterFile(valueOrBlank(meta.cover)), headers, config)
         if id = "" then return {}
@@ -42,15 +43,15 @@ namespace LibreTV.Tmdb
     function tmdbFindSeries(name as String, year as String, posterFile as String, headers as Object, config as Object) as String
         if name = "" then return ""
         escaper = CreateObject("roUrlTransfer")
-        base = "https://api.themoviedb.org/3/search/tv?language=" + config.tmdbLanguage + "&query=" + escaper.Escape(name)
+        base = `https://api.themoviedb.org/3/search/tv?language=${config.tmdbLanguage}&query=${escaper.Escape(name)}`
 
-        for each url in [base + "&first_air_date_year=" + year, base]
+        for each url in [`${base}&first_air_date_year=${year}`, base]
             if year <> "" or url = base
                 parsed = tmdbGet(url, headers, config)
-                if parsed <> invalid and parsed.results <> invalid and parsed.results.Count() > 0
+                if parsed?.results <> invalid and parsed.results.Count() > 0
                     if posterFile <> ""
                         for each result in parsed.results
-                            if result.poster_path <> invalid and result.poster_path = "/" + posterFile then return result.id.ToStr()
+                            if (result?.poster_path ?? "") = `/${posterFile}` then return result.id.ToStr()
                         end for
                     end if
                     ' Busca sem o ano (a com ano veio vazia) e o provedor diz o ano:
@@ -74,19 +75,18 @@ namespace LibreTV.Tmdb
 
     function tmdbSeason(id as String, number as String, language as String, headers as Object, config as Object) as Object
         episodes = {}
-        parsed = tmdbGet("https://api.themoviedb.org/3/tv/" + id + "/season/" + number + "?language=" + language, headers, config)
-        if parsed = invalid or parsed.episodes = invalid then return episodes
+        parsed = tmdbGet(`https://api.themoviedb.org/3/tv/${id}/season/${number}?language=${language}`, headers, config)
+        if parsed?.episodes = invalid then return episodes
 
-        if m.tmdbGenericRe = invalid then m.tmdbGenericRe = CreateObject("roRegex", "^(Episódio|Episodio|Episode)\s+\d+$", "i")
+        m.tmdbGenericRe = m.tmdbGenericRe ?? CreateObject("roRegex", "^(Episódio|Episodio|Episode)\s+\d+$", "i")
         for each episode in parsed.episodes
             if episode.episode_number <> invalid
                 name = valueOrBlank(episode.name)
                 ' "Episódio 4" e o que o TMDB poe quando nao ha nome traduzido.
                 if m.tmdbGenericRe.IsMatch(name) then name = ""
-                still = ""
-                if episode.still_path <> invalid and episode.still_path <> "" then still = "https://image.tmdb.org/t/p/w300" + episode.still_path
-                runtime = 0
-                if episode.runtime <> invalid then runtime = episode.runtime
+                stillPath = episode?.still_path ?? ""
+                still = stillPath <> "" ? `https://image.tmdb.org/t/p/w300${stillPath}` : ""
+                runtime = episode?.runtime ?? 0
                 episodes[episode.episode_number.ToStr()] = { name: name, overview: valueOrBlank(episode.overview), still: still, runtime: runtime }
             end if
         end for
@@ -109,18 +109,18 @@ namespace LibreTV.Tmdb
     ' Ficha de filme: completa so o que o provedor deixou vazio. Pelo tmdb_id do
     ' provedor quando ha; senao, busca por nome e ano, com a capa desempatando.
     sub tmdbMovieFill(meta as Object, name as String, year as String, config as Object)
-        headers = { Authorization: "Bearer " + config.tmdbToken, accept: "application/json" }
+        headers = { Authorization: `Bearer ${config.tmdbToken}`, accept: "application/json" }
         id = valueOrBlank(meta.tmdbId)
         if id = "" or id = "0"
             id = tmdbFindMovie(tmdbCleanName(name), year, tmdbPosterFile(valueOrBlank(meta.cover)), headers, config)
         end if
         if id = "" then return
 
-        details = tmdbGet("https://api.themoviedb.org/3/movie/" + id + "?append_to_response=credits&language=" + config.tmdbLanguage, headers, config)
+        details = tmdbGet(`https://api.themoviedb.org/3/movie/${id}?append_to_response=credits&language=${config.tmdbLanguage}`, headers, config)
         if details = invalid then return
         overview = valueOrBlank(details.overview)
         if overview = "" and config.tmdbLanguage <> "en-US"
-            english = tmdbGet("https://api.themoviedb.org/3/movie/" + id + "?language=en-US", headers, config)
+            english = tmdbGet(`https://api.themoviedb.org/3/movie/${id}?language=en-US`, headers, config)
             if english <> invalid then overview = valueOrBlank(english.overview)
         end if
 
@@ -137,8 +137,8 @@ namespace LibreTV.Tmdb
             ' A escala do TMDB e 0-10; a ficha mostra 0-5, como a do provedor.
             meta.rating = LibreTV.Xtream.ratingFive(details.vote_average)
         end if
-        if valueOrBlank(meta.duration) = "" and details.runtime <> invalid and details.runtime > 0 then meta.duration = details.runtime.ToStr() + " min"
-        if valueOrBlank(meta.backdrop) = "" and details.backdrop_path <> invalid then meta.backdrop = "https://image.tmdb.org/t/p/w1280" + details.backdrop_path
+        if valueOrBlank(meta.duration) = "" and (details?.runtime ?? 0) > 0 then meta.duration = `${details.runtime.ToStr()} min`
+        if valueOrBlank(meta.backdrop) = "" and details?.backdrop_path <> invalid then meta.backdrop = `https://image.tmdb.org/t/p/w1280${details.backdrop_path}`
         if details.credits <> invalid
             if valueOrBlank(meta.cast) = "" and details.credits.cast <> invalid
                 names = []
@@ -164,14 +164,14 @@ namespace LibreTV.Tmdb
     ' Ficha so com o que o provedor tem e melhor que ficha de outro filme.
     function tmdbFindMovie(name as String, year as String, posterFile as String, headers as Object, config as Object) as String
         if name = "" then return ""
-        base = "https://api.themoviedb.org/3/search/movie?language=" + config.tmdbLanguage + "&query=" + CreateObject("roUrlTransfer").Escape(name)
-        for each url in [base + "&year=" + year, base]
+        base = `https://api.themoviedb.org/3/search/movie?language=${config.tmdbLanguage}&query=${CreateObject("roUrlTransfer").Escape(name)}`
+        for each url in [`${base}&year=${year}`, base]
             if year <> "" or url = base
                 parsed = tmdbGet(url, headers, config)
-                if parsed <> invalid and parsed.results <> invalid and parsed.results.Count() > 0
+                if parsed?.results <> invalid and parsed.results.Count() > 0
                     if posterFile = "" then return parsed.results[0].id.ToStr()
                     for each result in parsed.results
-                        if result.poster_path <> invalid and result.poster_path = "/" + posterFile then return result.id.ToStr()
+                        if (result?.poster_path ?? "") = `/${posterFile}` then return result.id.ToStr()
                     end for
                 end if
             end if
@@ -202,7 +202,7 @@ namespace LibreTV.Tmdb
 
     function tmdbPosterFile(cover as String) as String
         if cover.Instr("image.tmdb.org") < 0 then return ""
-        if m.tmdbPosterRe = invalid then m.tmdbPosterRe = CreateObject("roRegex", "/([A-Za-z0-9]+\.(jpg|png))$", "")
+        m.tmdbPosterRe = m.tmdbPosterRe ?? CreateObject("roRegex", "/([A-Za-z0-9]+\.(jpg|png))$", "")
         match = m.tmdbPosterRe.Match(cover)
         if match.Count() > 1 then return match[1]
         return ""

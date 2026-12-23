@@ -1,4 +1,4 @@
-' AnalyticsTask.brs
+' AnalyticsTask.bs
 ' Fire-and-forget anonymous counter ping. Zero PII, zero URLs, zero titles.
 
 sub init()
@@ -6,9 +6,9 @@ sub init()
 end sub
 
 sub sendEvent()
-    server = m.top.server
-    ev = m.top.eventName
-    if server = invalid or server = "" or ev = invalid or ev = "" then return
+    server = m.top.server ?? ""
+    ev = m.top.eventName ?? ""
+    if server = "" or ev = "" then return
     while server.Right(1) = "/"
         server = server.Left(server.Len() - 1)
     end while
@@ -21,7 +21,7 @@ sub sendEvent()
     port = CreateObject("roMessagePort")
     transfer = CreateObject("roUrlTransfer")
     transfer.SetMessagePort(port)
-    transfer.SetUrl(server + "/api/event")
+    transfer.SetUrl(`${server}/api/event`)
     transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
     transfer.InitClientCertificates()
     transfer.AddHeader("Content-Type", "application/json")

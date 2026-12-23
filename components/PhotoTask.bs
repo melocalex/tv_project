@@ -14,11 +14,10 @@ sub loadPhotos()
     m.imageProxy = LibreTV.Net.readConfig().imageProxy
     photos = []
     for each query in m.top.queries
-        url = "https://images-api.nasa.gov/search?media_type=image&page_size=60&q=" + CreateObject("roUrlTransfer").Escape(query)
+        url = `https://images-api.nasa.gov/search?media_type=image&page_size=60&q=${CreateObject("roUrlTransfer").Escape(query)}`
         response = LibreTV.Net.fetchUrl(url, {}, 20)
-        parsed = invalid
-        if response.body <> "" then parsed = ParseJson(response.body)
-        if parsed <> invalid and parsed.collection <> invalid and parsed.collection.items <> invalid
+        parsed = response.body <> "" ? ParseJson(response.body) : invalid
+        if parsed?.collection?.items <> invalid
             for each item in parsed.collection.items
                 photo = photoOf(item)
                 if photo <> invalid then photos.Push(photo)
@@ -51,16 +50,15 @@ function photoOf(item as Object) as Dynamic
     if cut < 0 then return invalid
 
     data = item.data[0]
-    title = data.title
-    if title = invalid then title = ""
+    title = data?.title ?? ""
     ' O acervo mistura paisagem com foto de evento e grafico; o titulo
     ' entrega quase sempre qual e qual.
-    if m.notScenery = invalid then m.notScenery = CreateObject("roRegex", "conference|briefing|meeting|portrait|award|ceremony|logo|diagram|chart|graph|poster|press|visit|interview|panel|workshop|artist|concept|illustration|rendering", "i")
+    m.notScenery = m.notScenery ?? CreateObject("roRegex", "conference|briefing|meeting|portrait|award|ceremony|logo|diagram|chart|graph|poster|press|visit|interview|panel|workshop|artist|concept|illustration|rendering", "i")
     if m.notScenery.IsMatch(title) then return invalid
-    credit = "NASA"
-    if data.center <> invalid and data.center <> "" then credit = "NASA · " + data.center
+    center = data?.center ?? ""
+    credit = center <> "" ? `NASA · ${center}` : "NASA"
 
-    url = href.Left(cut) + "~medium.jpg"
-    if m.imageProxy <> "" then url = m.imageProxy + CreateObject("roUrlTransfer").Escape(url)
+    url = `${href.Left(cut)}~medium.jpg`
+    if m.imageProxy <> "" then url = `${m.imageProxy}${CreateObject("roUrlTransfer").Escape(url)}`
     return { url: url, title: title, credit: credit }
 end function

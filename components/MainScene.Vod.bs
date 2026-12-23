@@ -175,30 +175,37 @@ end sub
 ' "2017 · Comédia · ★ 4,5 · 3 temporadas", a sinopse e o elenco, com o fundo
 ' da serie atras. Campo que o provedor nao mandou simplesmente nao aparece.
 sub showSeriesInfo(meta as Dynamic, seasonCount as Integer)
-    if meta = invalid then meta = {}
+    meta = meta ?? {}
     parts = []
     for each key in ["year", "genre"]
-        if meta[key] <> invalid and meta[key] <> "" then parts.Push(meta[key])
+        if (meta[key] ?? "") <> "" then parts.Push(meta[key])
     end for
-    if meta.rating <> invalid and meta.rating <> "" and meta.rating <> "0" then parts.Push("★ " + meta.rating.Replace(".", ","))
+    ratingVal = meta?.rating ?? ""
+    if ratingVal <> "" and ratingVal <> "0" then parts.Push(`★ ${ratingVal.Replace(".", ",")}`)
     ' Serie conta temporadas; filme (seasonCount -1) mostra a duracao.
     if seasonCount >= 0
-        noun = " temporadas"
-        if seasonCount = 1 then noun = " temporada"
-        parts.Push(seasonCount.ToStr() + noun)
+        noun = seasonCount = 1 ? " temporada" : " temporadas"
+        parts.Push(`${seasonCount.ToStr()}${noun}`)
     else
         duration = durationLabel(valueOrEmpty(meta.duration))
         if duration <> "" then parts.Push(duration)
     end if
 
-    m.seriesTitleLabel.text = LibreTV.Text.titleCase(m.seriesTitle)
+    vodModel = new LibreTV.Models.VodItem(
+        LibreTV.Text.titleCase(m.seriesTitle),
+        seasonCount >= 0 ? LibreTV.Types.SectionKind.series : LibreTV.Types.SectionKind.movies,
+        "",
+        valueOrEmpty(meta.year),
+        ratingVal
+    )
+    m.seriesTitleLabel.text = vodModel.title
     m.seriesMetaLine.text = joinParts(parts, "  ·  ")
     m.seriesPlot.text = valueOrEmpty(meta.plot)
     people = []
     cast = valueOrEmpty(meta.cast)
-    if cast <> "" then people.Push("Com " + cast)
+    if cast <> "" then people.Push(`Com ${cast}`)
     director = valueOrEmpty(meta.director)
-    if director <> "" then people.Push("Direção " + director)
+    if director <> "" then people.Push(`Direção ${director}`)
     trailer = valueOrEmpty(meta.trailer)
     if trailer <> "" then people.Push(LibreTV.I18n.loc("vod_trailer"))
     m.seriesCast.text = joinParts(people, "  ·  ")
@@ -393,7 +400,7 @@ sub selectSeason(index as Integer)
     ' A copia de cada temporada e feita uma vez e guardada: passar o foco
     ' pelas abas clonava a temporada inteira a cada aba. O guardado vale ate
     ' os dados mudarem (TMDB, progresso, outra serie): m.seasonClones = {}.
-    if m.seasonClones = invalid then m.seasonClones = {}
+    m.seasonClones = m.seasonClones ?? {}
     root = m.seasonClones[index.ToStr()]
     if root = invalid
         root = CreateObject("roSGNode", "ContentNode")
