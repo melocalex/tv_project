@@ -22,6 +22,7 @@ sub init()
     m.tabTimer.observeField("fire", "onTabTimer")
     m.settingsList = m.top.findNode("settingsList")
     m.settingsList.observeField("itemSelected", "onSettingSelected")
+    m.settingsList.observeField("itemFocused", "onSettingFocused")
     ' Aba aberta, e a categoria em que cada secao ficou: ir de Canais a
     ' Filmes e voltar reabre a mesma categoria de Canais.
     m.tabId = "inicio"
@@ -62,6 +63,7 @@ sub init()
     m.welcomeDisclaimer = m.top.findNode("welcomeDisclaimer")
     m.welcomeList = m.top.findNode("welcomeList")
     m.welcomeList.observeField("itemSelected", "onWelcomeSelected")
+    m.welcomeList.observeField("itemFocused", "onWelcomeFocused")
     m.welcomeTux = m.top.findNode("welcomeTux")
     m.welcomeEyesHalf = m.top.findNode("welcomeEyesHalf")
     m.welcomeEyesClosed = m.top.findNode("welcomeEyesClosed")
@@ -414,6 +416,7 @@ sub finishIntroSplash()
     m.introEyesHalf.uri = ""
     m.introEyesClosed.uri = ""
     m.introWordmark.uri = ""
+    emitSimState()
 end sub
 
 ' As tres secoes de topo. A classificacao de cada grupo acontece no parse,
@@ -777,6 +780,7 @@ sub focusTabs()
     m.tabBar.jumpToItem = tabIndexOf(m.tabId)
     m.tabBar.setFocus(true)
     m.hintLabel.text = tabsHint()
+    emitSimState()
 end sub
 
 ' A aba abre quando o foco para nela, sem OK. Passar por Canais a caminho
@@ -784,6 +788,7 @@ end sub
 sub onTabFocused(event as Object)
     m.tabTimer.control = "stop"
     if m.tabBar.isInFocusChain() then m.tabTimer.control = "start"
+    emitSimState()
 end sub
 
 sub onTabTimer()
@@ -884,6 +889,7 @@ sub enterTab()
     else
         focusTabs()
     end if
+    emitSimState()
 end sub
 
 ' ------------------------------------------------------------------ inicio
@@ -1085,6 +1091,14 @@ sub showSettings()
     end for
     m.settingsList.content = content
     m.settingsList.visible = true
+end sub
+
+sub onSettingFocused()
+    emitSimState()
+end sub
+
+sub onWelcomeFocused()
+    emitSimState()
 end sub
 
 sub onSettingSelected(event as Object)
@@ -1509,6 +1523,7 @@ sub updateCount()
             last = first + rows * columns - 1
             if last > total then last = total
             m.countLabel.text = "Mostrando " + first.ToStr() + "–" + last.ToStr() + " de " + total.ToStr()
+            emitSimState()
             return
         end if
         if m.navMode = "categories" and m.navList.isInFocusChain()
@@ -1518,11 +1533,13 @@ sub updateCount()
             count = m.navOrder.Count()
             if index >= 0 and index < count
                 m.countLabel.text = "Categoria " + (index + 1).ToStr() + " de " + count.ToStr()
+                emitSimState()
                 return
             end if
         end if
     end if
     m.countLabel.text = summaryText()
+    emitSimState()
 end sub
 
 ' Linha so com o item de espera ("Carregando...") nao conta como itens.
@@ -6454,4 +6471,52 @@ sub trackEvent(eventName as String, bucket = "default" as String)
     kept.Push(task)
     m.analyticsTasks = kept
     task.control = "RUN"
+end sub
+
+' Estado compacto para clique direto no simulador (sem efeito na TV real).
+sub emitSimState()
+    f = "other"
+    if m.introOverlay <> invalid and m.introOverlay.visible
+        f = "intro"
+    else if m.aboutPanel.visible
+        f = "about"
+    else if m.pairPanel.visible
+        f = "pair"
+    else if m.welcomePanel.visible
+        f = "welcome"
+    else if m.videoMode = "full"
+        f = "video"
+    else if m.tabBar.isInFocusChain()
+        f = "tabs"
+    else if m.navList.isInFocusChain() and m.view = "browse"
+        f = "nav"
+    else if m.settingsList.isInFocusChain()
+        f = "settings"
+    else if m.serverList.isInFocusChain()
+        f = "servers"
+    else if m.view = "browse" and activeBrowseList().isInFocusChain()
+        f = "list"
+    else if m.view = "home" and m.rowList.isInFocusChain()
+        f = "home"
+    end if
+    ti = tabIndexOf(m.tabId)
+    if m.tabBar.isInFocusChain() and m.tabBar.itemFocused >= 0 then ti = m.tabBar.itemFocused
+    ni = navPosition()
+    if ni < 0 then ni = 0
+    if m.simNavTop = invalid then m.simNavTop = 0
+    if ni < m.simNavTop then m.simNavTop = ni
+    if ni > m.simNavTop + 9 then m.simNavTop = ni - 9
+    si = m.settingsList.itemFocused
+    if si < 0 then si = 0
+    if m.simSetTop = invalid then m.simSetTop = 0
+    if si < m.simSetTop then m.simSetTop = si
+    if si > m.simSetTop + 6 then m.simSetTop = si - 6
+    wi = m.welcomeList.itemFocused
+    if wi < 0 then wi = 0
+    srv = m.serverList.itemFocused
+    if srv < 0 then srv = 0
+    line = f + "," + m.view + "," + m.tabId + "," + m.browseKind + "," + ti.ToStr() + "," + ni.ToStr() + "," + m.simNavTop.ToStr() + "," + m.currentItem.ToStr() + "," + m.viewTopRow.ToStr() + "," + si.ToStr() + "," + m.simSetTop.ToStr() + "," + wi.ToStr() + "," + srv.ToStr()
+    if m.lastSimLine = line then return
+    m.lastSimLine = line
+    print "[sim] " + line
 end sub

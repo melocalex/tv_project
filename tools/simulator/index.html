@@ -20,30 +20,27 @@
 
   .workspace { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; justify-content: center; padding: 16px 18px 12px; max-width: 1560px; margin: 0 auto; }
   #stageWrap { flex: 1 1 760px; max-width: 1120px; }
-  #stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.65), 0 0 0 1px var(--border); cursor: pointer; touch-action: none; }
+  #stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.65), 0 0 0 1px var(--border); cursor: default; touch-action: none; }
   #display, #player { position: absolute; inset: 0; width: 100%; height: 100%; }
   #player { z-index: 0; background: transparent; }
   #display { z-index: 1; }
 
-  /* Optional mouse click-zone overlay for easy debugging */
-  #zones { position: absolute; inset: 0; z-index: 2; pointer-events: none; display: none; font: 700 13px ui-monospace, Menlo, monospace; color: rgba(255,255,255,0.75); }
+  /* Real element hover ring */
+  #hoverBox { position: absolute; z-index: 2; pointer-events: none; display: none; border-radius: 10px; border: 1.5px solid rgba(56,189,248,0.85); background: rgba(56,189,248,0.10); box-shadow: 0 0 14px rgba(56,189,248,0.28); transition: left 0.04s, top 0.04s, width 0.04s, height 0.04s; }
+
+  /* Optional hitbox debug overlay */
+  #zones { position: absolute; inset: 0; z-index: 2; pointer-events: none; display: none; }
   #zones.show { display: block; }
-  .zone { position: absolute; display: flex; align-items: center; justify-content: center; border: 1px dashed rgba(56,189,248,0.45); background: rgba(56,189,248,0.06); }
-  .z-left   { left: 0; top: 0; width: 16%; height: 100%; }
-  .z-right  { right: 0; top: 0; width: 16%; height: 100%; }
-  .z-up     { left: 16%; top: 0; width: 68%; height: 14%; }
-  .z-down   { left: 16%; bottom: 0; width: 68%; height: 14%; }
-  .z-ok     { left: 16%; top: 14%; width: 68%; height: 72%; background: rgba(245,179,66,0.04); border-color: rgba(245,179,66,0.3); }
+  .zbox { position: absolute; border: 1px dashed rgba(56,189,248,0.55); background: rgba(56,189,248,0.06); border-radius: 6px; font: 700 10px ui-monospace, Menlo, monospace; color: rgba(255,255,255,0.85); display: flex; align-items: center; justify-content: center; }
 
   /* Click feedback ripple */
-  .ripple { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, -50%); padding: 5px 10px; border-radius: 999px; background: rgba(0,0,0,0.78); border: 1px solid rgba(56,189,248,0.7); color: #fff; font: 700 12px ui-monospace, Menlo, monospace; animation: rip 0.42s ease-out forwards; }
+  .ripple { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, -50%); padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,0.82); border: 1px solid rgba(56,189,248,0.8); color: #fff; font: 700 11px ui-monospace, Menlo, monospace; animation: rip 0.42s ease-out forwards; }
   @keyframes rip {
-    0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.85); }
-    100% { opacity: 0; transform: translate(-50%, -85%) scale(1.1); }
+    0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.88); }
+    100% { opacity: 0; transform: translate(-50%, -92%) scale(1.06); }
   }
   .canvas-hint { margin-top: 8px; font-size: 12px; color: #8e8e93; text-align: center; }
 
-  /* Clickable Roku Remote */
   .remote { width: 224px; flex: 0 0 224px; background: linear-gradient(180deg, #1b1d24 0%, #111318 100%); border: 1px solid var(--border); border-radius: 28px; padding: 18px 16px 20px; box-shadow: 0 18px 45px rgba(0,0,0,0.55); display: flex; flex-direction: column; gap: 14px; align-items: center; }
   .remote-title { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #8e8e93; font-weight: 600; }
   .row { display: flex; gap: 10px; width: 100%; }
@@ -79,7 +76,7 @@
     <span class="pill" id="keyPill">key:—</span>
   </div>
   <div class="toolbar">
-    <button class="tbtn" id="toggleZones" title="Show clickable areas on the TV screen">Click Zones</button>
+    <button class="tbtn" id="toggleZones" title="Show clickable UI hitboxes">Click Zones</button>
     <button class="tbtn" id="resetDataBtn" title="Clear simulated Roku registry & cache (localStorage/IndexedDB) and reload">Reset Data</button>
     <button class="tbtn" id="reloadBtn" title="Restart app">↻ Reload</button>
   </div>
@@ -87,18 +84,13 @@
 
 <div class="workspace">
   <div id="stageWrap">
-    <div id="stage" title="Click center = OK · Click edges = Arrows · Drag = Swipe · Right-click = Back · Middle-click = * Options · Scroll = Up/Down">
+    <div id="stage">
       <canvas id="display" width="1280" height="720"></canvas>
       <video id="player" playsinline></video>
-      <div id="zones">
-        <div class="zone z-left">◀ LEFT</div>
-        <div class="zone z-right">RIGHT ▶</div>
-        <div class="zone z-up">▲ UP</div>
-        <div class="zone z-down">DOWN ▼</div>
-        <div class="zone z-ok">OK / DRAG TO SWIPE</div>
-      </div>
+      <div id="hoverBox"></div>
+      <div id="zones"></div>
     </div>
-    <div class="canvas-hint">Mouse: Click center = OK · Edges = Arrows · Drag = Swipe · Right-click = Back · Middle-click = * Opts · Wheel = Up/Down (Shift = Left/Right) · Hold remote buttons to fast-scroll</div>
+    <div class="canvas-hint">Direct click any tab, category, channel, poster, or setting · Drag = Swipe · Right-click = Back · Middle-click = * Opts · Wheel = Scroll</div>
   </div>
 
   <aside class="remote" aria-label="Roku Remote Control">
@@ -147,9 +139,27 @@ const coordPill = document.getElementById('coordPill');
 const keyPill = document.getElementById('keyPill');
 const appTitleEl = document.getElementById('appTitle');
 const stage = document.getElementById('stage');
+const hoverBox = document.getElementById('hoverBox');
 const zonesEl = document.getElementById('zones');
 
 let brsReady = false;
+let sim = { f: 'intro', v: 'browse', t: 'canais', k: 'canais', ti: 1, ni: 0, nt: 0, ci: 0, ct: 0, si: 0, st: 0, wi: 0, sr: 0 };
+const TAB_IDS = ['inicio', 'canais', 'filmes', 'series', 'musica', 'buscar', 'ajustes'];
+const TAB_LABELS = ['Home', 'Live TV', 'Movies', 'Series', 'Music', 'Search', 'Settings'];
+
+function parseSimState(csv) {
+  const p = csv.split(',');
+  if (p.length < 13) return;
+  sim = {
+    f: p[0], v: p[1], t: p[2], k: p[3],
+    ti: +p[4] || 0, ni: +p[5] || 0, nt: +p[6] || 0,
+    ci: +p[7] || 0, ct: +p[8] || 0,
+    si: +p[9] || 0, st: +p[10] || 0,
+    wi: +p[11] || 0, sr: +p[12] || 0,
+  };
+  if (zonesEl.classList.contains('show')) renderZones();
+}
+
 function log() {
   const line = Array.prototype.map.call(arguments, String).join(' ');
   out.textContent += line + '\n';
@@ -162,6 +172,7 @@ window.addEventListener('unhandledrejection', function (e) { log('REJECTION:', e
 document.getElementById('toggleZones').addEventListener('click', function () {
   const on = zonesEl.classList.toggle('show');
   this.classList.toggle('on', on);
+  if (on) renderZones();
 });
 document.getElementById('reloadBtn').addEventListener('click', function () { location.reload(); });
 document.getElementById('resetDataBtn').addEventListener('click', async function () {
@@ -199,15 +210,10 @@ function showRipple(clientX, clientY, label) {
   const el = document.createElement('div');
   el.className = 'ripple';
   el.textContent = label;
-  el.style.left = Math.max(24, Math.min(r.width - 24, clientX - r.left)) + 'px';
+  el.style.left = Math.max(36, Math.min(r.width - 36, clientX - r.left)) + 'px';
   el.style.top = Math.max(20, Math.min(r.height - 20, clientY - r.top)) + 'px';
   stage.appendChild(el);
   setTimeout(function () { el.remove(); }, 430);
-}
-
-function keyLabel(k) {
-  const map = { up: '▲ up', down: '▼ down', left: '◀ left', right: '▶ right', select: 'OK', back: '← back', info: '✱ opts', instantreplay: '↺ replay', play: '▶ play', rev: '« rev', fwd: '» fwd', home: '⌂ home' };
-  return map[k] || k;
 }
 
 function tapKey(rokuKey) {
@@ -216,14 +222,230 @@ function tapKey(rokuKey) {
   const btn = document.querySelector('[data-key="' + rokuKey + '"]');
   if (btn) {
     btn.classList.add('active');
-    setTimeout(function () { btn.classList.remove('active'); }, 110);
+    setTimeout(function () { btn.classList.remove('active'); }, 100);
   }
-  if (typeof brs.sendKeyPress === 'function') {
-    brs.sendKeyPress(rokuKey);
-  } else if (typeof brs.sendKeyDown === 'function') {
+  if (typeof brs.sendKeyDown === 'function' && typeof brs.sendKeyUp === 'function') {
     brs.sendKeyDown(rokuKey);
-    setTimeout(function () { brs.sendKeyUp(rokuKey); }, 70);
+    setTimeout(function () { brs.sendKeyUp(rokuKey); }, 35);
+  } else if (typeof brs.sendKeyPress === 'function') {
+    brs.sendKeyPress(rokuKey);
   }
+}
+
+let queueTimer = null;
+function driveKeys(steps) {
+  if (queueTimer) { clearTimeout(queueTimer); queueTimer = null; }
+  let i = 0;
+  function next() {
+    if (i >= steps.length) return;
+    const item = steps[i++];
+    const key = typeof item === 'string' ? item : item.k;
+    const gap = typeof item === 'string' ? 115 : Math.max(115, item.w);
+    if (!brsReady || typeof brs === 'undefined') return;
+    keyPill.textContent = 'key: ' + key;
+    const btn = document.querySelector('[data-key="' + key + '"]');
+    if (btn) btn.classList.add('active');
+    if (typeof brs.sendKeyDown === 'function' && typeof brs.sendKeyUp === 'function') {
+      brs.sendKeyDown(key);
+      queueTimer = setTimeout(function () {
+        brs.sendKeyUp(key);
+        if (btn) btn.classList.remove('active');
+        if (i < steps.length) queueTimer = setTimeout(next, gap);
+        else queueTimer = null;
+      }, 35);
+    } else if (typeof brs.sendKeyPress === 'function') {
+      brs.sendKeyPress(key);
+      if (btn) setTimeout(function () { btn.classList.remove('active'); }, 90);
+      if (i < steps.length) queueTimer = setTimeout(next, gap);
+      else queueTimer = null;
+    }
+  }
+  next();
+}
+
+// Compute real clickable UI target from 1280x720 Roku coordinates + live sim state
+function hitTest(rx, ry) {
+  if (sim.f === 'intro') return { type: 'intro', x: 0, y: 0, w: 1280, h: 720, label: 'Skip Intro' };
+  if (sim.f === 'about' || sim.f === 'pair') {
+    const inside = rx >= 170 && rx <= 1110 && ry >= 84 && ry <= 636;
+    if (!inside) return { type: 'back', x: 0, y: 0, w: 1280, h: 720, label: 'Close' };
+    return null;
+  }
+  if (sim.f === 'welcome') {
+    if (rx >= 96 && rx <= 816 && ry >= 204 && ry < 204 + 5 * 82) {
+      const row = Math.floor((ry - 204) / 82);
+      if (ry - (204 + row * 82) <= 72) return { type: 'welcome', row: row, x: 96, y: 204 + row * 82, w: 720, h: 72, label: 'Welcome #' + (row + 1) };
+    }
+    return null;
+  }
+  if (sim.f === 'video') return { type: 'ok', x: 0, y: 0, w: 1280, h: 720, label: 'Overlay' };
+
+  // 7 Top Tabs: Home, Live TV, Movies, Series, Music, Search, Settings
+  if (ry >= 14 && ry <= 68 && rx >= 48 && rx <= 48 + 7 * 128) {
+    const idx = Math.floor((rx - 48) / 128);
+    if (idx >= 0 && idx < 7 && rx - (48 + idx * 128) <= 120) {
+      return { type: 'tab', idx: idx, x: 48 + idx * 128, y: 18, w: 120, h: 46, label: TAB_LABELS[idx] };
+    }
+  }
+  if (sim.v === 'settings') {
+    if (rx >= 48 && rx <= 768 && ry >= 96 && ry < 96 + 7 * 82) {
+      const row = Math.floor((ry - 96) / 82);
+      if (ry - (96 + row * 82) <= 72) return { type: 'setting', row: row, x: 48, y: 96 + row * 82, w: 720, h: 72, label: 'Setting #' + (sim.st + row + 1) };
+    }
+    return null;
+  }
+  if (sim.v === 'servers') {
+    if (rx >= 48 && rx <= 668 && ry >= 96 && ry < 96 + 6 * 86) {
+      const row = Math.floor((ry - 96) / 86);
+      if (ry - (96 + row * 86) <= 76) return { type: 'server', row: row, x: 48, y: 96 + row * 86, w: 620, h: 76, label: 'Server #' + (row + 1) };
+    }
+    return null;
+  }
+  if (sim.v === 'browse') {
+    // Left category sidebar
+    if (rx >= 0 && rx <= 248 && ry >= 88 && ry < 88 + 10 * 56) {
+      const row = Math.floor((ry - 88) / 56);
+      return { type: 'nav', row: row, x: 4, y: 88 + row * 56, w: 236, h: 52, label: 'Category #' + (sim.nt + row + 1) };
+    }
+    if (sim.k === 'canais') {
+      if (rx >= 272 && rx <= 632 && ry >= 96 && ry < 96 + 9 * 62) {
+        const row = Math.floor((ry - 96) / 62);
+        if (ry - (96 + row * 62) <= 56) return { type: 'channel', row: row, x: 272, y: 96 + row * 62, w: 360, h: 56, label: 'Channel #' + (sim.ct + row + 1) };
+      }
+      if (rx >= 652 && rx <= 1236 && ry >= 96 && ry <= 424) {
+        return { type: 'ok', x: 652, y: 96, w: 584, h: 328, label: 'Watch' };
+      }
+    } else {
+      // Movies / Series 5x2 poster grid
+      if (rx >= 272 && rx < 272 + 5 * 176 && ry >= 96 && ry < 96 + 2 * 262) {
+        const col = Math.floor((rx - 272) / 176);
+        const row = Math.floor((ry - 96) / 262);
+        if (rx - (272 + col * 176) <= 160 && ry - (96 + row * 262) <= 252) {
+          return { type: 'poster', row: row, col: col, x: 272 + col * 176, y: 96 + row * 262, w: 160, h: 252, label: 'Item #' + ((sim.ct + row) * 5 + col + 1) };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function executeHit(hit) {
+  if (!hit) return;
+  const steps = [];
+  if (hit.type === 'intro') { driveKeys(['select']); return; }
+  if (hit.type === 'back') { driveKeys(['back']); return; }
+  if (hit.type === 'ok') { driveKeys(['select']); return; }
+
+  if (hit.type === 'tab') {
+    const curTabIdx = sim.f === 'tabs' ? sim.ti : Math.max(0, TAB_IDS.indexOf(sim.t));
+    if (sim.f !== 'tabs') {
+      if (sim.v === 'servers') steps.push({ k: 'back', w: 160 });
+      if (sim.v === 'series' || sim.v === 'movie') steps.push({ k: 'back', w: 160 });
+      steps.push({ k: 'back', w: 160 });
+    }
+    const delta = hit.idx - curTabIdx;
+    for (let i = 0; i < Math.abs(delta); i++) steps.push({ k: delta > 0 ? 'right' : 'left', w: 120 });
+    steps.push({ k: 'select', w: 120 });
+    driveKeys(steps);
+    return;
+  }
+
+  if (hit.type === 'welcome') {
+    const delta = hit.row - sim.wi;
+    for (let i = 0; i < Math.abs(delta); i++) steps.push({ k: delta > 0 ? 'down' : 'up', w: 45 });
+    steps.push('select');
+    driveKeys(steps);
+    return;
+  }
+  if (hit.type === 'setting') {
+    if (sim.f === 'tabs') steps.push({ k: 'down', w: 80 });
+    const delta = (sim.st + hit.row) - sim.si;
+    for (let i = 0; i < Math.abs(delta); i++) steps.push({ k: delta > 0 ? 'down' : 'up', w: 45 });
+    steps.push('select');
+    driveKeys(steps);
+    return;
+  }
+  if (hit.type === 'server') {
+    const delta = hit.row - sim.sr;
+    for (let i = 0; i < Math.abs(delta); i++) steps.push({ k: delta > 0 ? 'down' : 'up', w: 45 });
+    steps.push('select');
+    driveKeys(steps);
+    return;
+  }
+  if (hit.type === 'nav') {
+    if (sim.f === 'tabs') {
+      steps.push({ k: 'down', w: 80 });
+    } else if (sim.f === 'list') {
+      const col = sim.k === 'canais' ? 0 : (sim.ci % 5);
+      for (let c = 0; c < col; c++) steps.push({ k: 'left', w: 40 });
+      steps.push({ k: 'left', w: 70 });
+    }
+    const delta = (sim.nt + hit.row) - sim.ni;
+    for (let i = 0; i < Math.abs(delta); i++) steps.push({ k: delta > 0 ? 'down' : 'up', w: 45 });
+    steps.push('select');
+    driveKeys(steps);
+    return;
+  }
+  if (hit.type === 'channel') {
+    if (sim.f === 'tabs') {
+      steps.push({ k: 'down', w: 70 });
+      steps.push({ k: 'right', w: 70 });
+    } else if (sim.f === 'nav') {
+      steps.push({ k: 'right', w: 70 });
+    }
+    const delta = (sim.ct + hit.row) - sim.ci;
+    for (let i = 0; i < Math.abs(delta); i++) steps.push({ k: delta > 0 ? 'down' : 'up', w: 45 });
+    steps.push('select');
+    driveKeys(steps);
+    return;
+  }
+  if (hit.type === 'poster') {
+    if (sim.f === 'tabs') {
+      steps.push({ k: 'down', w: 70 });
+      steps.push({ k: 'right', w: 70 });
+    } else if (sim.f === 'nav') {
+      steps.push({ k: 'right', w: 70 });
+    }
+    const curRow = Math.floor(sim.ci / 5);
+    const curCol = sim.ci % 5;
+    const targetRow = sim.ct + hit.row;
+    const targetCol = hit.col;
+    const dr = targetRow - curRow;
+    const dc = targetCol - curCol;
+    for (let i = 0; i < Math.abs(dr); i++) steps.push({ k: dr > 0 ? 'down' : 'up', w: 45 });
+    for (let i = 0; i < Math.abs(dc); i++) steps.push({ k: dc > 0 ? 'right' : 'left', w: 45 });
+    steps.push('select');
+    driveKeys(steps);
+  }
+}
+
+function renderZones() {
+  zonesEl.innerHTML = '';
+  const boxes = [];
+  for (let i = 0; i < 7; i++) boxes.push({ x: 48 + i * 128, y: 18, w: 120, h: 46, t: TAB_LABELS[i] });
+  if (sim.v === 'browse') {
+    boxes.push({ x: 4, y: 88, w: 236, h: 560, t: 'CATEGORIES' });
+    if (sim.k === 'canais') {
+      boxes.push({ x: 272, y: 96, w: 360, h: 552, t: 'CHANNELS' });
+      boxes.push({ x: 652, y: 96, w: 584, h: 328, t: 'WATCH' });
+    } else {
+      boxes.push({ x: 272, y: 96, w: 864, h: 518, t: 'POSTER GRID (5×2)' });
+    }
+  } else if (sim.v === 'settings') {
+    boxes.push({ x: 48, y: 96, w: 720, h: 564, t: 'SETTINGS' });
+  } else if (sim.f === 'welcome') {
+    boxes.push({ x: 96, y: 204, w: 720, h: 400, t: 'WELCOME MENU' });
+  }
+  boxes.forEach(function (b) {
+    const d = document.createElement('div');
+    d.className = 'zbox';
+    d.style.left = (b.x / 1280 * 100) + '%';
+    d.style.top = (b.y / 720 * 100) + '%';
+    d.style.width = (b.w / 1280 * 100) + '%';
+    d.style.height = (b.h / 720 * 100) + '%';
+    d.textContent = b.t;
+    zonesEl.appendChild(d);
+  });
 }
 
 // Clickable remote with pointer hold-to-repeat support
@@ -249,26 +471,37 @@ document.querySelectorAll('.remote [data-key]').forEach(function (btn) {
   btn.addEventListener('pointercancel', release);
 });
 
-// Track 1280x720 Roku coordinates on hover for quick XML layout debugging
 stage.addEventListener('pointermove', function (e) {
   const r = stage.getBoundingClientRect();
   const rx = Math.round(((e.clientX - r.left) / r.width) * 1280);
   const ry = Math.round(((e.clientY - r.top) / r.height) * 720);
   if (rx >= 0 && rx <= 1280 && ry >= 0 && ry <= 720) {
     coordPill.textContent = 'x:' + rx + ' y:' + ry;
+    const hit = hitTest(rx, ry);
+    if (hit && hit.w < 1280) {
+      hoverBox.style.display = 'block';
+      hoverBox.style.left = (hit.x / 1280 * 100) + '%';
+      hoverBox.style.top = (hit.y / 720 * 100) + '%';
+      hoverBox.style.width = (hit.w / 1280 * 100) + '%';
+      hoverBox.style.height = (hit.h / 720 * 100) + '%';
+      stage.style.cursor = 'pointer';
+    } else {
+      hoverBox.style.display = 'none';
+      stage.style.cursor = hit ? 'pointer' : 'default';
+    }
   }
 });
 stage.addEventListener('pointerleave', function () {
   coordPill.textContent = 'x:— y:—';
+  hoverBox.style.display = 'none';
 });
 
-// Direct mouse interaction on TV screen: click zones, drag-to-swipe, right-click=Back, middle-click=Opts
 let dragStart = null;
 stage.addEventListener('pointerdown', function (e) {
   if (e.button === 1) {
     e.preventDefault();
     tapKey('info');
-    showRipple(e.clientX, e.clientY, keyLabel('info'));
+    showRipple(e.clientX, e.clientY, '✱ opts');
     return;
   }
   if (e.button !== 0) return;
@@ -282,34 +515,89 @@ stage.addEventListener('pointerup', function (e) {
   if (Math.hypot(dx, dy) >= 36) {
     const k = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
     tapKey(k);
-    showRipple(e.clientX, e.clientY, keyLabel(k));
+    showRipple(e.clientX, e.clientY, k);
     return;
   }
   const r = stage.getBoundingClientRect();
-  const nx = (e.clientX - r.left) / r.width;
-  const ny = (e.clientY - r.top) / r.height;
-  let k = 'select';
-  if (nx < 0.16) k = 'left';
-  else if (nx > 0.84) k = 'right';
-  else if (ny < 0.14) k = 'up';
-  else if (ny > 0.86) k = 'down';
-  tapKey(k);
-  showRipple(e.clientX, e.clientY, keyLabel(k));
+  const rx = ((e.clientX - r.left) / r.width) * 1280;
+  const ry = ((e.clientY - r.top) / r.height) * 720;
+  const hit = hitTest(rx, ry);
+  if (hit) {
+    showRipple(e.clientX, e.clientY, hit.label);
+    executeHit(hit);
+  }
 });
 stage.addEventListener('contextmenu', function (e) {
   e.preventDefault();
   tapKey('back');
-  showRipple(e.clientX, e.clientY, keyLabel('back'));
+  showRipple(e.clientX, e.clientY, '← back');
 });
+// Smart cursor-aware scrolling: focuses the panel under the mouse (categories,
+// channels/posters, settings, or tab bar) before sending the scroll step.
 let lastWheel = 0;
 stage.addEventListener('wheel', function (e) {
   e.preventDefault();
   const now = Date.now();
-  if (now - lastWheel < 110) return;
+  if (now - lastWheel < 145 || queueTimer) return;
   lastWheel = now;
+
+  const r = stage.getBoundingClientRect();
+  const rx = ((e.clientX - r.left) / r.width) * 1280;
+  const ry = ((e.clientY - r.top) / r.height) * 720;
   const horiz = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
-  const k = horiz ? ((e.deltaX || e.deltaY) > 0 ? 'right' : 'left') : (e.deltaY > 0 ? 'down' : 'up');
-  tapKey(k);
+  const delta = horiz ? (e.deltaX || e.deltaY) : e.deltaY;
+  if (Math.abs(delta) < 1) return;
+  const dirKey = horiz ? (delta > 0 ? 'right' : 'left') : (delta > 0 ? 'down' : 'up');
+  const hit = hitTest(rx, ry);
+
+  if (hit && hit.type === 'tab') {
+    const tk = delta > 0 ? 'right' : 'left';
+    if (sim.f !== 'tabs') driveKeys([{ k: 'back', w: 140 }, tk]);
+    else tapKey(tk);
+    return;
+  }
+
+  if (hit && hit.type === 'nav' && sim.v === 'browse') {
+    if (sim.f === 'tabs') {
+      driveKeys([{ k: 'down', w: 130 }, dirKey]);
+      return;
+    }
+    if (sim.f === 'list') {
+      const steps = [];
+      const col = sim.k === 'canais' ? 0 : (sim.ci % 5);
+      for (let c = 0; c < col; c++) steps.push({ k: 'left', w: 115 });
+      steps.push({ k: 'left', w: 130 });
+      steps.push(dirKey);
+      driveKeys(steps);
+      return;
+    }
+    tapKey(dirKey);
+    return;
+  }
+
+  if (hit && (hit.type === 'channel' || hit.type === 'poster') && sim.v === 'browse') {
+    if (sim.f === 'tabs') {
+      driveKeys([{ k: 'down', w: 130 }, { k: 'right', w: 130 }, dirKey]);
+      return;
+    }
+    if (sim.f === 'nav') {
+      driveKeys([{ k: 'right', w: 130 }, dirKey]);
+      return;
+    }
+    tapKey(dirKey);
+    return;
+  }
+
+  if (hit && hit.type === 'setting' && sim.v === 'settings') {
+    if (sim.f === 'tabs') {
+      driveKeys([{ k: 'down', w: 130 }, dirKey]);
+      return;
+    }
+    tapKey(dirKey);
+    return;
+  }
+
+  tapKey(dirKey);
 }, { passive: false });
 
 (async function () {
@@ -336,7 +624,9 @@ stage.addEventListener('wheel', function (e) {
       }
       if (event === 'debug') {
         const c = data && data.content ? String(data.content).trim() : '';
-        if (c) log('[' + (data.level || 'dbg') + ']', c);
+        if (!c) return;
+        if (c.indexOf('[sim] ') === 0) { parseSimState(c.slice(6)); return; }
+        log('[' + (data.level || 'dbg') + ']', c);
       } else {
         log('[' + event + ']', typeof data === 'string' ? data : JSON.stringify(data || '').slice(0, 300));
       }
