@@ -49,10 +49,27 @@ function xtreamStreamUrl(source as Object, path as String, id as String, extensi
     return prefix.base + path + prefix.creds + id + "." + suffix
 end function
 
-' Devolve [{ id, name }] ou [] quando falha.
+' Devolve [{ id, name }] ou [] quando falha. Usa cache em disco e timeout curto
+' para nao travar a abertura quando um servidor esta lento ou fora do ar.
 function xtreamCategories(source as Object, kind as String, config as Object) as Object
     actions = xtreamActions(kind)
-    parsed = xtreamFetchJson(xtreamApiUrl(source, actions.categories, ""), config)
+    url = xtreamApiUrl(source, actions.categories, "")
+    body = readCategoryCache(source, "cats", kind, config.categoryCacheMinutes)
+    if body = ""
+        shortTimeout = config.timeoutSeconds
+        if shortTimeout <= 0 or shortTimeout > 8 then shortTimeout = 8
+        resp = fetchUrl(url, config.headers, shortTimeout)
+        if resp.body <> ""
+            check = ParseJson(resp.body)
+            if check <> invalid and type(check) = "roArray"
+                body = resp.body
+                writeCategoryCache(source, "cats", kind, body)
+            end if
+        end if
+        if body = "" then body = readCategoryCache(source, "cats", kind, 999999)
+    end if
+    parsed = invalid
+    if body <> "" then parsed = ParseJson(body)
 
     out = []
     if parsed = invalid or type(parsed) <> "roArray" then return out
