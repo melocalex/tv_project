@@ -10,7 +10,7 @@ Built in pure BrightScript + SceneGraph — engineered to run smoothly even on e
 
 ## Why LibreTV Exists
 
-Most Roku IPTV players charge \$10–\$20, track device MAC addresses through closed servers, and lag on large catalogs. LibreTV exists to give everyone a fast, clean, living-room-grade player completely **free**, **open source (MIT)**, and **private** (zero telemetry, zero ads, zero API keys).
+Most Roku IPTV players charge \$10–\$20, track device MAC addresses through closed servers, and lag on large catalogs. LibreTV exists to give everyone a fast, clean, living-room-grade player completely **free**, **open source (MIT)**, and **private** (zero ads, zero API keys, and optional opt-in anonymous counters that default to **off**).
 
 ## Features
 

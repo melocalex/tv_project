@@ -8,13 +8,21 @@
 - [x] Zero API keys bundled in package
 
 ## 2. Technical Certification
-- [x] `AppLaunchComplete` beacon signaled on launch (`MainScene.brs`)
-- [x] Launch + runtime deep linking (`Main(args)` + `roInputEvent` → `contentId` / `mediaType`)
+- [x] `AppLaunchComplete` beacon signaled once on launch, onboarding, and error states (`MainScene.brs`)
+- [x] `AppDialogInitiate`/`AppDialogComplete` on Welcome dialog and `EPGLaunchInitiate`/`EPGLaunchComplete` on Guide
+- [x] `rsg_version=1.3` added to `manifest` (**pending real TV verification + set minimum firmware `15.1.0+` in dashboard**)
+- [x] `roAppMemoryMonitor` registered with `roDeviceInfo` fallback (**pending real TV verification**)
+- [x] Autoplay policy respected via `roDeviceInfo.isAutoPlayEnabled()`
+- [x] Instant Replay rewinds 15 s in VOD; `*` reserved for Roku unless overlay is visible
+- [x] Captions menu supports Off, On, On instant replay, and On mute (Roku TVs)
+- [x] Launch + runtime deep linking validation (`contentId` + `mediaType`, `livefeed` not `live`)
 - [x] `supports_input_launch=1` in `manifest`
 - [x] FHD/HD/SD icons & splash screens declared in `manifest`
 - [x] Trilingual UI (`EN`, `PT-BR`, `ES`) auto-detecting `roDeviceInfo.GetCurrentLocale()`
-- [ ] Run Roku Static Analysis Tool in Roku Developer Dashboard (target: 0 errors)
-- [ ] Deploy `web/pairing-worker/` to Cloudflare Workers and update `defaultPairServer()` in `MainScene.brs`
+- [ ] Run Roku Static Analysis Tool & App Behavior Analysis in Roku Developer Dashboard (target: 0 errors)
+- [ ] Replace placeholder KV namespace ID in `web/pairing-worker/wrangler.toml` and deploy to `https://libretv-pair.workers.dev`
+- [ ] Verify real hardware (512 MB Roku, `3810X`/`3921X`, 4K Roku TV)
+- [ ] Replace/confirm licensed demo & review streams before Store submission
 
 ## 3. Sample Deep Link Test IDs (for Roku QA Dashboard)
 - `contentId`: `demo` · `mediaType`: `livefeed` (plays royalty-free public Mux HLS test stream)
