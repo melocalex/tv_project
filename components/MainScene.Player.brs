@@ -17,6 +17,19 @@ sub playCurrent(fresh as Boolean, startAt = -1 as Integer)
             m.lastRow = m.playingRow
             m.lastItem = m.playingItem
         end if
+        if m.playingItemNode <> invalid and m.playingItemNode.url <> item.url
+            m.lastChannelRef = {
+                name: m.playingItemNode.title,
+                logo: posterOf(m.playingItemNode),
+                url: m.playingItemNode.url,
+                group: groupOf(m.playingItemNode),
+                streamFormat: m.playingItemNode.streamFormat,
+                section: sectionOf(m.playingItemNode),
+                source: valueOrEmpty(m.playingItemNode.sourceId),
+                streamId: valueOrEmpty(m.playingItemNode.streamId)
+            }
+        end if
+        m.playingItemNode = item
         m.playingRow = m.currentRow
         m.playingItem = m.currentItem
     end if
@@ -739,8 +752,46 @@ sub onRetryTimer()
     playCurrent(false, resumeAt)
 end sub
 
-' Volta para o canal anterior, como o botao de canal anterior de TV.
+' Volta para o canal anterior por identidade estavel (servidor + URL/id),
+' com fallback para a posicao antiga em memoria (m.lastRow/m.lastItem).
 sub lastChannel()
+    if m.lastChannelRef <> invalid and valueOrEmpty(m.lastChannelRef.url) <> ""
+        ref = m.lastChannelRef
+        container = currentContainer()
+        if container <> invalid
+            for idx = 0 to container.getChildCount() - 1
+                cand = container.getChild(idx)
+                sameSrc = (valueOrEmpty(cand.sourceId) = valueOrEmpty(ref.source))
+                if sameSrc and (cand.url = ref.url or (valueOrEmpty(ref.streamId) <> "" and valueOrEmpty(cand.streamId) = valueOrEmpty(ref.streamId)))
+                    m.directPlayItem = invalid
+                    m.currentItem = idx
+                    if m.view = "browse"
+                        activeBrowseList().jumpToItem = idx
+                    else
+                        m.rowList.jumpToRowItem = [m.currentRow, idx]
+                    end if
+                    playCurrent(true)
+                    return
+                end if
+            end for
+        end if
+        node = CreateObject("roSGNode", "ChannelContent")
+        node.setFields({
+            title: valueOrEmpty(ref.name),
+            url: valueOrEmpty(ref.url),
+            HDPOSTERURL: valueOrEmpty(ref.logo),
+            groupName: valueOrEmpty(ref.group),
+            sectionName: valueOrEmpty(ref.section),
+            streamFormat: valueOrEmpty(ref.streamFormat),
+            sourceId: valueOrEmpty(ref.source),
+            streamId: valueOrEmpty(ref.streamId)
+        })
+        if node.sectionName = "" then node.sectionName = "canais"
+        if node.streamFormat = "" then node.streamFormat = "hls"
+        playDirectNode(node, -1)
+        return
+    end if
+
     if m.searchActive or m.lastRow < 0 then return
 
     keepRow = m.currentRow
