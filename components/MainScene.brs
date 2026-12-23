@@ -1152,11 +1152,22 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
             openPlayerOptions()
             return true
         else if key = "instantreplay"
-            lastChannel()
+            if not isLivePlayback()
+                targetPos = m.video.position - 15
+                if targetPos < 0 then targetPos = 0
+                m.video.seek = targetPos
+                showOverlay(loc("replay_back_15"), false)
+                return true
+            end if
+            showOverlay(loc("replay_live"), false)
             return true
         else if key = "options"
-            openPlayerOptions()
-            return true
+            ' Regra 4.4: * pertence ao Roku durante o video, exceto com UI do app visivel.
+            if m.nowPlaying.visible
+                openPlayerOptions()
+                return true
+            end if
+            return false
         end if
         ' Qualquer outra tecla (OK, avancar, voltar o tempo) traz a faixa com o
         ' titulo de volta, e o Video node segue tratando a tecla.
