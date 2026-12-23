@@ -1355,8 +1355,9 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
     return false
 end function
 
-' Estado compacto para clique direto no simulador (sem efeito na TV real).
+' Estado compacto para clique direto no simulador (no-op em builds de TV real).
 sub emitSimState()
+    if m.config = invalid or valueOrEmpty(m.config.imageProxy) = "" then return
     f = "other"
     if m.introOverlay <> invalid and m.introOverlay.visible
         f = "intro"

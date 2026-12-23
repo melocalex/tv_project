@@ -869,15 +869,22 @@ function toggleFavoriteOf(item as Dynamic) as Boolean
     return nowFavorite
 end function
 
-' Marca a estrela em toda copia do mesmo item, inclusive na linha Favoritos.
+' Marca a estrela na categoria aberta e nas linhas sinteticas (sem varrer todas
+' as categorias carregadas).
 sub syncFavoriteFlag(key as String, value as Boolean)
     if m.playlistContent = invalid or key = "" then return
 
-    ' Ate milhares de itens carregados: comparacao direta da URL, e a chave
-    ' de serie montada so quando a chave procurada e de serie.
     isSeries = (key.Left(6) = "serie:")
+    rows = []
+    if m.rawBrowseRow <> invalid then rows.Push(m.rawBrowseRow)
     for rowIndex = 0 to m.playlistContent.getChildCount() - 1
-        row = m.playlistContent.getChild(rowIndex)
+        r = m.playlistContent.getChild(rowIndex)
+        rid = r.id
+        if m.rawBrowseRow = invalid or rid = "favoritesRow" or rid = "recentsRow" or rid = "continueRow"
+            rows.Push(r)
+        end if
+    end for
+    for each row in rows
         for itemIndex = 0 to row.getChildCount() - 1
             node = row.getChild(itemIndex)
             if isSeries
