@@ -11,6 +11,8 @@ sub playCurrent(fresh as Boolean, startAt = -1 as Integer)
 
     if fresh
         m.retries = 0
+        if m.triedBackupSwitch <> true then m.triedBackupUrls = {}
+        m.triedBackupSwitch = false
         ' Recente so depois de 5 s tocando (recentTimer): zapear passava por
         ' canal que ninguem viu, e cada um gravava no registry.
         m.pendingRecent = { name: item.title, logo: posterOf(item), url: item.url, group: groupOf(item), streamFormat: item.streamFormat, section: sectionOf(item), source: valueOrEmpty(item.sourceId) }
@@ -778,6 +780,7 @@ sub scheduleRetry(reason as String)
         ' Fora da tela cheia a faixa do player nao pode ficar: ela tem a
         ' largura da tela e cobria a barra lateral. O aviso vai para o rodape.
         item = currentNode()
+        if isLivePlayback() and trySiblingBackupChannel(item) then return
         stopPlayback()
         name = ""
         if item <> invalid then name = titleCase(item.title) + ": "
@@ -793,6 +796,31 @@ sub scheduleRetry(reason as String)
     m.retryTimer.control = "stop"
     m.retryTimer.control = "start"
 end sub
+
+function trySiblingBackupChannel(item as Dynamic) as Boolean
+    if item = invalid then return false
+    container = currentContainer()
+    if container = invalid then return false
+    if m.triedBackupUrls = invalid then m.triedBackupUrls = {}
+    m.triedBackupUrls[valueOrEmpty(item.url)] = true
+    baseName = sortKeyOf(qualityOf(item.title).name)
+    if baseName.Len() < 3 then return false
+    for idx = 0 to container.getChildCount() - 1
+        cand = container.getChild(idx)
+        if cand <> invalid and valueOrEmpty(cand.url) <> "" and not m.triedBackupUrls.DoesExist(cand.url)
+            if sortKeyOf(qualityOf(cand.title).name) = baseName
+                m.triedBackupUrls[cand.url] = true
+                m.triedBackupSwitch = true
+                m.currentItem = idx
+                if m.view = "browse" then activeBrowseList().jumpToItem = idx
+                playCurrent(true)
+                showOverlay(loc1("ui_backup_switch", titleCase(cand.title)), false)
+                return true
+            end if
+        end if
+    end for
+    return false
+end function
 
 sub onRetryTimer()
     resumeAt = -1
