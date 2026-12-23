@@ -5,6 +5,7 @@ import "pkg:/source/Settings.bs"
 import "pkg:/source/I18n.bs"
 import "pkg:/source/Types.bs"
 import "pkg:/source/Models.bs"
+import "pkg:/source/Xmltv.bs"
 
 ' --------------------------------------------------------- previa e EPG
 
@@ -331,7 +332,10 @@ sub onEpgReply(event as Object)
     job = m.nowJob
     if isDone then m.nowJobKeys = invalid
     applyNow(job.content, job.first, job.last)
-    if m.guide <> invalid and job.content.isSameNode(m.guideRow) then fillGuide(job.first, job.last)
+    if m.guide <> invalid and job.content.isSameNode(m.guideRow)
+        fillGuide(job.first, job.last)
+        updateGuidePrevDayBanner(m.guide.channelFocused)
+    end if
 
     ' A previa esperava por este lote (ou pelo que ainda espera a vez).
     if m.epgAwaitKey <> invalid and m.epgAwaitKey <> ""
@@ -410,7 +414,10 @@ sub openGuide()
 
     now = CreateObject("roDateTime").AsSeconds()
     start = now - (now MOD 1800)
+    m.guideTodayStart = start
     m.guideStart = start
+    m.guideShowingPrevDay = false
+    m.guidePrevAvailable = false
     m.guideRow = row
     root = CreateObject("roSGNode", "ContentNode")
     for index = 0 to row.getChildCount() - 1
@@ -456,6 +463,15 @@ sub openGuide()
     title.font = "font:LargeBoldSystemFont"
     title.color = "0xFFFFFFFF"
     title.text = LibreTV.I18n.loc("ui_guide") + " · " + displayCategory(row.title)
+    prevRow = group.CreateChild("Label")
+    prevRow.translation = [64, 96]
+    prevRow.width = 480
+    prevRow.height = 30
+    prevRow.font = "font:SmallestBoldSystemFont"
+    prevRow.color = "0x38BDF8FF"
+    prevRow.visible = false
+    prevRow.text = LibreTV.I18n.loc("guide_prev_day")
+    m.guidePrevRow = prevRow
     hint = group.CreateChild("Label")
     hint.translation = [64, 676]
     hint.font = "font:SmallestSystemFont"
@@ -466,11 +482,32 @@ sub openGuide()
 
     m.guide = grid
     m.guideGroup = group
+    updateGuidePrevDayBanner(m.currentItem)
     fillGuide()
     grid.setFocus(true)
     if m.currentItem > 0 then grid.update({ jumpToChannel: m.currentItem }, false)
     m.top.signalBeacon("EPGLaunchComplete")
     requestEpgFor(row, m.currentItem - 3, m.currentItem + 10, 12)
+end sub
+
+sub updateGuidePrevDayBanner(channelIdx as Integer)
+    if m.guidePrevRow = invalid or m.guideRow = invalid then return
+    item = (channelIdx >= 0 and channelIdx < m.guideRow.getChildCount()) ? m.guideRow.getChild(channelIdx) : invalid
+    cached = item <> invalid ? m.nowCache[epgKeyOf(item)] : invalid
+    hasArchive = (item?.tvArchive = true)
+    avail = LibreTV.Xmltv.hasPrevGuideDayData(hasArchive, cached?.listings, m.guideTodayStart ?? m.guideStart)
+    m.guidePrevAvailable = avail
+    m.guidePrevRow.visible = avail or (m.guideShowingPrevDay = true)
+    m.guidePrevRow.text = m.guideShowingPrevDay = true ? LibreTV.I18n.loc("guide_today") : LibreTV.I18n.loc("guide_prev_day")
+end sub
+
+sub toggleGuidePreviousDay()
+    if m.guide = invalid or (not (m.guidePrevAvailable = true) and not (m.guideShowingPrevDay = true)) then return
+    m.guideShowingPrevDay = not (m.guideShowingPrevDay = true)
+    m.guideStart = m.guideShowingPrevDay ? (m.guideTodayStart - 86400) : m.guideTodayStart
+    m.guide.update({ contentStartTime: m.guideStart, leftEdgeTargetTime: m.guideStart }, false)
+    updateGuidePrevDayBanner(m.guide.channelFocused)
+    fillGuide()
 end sub
 
 sub closeGuide()
@@ -479,10 +516,14 @@ sub closeGuide()
     m.top.removeChild(m.guideGroup)
     m.guide = invalid
     m.guideGroup = invalid
+    m.guidePrevRow = invalid
+    m.guideShowingPrevDay = false
+    m.guidePrevAvailable = false
 end sub
 
 sub onGuideChannelFocused(event as Object)
     index = event.getData()
+    updateGuidePrevDayBanner(index)
     requestEpgFor(m.guideRow, index - 3, index + 10, 12)
 end sub
 

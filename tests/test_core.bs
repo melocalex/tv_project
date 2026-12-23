@@ -477,6 +477,17 @@ sub Main()
     assertTrue(parsedForm.ok and parsedForm.mode = "m3u" and parsedForm.url = "http://example.com/list.m3u", "LocalSetup parseSetupForm m3u")
     assertTrue(not LibreTV.LocalSetup.parseSetupForm(`{"mode":"m3u","url":"javascript:alert(1)"}`).ok, "LocalSetup rejects non-http URL")
 
+    ' 40. Overscan setting & previous guide day helper
+    LibreTV.Store.setOverscanMargin(0)
+    assertEq(LibreTV.Store.overscanMargin(), 0, "overscan default 0")
+    LibreTV.Store.setOverscanMargin(28)
+    assertEq(LibreTV.Store.overscanMargin(), 28, "overscan saves valid 28")
+    LibreTV.Store.setOverscanMargin(99)
+    assertEq(LibreTV.Store.overscanMargin(), 0, "overscan rejects invalid margin")
+    assertTrue(not LibreTV.Xmltv.hasPrevGuideDayData(false, [{ startAt: 900 }], 1000), "hasPrevGuideDayData hidden without archive")
+    assertTrue(not LibreTV.Xmltv.hasPrevGuideDayData(true, [{ startAt: 1000 }], 1000), "hasPrevGuideDayData hidden without older data")
+    assertTrue(LibreTV.Xmltv.hasPrevGuideDayData(true, [{ startAt: 900 }], 1000), "hasPrevGuideDayData shown with archive and older data")
+
     print `TESTES BRS: ${m.passed.ToStr()} ok, ${m.failed.ToStr()} falhas`
     if m.failed > 0 then stop
 end sub

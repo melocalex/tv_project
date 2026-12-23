@@ -99,6 +99,14 @@ namespace LibreTV.Xmltv
         return false
     end function
 
+    function hasPrevGuideDayData(hasArchive as Boolean, listings as Dynamic, guideStart as Integer) as Boolean
+        if not hasArchive or listings = invalid or guideStart <= 0 then return false
+        for each entry in listings
+            if (entry?.startAt ?? 0) > 0 and entry.startAt < guideStart then return true
+        end for
+        return false
+    end function
+
     ' Busca titulos apenas nos programas de EPG ja carregados em memoria.
     function searchLoadedProgrammes(epgEntries as Dynamic, term as String, nowEpoch as Integer, adultKeywords as Dynamic, parentalUnlocked as Boolean, limit = 100 as Integer) as Object
         out = []
