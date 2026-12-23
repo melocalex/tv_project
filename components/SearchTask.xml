@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Busca global: indice do catalogo inteiro dos servidores Xtream e a
+     consulta nele, fora da thread de render.
+       mode "build": monta (ou refaz, se passou de searchIndexHours) o indice
+                     de Filmes, Series e Canais, uma categoria por vez. Espera
+                     enquanto paused for verdadeiro.
+       mode "query": carrega o indice e fica de pe respondendo query; reload
+                     relê os arquivos depois de uma montagem. -->
+<component name="SearchTask" extends="Task">
+  <interface>
+    <field id="mode" type="string" value="query" />
+    <field id="paused" type="boolean" value="false" />
+    <field id="progress" type="string" value="" />
+    <!-- Secao com indice parcial gravado (primeira montagem). -->
+    <field id="partial" type="string" value="" alwaysNotify="true" />
+    <field id="status" type="string" value="" />
+    <!-- Consulta: texto digitado, secao que vem primeiro nos resultados. -->
+    <field id="query" type="string" value="" alwaysNotify="true" />
+    <field id="firstKind" type="string" value="filmes" />
+    <!-- Id do servidor para buscar so nele; vazio = todos. -->
+    <field id="sourceFilter" type="string" value="" />
+    <!-- [{ id, name }]: servidores que tem indice, para o filtro. -->
+    <field id="servers" type="array" />
+    <field id="reload" type="boolean" value="false" alwaysNotify="true" />
+    <!-- No solto: uma linha por secao com resultado ("Filmes (12)"). -->
+    <field id="results" type="node" />
+    <field id="resultsFor" type="string" value="" />
+    <!-- { filmes, series, canais }: quantos titulos o indice tem. -->
+    <field id="indexInfo" type="assocarray" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/SearchTask.brs" />
+  <script type="text/brightscript" uri="pkg:/source/M3U.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Store.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Settings.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Xtream.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Net.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Text.brs" />
+</component>

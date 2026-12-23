@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Linha da tela de Servidores. Tamanho casa com o itemSize da serverList na
+     MainScene: [620, 76]. -->
+<component name="ServerItem" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="onItemContentChanged" />
+    <field id="focusPercent" type="float" onChange="onFocusChanged" />
+    <field id="listHasFocus" type="boolean" value="false" onChange="onFocusChanged" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/ServerItem.brs" />
+
+  <children>
+    <Group id="frame" scaleRotateCenter="[310,38]">
+    <!-- Pele 9-patch: glass, ou pill no foco. -->
+    <Poster id="card" width="620" height="76" uri="pkg:/images/glass.9.png">
+      <!-- Ponto = servidor em uso agora. -->
+      <Rectangle id="dot" translation="[20,32]" width="12" height="12" color="0xF2F2F7FF" visible="false" />
+
+      <Label id="name"
+             translation="[46,10]"
+             width="430"
+             height="32"
+             font="font:MediumBoldSystemFont"
+             color="0xFFFFFFFF" />
+      <Label id="detail"
+             translation="[46,44]"
+             width="560"
+             height="24"
+             font="font:SmallestSystemFont"
+             color="0xAEAEB2FF" />
+      <Label id="badge"
+             translation="[476,14]"
+             width="128"
+             height="26"
+             horizAlign="right"
+             font="font:SmallestBoldSystemFont"
+             color="0xF2F2F7FF" />
+    </Poster>
+    </Group>
+  </children>
+</component>

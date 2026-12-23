@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Cartao dos Ajustes: titulo e uma linha do que faz. Tamanho casa com o
+     itemSize da settingsList na MainScene: [720, 72]. -->
+<component name="SettingsItem" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="onItemContentChanged" />
+    <field id="focusPercent" type="float" onChange="paint" />
+    <field id="listHasFocus" type="boolean" value="false" onChange="paint" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/SettingsItem.brs" />
+
+  <children>
+    <Group id="frame" scaleRotateCenter="[360,36]">
+      <!-- Pele 9-patch: pill (foco) ou glass (parado). -->
+      <Poster id="bar" width="720" height="72" uri="pkg:/images/glass.9.png">
+        <Label id="title"
+               translation="[24,10]"
+               width="672"
+               height="28"
+               font="font:SmallBoldSystemFont"
+               color="0xF2F2F7FF" />
+        <Label id="detail"
+               translation="[24,40]"
+               width="672"
+               height="22"
+               font="font:SmallestSystemFont"
+               color="0xAEAEB2FF" />
+      </Poster>
+    </Group>
+  </children>
+</component>

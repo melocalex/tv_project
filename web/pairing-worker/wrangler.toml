@@ -1,0 +1,8 @@
+name = "libretv-pair"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Run `npx wrangler kv namespace create PAIR_KV` and paste the id below:
+[[kv_namespaces]]
+binding = "PAIR_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

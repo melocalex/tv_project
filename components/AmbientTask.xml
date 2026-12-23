@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Trabalho de rede e disco do modo Ambiente, fora da thread de render.
+     mode "phrases": devolve phrases (texto) e settings (tempos do config).
+     mode "photo":   devolve photoPath (arquivo em cachefs) e credit. -->
+<component name="AmbientTask" extends="Task">
+  <interface>
+    <field id="mode" type="string" value="photo" />
+    <field id="theme" type="string" value="" />
+    <!-- Foto na tela agora: o sorteio offline nunca repete a mesma. -->
+    <field id="lastShown" type="string" value="" />
+    <field id="photoPath" type="string" value="" />
+    <field id="credit" type="string" value="" />
+    <field id="phrases" type="array" />
+    <field id="settings" type="assocarray" />
+    <field id="status" type="string" value="" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/AmbientTask.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Net.brs" />
+</component>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Aba: de temporada na pagina da serie ([168, 48]) e da barra do topo
+     ([128, 46]). A grade preenche width e height com o itemSize dela. -->
+<component name="TabItem" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="onItemContentChanged" />
+    <field id="focusPercent" type="float" onChange="paint" />
+    <field id="gridHasFocus" type="boolean" value="false" onChange="paint" />
+    <field id="width" type="float" onChange="resize" />
+    <field id="height" type="float" onChange="resize" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/TabItem.brs" />
+
+  <children>
+    <!-- Pele 9-patch: pill (foco), glass_on (temporada na tela) ou nenhuma. -->
+    <Poster id="bar" width="168" height="48" uri="">
+      <Label id="label"
+             width="168"
+             height="48"
+             horizAlign="center"
+             vertAlign="center"
+             font="font:SmallBoldSystemFont"
+             color="0xAEAEB2FF" />
+    </Poster>
+  </children>
+</component>

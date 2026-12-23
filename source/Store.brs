@@ -1,0 +1,455 @@
+' Store.brs
+' Estado que sobrevive ao fechamento do canal: favoritos, recentes e o
+' carimbo do cache da lista. Fica no roRegistry, que e por canal e por
+' aparelho. Usado tanto pela cena (thread de render) quanto pela
+' PlaylistTask, por isso nao guarda nada em m.
+
+function storeSection() as Object
+    return CreateObject("roRegistrySection", "LibreTV")
+end function
+
+function storeRead(key as String) as String
+    section = storeSection()
+    if not section.Exists(key) then return ""
+    value = section.Read(key)
+    if value = invalid then return ""
+    return value
+end function
+
+' O registry da Roku tem 16 KB por canal: passou disso, a gravacao falha.
+' m.storeWriteFailed avisa quem gravou, para a tela dizer em vez de perder o
+' dado calada.
+sub storeWrite(key as String, value as String)
+    section = storeSection()
+    written = section.Write(key, value)
+    flushed = section.Flush()
+    if not (written and flushed) then m.storeWriteFailed = true
+end sub
+
+sub storeDelete(key as String)
+    section = storeSection()
+    if section.Exists(key)
+        section.Delete(key)
+        section.Flush()
+    end if
+end sub
+
+' Remove campos vazios antes de gravar no registry: economiza ~25% dos 16 KB.
+function compactEntry(entry as Object) as Object
+    out = {}
+    for each k in entry
+        val = entry[k]
+        if val <> invalid
+            if type(val) = "roString" or type(val) = "String"
+                if val <> "" then out[k] = val
+            else
+                out[k] = val
+            end if
+        end if
+    end for
+    return out
+end function
+
+function storeReadList(key as String) as Object
+    raw = storeRead(key)
+    if raw = "" then return []
+    parsed = ParseJson(raw)
+    if parsed = invalid or type(parsed) <> "roArray" then return []
+    return parsed
+end function
+
+sub storeWriteList(key as String, items as Object)
+    storeWrite(key, FormatJson(items))
+end sub
+
+' Grava lista aparando os itens mais antigos se o teto de 16 KB estourar, para
+' progresso/recentes/vistos nunca pararem de salvar calados.
+sub storeWriteTrimmed(key as String, items as Object)
+    m.storeWriteFailed = false
+    storeWriteList(key, items)
+    while m.storeWriteFailed = true and items.Count() > 1
+        items.Pop()
+        m.storeWriteFailed = false
+        storeWriteList(key, items)
+    end while
+end sub
+
+function favoritesList() as Object
+    return storeReadList("favorites")
+end function
+
+' Serie nao tem URL propria (o que toca e o episodio): o favorito dela e o
+' servidor mais o id. Pela URL, que e vazia, duas series favoritadas se
+' anulavam e nenhuma ganhava a estrela.
+function seriesFavoriteKey(sourceId as Dynamic, seriesId as Dynamic) as String
+    if seriesId = invalid or seriesId = "" then return ""
+    if sourceId = invalid then sourceId = ""
+    return "serie:" + sourceId + ":" + seriesId
+end function
+
+' Chave de uma entrada gravada: a URL, ou a da serie.
+function favoriteKey(entry as Object) as String
+    if entry.url <> invalid and entry.url <> "" then return entry.url
+    return seriesFavoriteKey(entry.source, entry.seriesId)
+end function
+
+' Mapa chave -> true, para marcar a estrela sem varrer o array por canal.
+function favoritesSet() as Object
+    set = {}
+    for each entry in favoritesList()
+        key = favoriteKey(entry)
+        if key <> "" then set[key] = true
+    end for
+    return set
+end function
+
+' Devolve true quando o canal passou a ser favorito.
+function toggleFavorite(entry as Object) as Boolean
+    list = favoritesList()
+    key = favoriteKey(entry)
+    if key = "" then return false
+    found = -1
+    for index = 0 to list.Count() - 1
+        if favoriteKey(list[index]) = key
+            found = index
+            exit for
+        end if
+    end for
+
+    if found >= 0
+        list.Delete(found)
+    else
+        list.Unshift(compactEntry(entry))
+        while list.Count() > 150
+            list.Pop()
+        end while
+    end if
+
+    m.storeWriteFailed = false
+    storeWriteList("favorites", list)
+    ' Nao coube: o favorito novo nao entrou.
+    if m.storeWriteFailed and found < 0 then return false
+    return found < 0
+end function
+
+function recentsList() as Object
+    return storeReadList("recents")
+end function
+
+sub pushRecent(entry as Object)
+    list = recentsList()
+    for index = 0 to list.Count() - 1
+        if list[index].url = entry.url
+            list.Delete(index)
+            exit for
+        end if
+    end for
+    list.Unshift(compactEntry(entry))
+    while list.Count() > 12
+        list.Pop()
+    end while
+    storeWriteTrimmed("recents", list)
+end sub
+
+' ------------------------------------------------- continuar assistindo
+' O registry da Roku tem 16 KB por canal: progresso de 15 titulos e ids de
+' ate 400 episodios vistos cabem em ~8 KB.
+
+' Hash deterministico 32 bits em hex (DJB2) para diferenciar URLs M3U que
+' terminam com o mesmo arquivo generico (playlist.m3u8, index.m3u8).
+function fnvUrlHash(text as String) as String
+    h = 5381&
+    for idx = 1 to text.Len()
+        code = Asc(Mid(text, idx, 1))
+        h = ((h * 33&) + code) AND &hFFFFFFFF&
+    end for
+    hexChars = "0123456789abcdef"
+    out = ""
+    v = h
+    for i = 0 to 7
+        digit = v AND 15
+        out = Mid(hexChars, digit + 1, 1) + out
+        v = v \ 16
+    end for
+    return out
+end function
+
+function isGenericMediaStem(stem as String) as Boolean
+    lower = LCase(stem)
+    if lower.Len() < 2 then return true
+    if m.genericStems = invalid
+        m.genericStems = {
+            playlist: true, index: true, master: true, chunklist: true,
+            stream: true, live: true, video: true, hls: true,
+            manifest: true, channel: true, media: true, play: true, default: true
+        }
+    end if
+    return m.genericStems.DoesExist(lower)
+end function
+
+' Chave de filme ou episodio: o id no fim da URL (/movie/u/p/123.mp4 -> 123),
+' que nao muda se o titulo for corrigido no provedor. Em listas M3U onde varios
+' canais terminam em playlist.m3u8 ou index.m3u8, usa o hash da URL inteira
+' para evitar colisao.
+function mediaKey(url as String) as String
+    if url = invalid or url = "" then return ""
+    ' Regex compilado uma vez por thread: roda por item na carga e por
+    ' episodio na pagina da serie.
+    if m.mediaKeyRe = invalid then m.mediaKeyRe = CreateObject("roRegex", "/([^/?]+?)(\.[A-Za-z0-9]+)?(\?.*)?$", "")
+    match = m.mediaKeyRe.Match(url)
+    if match.Count() > 1
+        stem = match[1]
+        if not isGenericMediaStem(stem) then return stem
+        return "u:" + fnvUrlHash(url)
+    end if
+    return "u:" + fnvUrlHash(url)
+end function
+
+function progressList() as Object
+    return storeReadList("progress")
+end function
+
+function progressFor(key as String) as Dynamic
+    for each entry in progressList()
+        if entry.key = key then return entry
+    end for
+    return invalid
+end function
+
+' entry: { key, url, name, logo, section, group, streamFormat, position, duration, seriesId, season, episode }
+sub saveProgress(entry as Object)
+    list = progressList()
+    for index = 0 to list.Count() - 1
+        if list[index].key = entry.key
+            list.Delete(index)
+            exit for
+        end if
+    end for
+    list.Unshift(compactEntry(entry))
+    while list.Count() > 15
+        list.Pop()
+    end while
+    storeWriteTrimmed("progress", list)
+end sub
+
+sub clearProgress(key as String)
+    list = progressList()
+    for index = 0 to list.Count() - 1
+        if list[index].key = key
+            list.Delete(index)
+            storeWriteList("progress", list)
+            return
+        end if
+    end for
+end sub
+
+sub markWatched(key as String)
+    list = storeReadList("watched")
+    for each item in list
+        if item = key then return
+    end for
+    list.Push(key)
+    while list.Count() > 400
+        list.Shift()
+    end while
+    m.storeWriteFailed = false
+    storeWriteList("watched", list)
+    while m.storeWriteFailed = true and list.Count() > 10
+        list.Shift()
+        m.storeWriteFailed = false
+        storeWriteList("watched", list)
+    end while
+end sub
+
+' Chave da midia -> quanto ja foi visto (0 a 1; 1 = visto), para a barra nos
+' posteres e cartoes.
+function progressMap() as Object
+    found = {}
+    for each key in storeReadList("watched")
+        found[key] = 1.0
+    end for
+    for each entry in progressList()
+        if entry.duration > 0 then found[entry.key] = entry.position / entry.duration
+    end for
+    return found
+end function
+
+' Ordem dos titulos de Filmes e Series: "nome" (padrao), "recentes" ou
+' "nota". Uma por secao.
+function sortModeFor(sectionKey as String) as String
+    if sectionKey <> "filmes" and sectionKey <> "series" then return ""
+    mode = storeRead("sort-" + sectionKey)
+    if mode = "" then mode = "nome"
+    return mode
+end function
+
+sub saveSortMode(sectionKey as String, mode as String)
+    storeWrite("sort-" + sectionKey, mode)
+end sub
+
+' Categorias fixadas no topo, pelo nome cru da categoria, por secao.
+function pinnedCategories(sectionKey as String) as Object
+    return storeReadList("pins-" + sectionKey)
+end function
+
+' Devolve se ficou fixada.
+function togglePinnedCategory(sectionKey as String, title as String) as Boolean
+    list = pinnedCategories(sectionKey)
+    for index = 0 to list.Count() - 1
+        if list[index] = title
+            list.Delete(index)
+            storeWriteList("pins-" + sectionKey, list)
+            return false
+        end if
+    end for
+    list.Push(title)
+    storeWriteList("pins-" + sectionKey, list)
+    return true
+end function
+
+' Servidor apagado: favoritos, recentes e progresso que apontam para ele saem
+' junto, pelo servidor gravado na entrada ou, nas antigas (sem o campo), pelo
+' comeco da URL (urlPrefix, so no Xtream: a URL leva o host dele). E as
+' marcas do cache da lista dele.
+sub purgeSourceReferences(sourceId as String, urlPrefix as String)
+    for each key in ["favorites", "recents", "progress"]
+        kept = []
+        for each entry in storeReadList(key)
+            fromSource = (entry.source <> invalid and entry.source = sourceId)
+            if not fromSource and urlPrefix <> "" and entry.url <> invalid then fromSource = (entry.url.Left(urlPrefix.Len()) = urlPrefix)
+            if not fromSource then kept.Push(entry)
+        end for
+        storeWriteList(key, kept)
+    end for
+    section = storeSection()
+    section.Delete("cacheUrl-" + sourceId)
+    section.Delete("cacheAt-" + sourceId)
+    for each kind in ["filmes", "series", "canais"]
+        section.Delete("idxAt-" + sourceId + "-" + kind)
+    end for
+    section.Flush()
+end sub
+
+' Bytes usados no registry do canal (a Roku da 16 KB por canal): a linha
+' "[registry]" do console mostra quanto sobra.
+function registryBytes() as Integer
+    section = storeSection()
+    total = 0
+    for each key in section.GetKeyList()
+        total = total + key.Len() + section.Read(key).Len()
+    end for
+    return total
+end function
+
+' ------------------------------------------------- preferencias e paridade Beta
+' Sem config/playlist.json (canal Beta), tmdbToken, multiviewUrl e curatorUrl
+' moram no registry compartilhado do mesmo DevID e podem ser trocados nos Ajustes.
+
+sub seedPrefs(config as Object)
+    if config = invalid then return
+    val = config["tmdbToken"]
+    if val <> invalid and val <> "" and storeRead("pref-tmdbToken") = ""
+        storeWrite("pref-tmdbToken", val)
+    end if
+end sub
+
+function adultKeywordsDefault() as Object
+    return ["adult", "+18", "18+", "xxx", "adulto", "adultos", "porn", "erotic", "erotico"]
+end function
+
+function adultKeywordsList(fallback = invalid as Dynamic) as Object
+    raw = storeRead("pref-adultKeywords")
+    if raw <> ""
+        out = []
+        for each part in raw.Split(",")
+            cleaned = LCase(part.Trim())
+            if cleaned <> "" then out.Push(cleaned)
+        end for
+        if out.Count() > 0 then return out
+    end if
+    if fallback <> invalid and type(fallback) = "roArray" and fallback.Count() > 0 then return fallback
+    return adultKeywordsDefault()
+end function
+
+sub saveAdultKeywords(rawCsv as String)
+    cleaned = rawCsv.Trim()
+    if cleaned = ""
+        storeDelete("pref-adultKeywords")
+    else
+        storeWrite("pref-adultKeywords", cleaned)
+    end if
+end sub
+
+sub resetAdultPin()
+    storeDelete("adultPin")
+    storeDelete("adultPinSalt")
+    clearPinFailures()
+end sub
+
+function prefRead(key as String, fallback = "" as String) as String
+    val = storeRead("pref-" + key)
+    if val = "" then return fallback
+    return val
+end function
+
+sub prefWrite(key as String, value as String)
+    if value = ""
+        storeDelete("pref-" + key)
+    else
+        storeWrite("pref-" + key, value)
+    end if
+end sub
+
+function openLastChannelEnabled() as Boolean
+    return prefRead("openLastChannel", "0") = "1"
+end function
+
+sub setOpenLastChannel(enabled as Boolean)
+    if enabled
+        prefWrite("openLastChannel", "1")
+    else
+        prefWrite("openLastChannel", "0")
+    end if
+end sub
+
+function lastLiveChannel() as Dynamic
+    raw = storeRead("lastLive")
+    if raw = "" then return invalid
+    parsed = ParseJson(raw)
+    if parsed = invalid or type(parsed) <> "roAssociativeArray" then return invalid
+    if parsed.url = invalid or parsed.url = "" then return invalid
+    return parsed
+end function
+
+sub saveLastLiveChannel(entry as Object)
+    if entry = invalid or entry.url = invalid or entry.url = "" then return
+    storeWrite("lastLive", FormatJson(compactEntry(entry)))
+end sub
+
+' ------------------------------------------------- trava de tentativas do PIN
+' 3 erros seguidos bloqueiam novas tentativas por 60 s.
+function pinLockRemaining() as Integer
+    raw = storeRead("pinLockUntil")
+    if raw = "" then return 0
+    untilSec = raw.ToInt()
+    nowSec = CreateObject("roDateTime").AsSeconds()
+    if untilSec > nowSec then return untilSec - nowSec
+    return 0
+end function
+
+function recordPinFailure() as Integer
+    fails = storeRead("pinFails").ToInt() + 1
+    if fails >= 3
+        storeWrite("pinFails", "0")
+        untilSec = CreateObject("roDateTime").AsSeconds() + 60
+        storeWrite("pinLockUntil", untilSec.ToStr())
+        return 60
+    end if
+    storeWrite("pinFails", fails.ToStr())
+    return 0
+end function
+
+sub clearPinFailures()
+    storeDelete("pinFails")
+    storeDelete("pinLockUntil")
+end sub

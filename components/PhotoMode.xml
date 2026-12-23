@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Modo Fotos: tela cheia de fotos da NASA com troca em fade cruzado e
+     movimento lento (Ken Burns). Quatro estilos - Moody, Ambient, Light e
+     Excited - mudam o assunto, o escurecimento, o tempo de cada foto e a
+     forca do movimento. Duas camadas de 1280x720 so: a que aparece e a que
+     carrega por tras (~3,7 MB de textura cada). -->
+<component name="PhotoMode" extends="Group">
+  <interface>
+    <field id="active" type="boolean" value="false" onChange="onActiveChanged" />
+    <!-- Voltar pede para fechar; quem abriu esconde e devolve o foco. -->
+    <field id="closed" type="boolean" value="false" alwaysNotify="true" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/PhotoMode.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Store.brs" />
+
+  <children>
+    <Rectangle width="1280" height="720" color="0x000000FF" />
+
+    <Poster id="photoA" width="1280" height="720" loadWidth="1280" loadHeight="720"
+            loadDisplayMode="scaleToZoom" scaleRotateCenter="[640,360]" opacity="0" />
+    <Poster id="photoB" width="1280" height="720" loadWidth="1280" loadHeight="720"
+            loadDisplayMode="scaleToZoom" scaleRotateCenter="[640,360]" opacity="0" />
+
+    <!-- Escurecimento do estilo (Moody escurece mais, Light nada). -->
+    <Rectangle id="tint" width="1280" height="720" color="0x000000FF" opacity="0" />
+    <!-- Sombra embaixo e no canto do relogio, para o texto ler em foto clara. -->
+    <Poster width="1280" height="720" uri="pkg:/images/photo_shade.png" />
+
+    <Label id="clock" translation="[880,36]" width="340" height="60" horizAlign="right"
+           font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
+    <Label id="day" translation="[880,92]" width="340" height="30" horizAlign="right"
+           font="font:SmallSystemFont" color="0xE5E5EAFF" />
+
+    <Group id="captionGroup">
+      <Label id="caption" translation="[64,628]" width="900" height="30"
+             font="font:SmallBoldSystemFont" color="0xFFFFFFFF" />
+      <Label id="credit" translation="[64,660]" width="900" height="26"
+             font="font:SmallestSystemFont" color="0xC7C7CCFF" />
+    </Group>
+
+    <Label id="statusText" translation="[0,340]" width="1280" height="40" horizAlign="center"
+           font="font:MediumSystemFont" color="0xAEAEB2FF" />
+
+    <!-- Aparece ao trocar de estilo e some sozinho. -->
+    <Group id="moodBadge" translation="[490,290]" opacity="0">
+      <Poster width="300" height="130" uri="pkg:/images/glass.9.png" />
+      <Label id="moodName" translation="[0,14]" width="300" height="60" horizAlign="center"
+             vertAlign="center" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
+      <Label translation="[0,82]" width="300" height="30" horizAlign="center"
+             text="Cima/Baixo troca o estilo" font="font:SmallestSystemFont" color="0xC7C7CCFF" />
+    </Group>
+
+    <Timer id="nextTimer" repeat="false" />
+    <Timer id="clockTimer" duration="20" repeat="true" />
+    <Timer id="badgeTimer" duration="2.5" repeat="false" />
+
+    <Animation id="fadeToA" duration="2" easeFunction="inOutQuad">
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="photoA.opacity" />
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[1.0, 0.0]" fieldToInterp="photoB.opacity" />
+    </Animation>
+    <Animation id="fadeToB" duration="2" easeFunction="inOutQuad">
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="photoB.opacity" />
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[1.0, 0.0]" fieldToInterp="photoA.opacity" />
+    </Animation>
+
+    <!-- Ken Burns: zoom lento e deriva para um lado sorteado a cada foto. -->
+    <Animation id="kbA" duration="12" easeFunction="linear">
+      <Vector2DFieldInterpolator id="kbAScale" key="[0.0, 1.0]" keyValue="[[1.0, 1.0], [1.08, 1.08]]" fieldToInterp="photoA.scale" />
+      <Vector2DFieldInterpolator id="kbAMove" key="[0.0, 1.0]" keyValue="[[0, 0], [0, 0]]" fieldToInterp="photoA.translation" />
+    </Animation>
+    <Animation id="kbB" duration="12" easeFunction="linear">
+      <Vector2DFieldInterpolator id="kbBScale" key="[0.0, 1.0]" keyValue="[[1.0, 1.0], [1.08, 1.08]]" fieldToInterp="photoB.scale" />
+      <Vector2DFieldInterpolator id="kbBMove" key="[0.0, 1.0]" keyValue="[[0, 0], [0, 0]]" fieldToInterp="photoB.translation" />
+    </Animation>
+
+    <Animation id="badgeFade" duration="0.4" easeFunction="linear">
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[1.0, 0.0]" fieldToInterp="moodBadge.opacity" />
+    </Animation>
+  </children>
+</component>

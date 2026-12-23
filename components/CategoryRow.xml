@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Linha de categoria vinda da API Xtream. Nasce com um item de espera e so
+     busca os canais quando o usuario chega nela: a conta do Alex tem 382 mil
+     itens, que nunca caberiam de uma vez. -->
+<component name="CategoryRow" extends="ContentNode">
+  <interface>
+    <field id="sourceId" type="string" value="" />
+    <field id="kind" type="string" value="canais" />
+    <field id="categoryId" type="string" value="" />
+    <field id="loaded" type="boolean" value="false" />
+    <field id="loading" type="boolean" value="false" />
+  </interface>
+</component>

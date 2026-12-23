@@ -1,0 +1,24 @@
+# A lista pessoal e a URL com credencial ficam fora do git.
+config/playlist.json
+
+# Listas proprias: so a de validacao entra.
+playlists/*.m3u
+playlists/*.m3u8
+!playlists/demo.m3u
+
+dist/
+.DS_Store
+
+# Simulador: dependencias e arquivos copiados, todos reconstruiveis.
+tools/simulator/node_modules/
+tools/simulator/public/
+tools/simulator/package.json
+tools/simulator/package-lock.json
+
+# Chave do Gemini (script de frases, so no Mac). Nunca entra no pacote da TV.
+.env
+# Lote de frases gerado pelo Gemini (scripts/frases.sh): muda a cada lote.
+content/frases-gemini.json
+
+__pycache__/
+*.pyc

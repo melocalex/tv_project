@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Busca as fotos de um estilo na biblioteca de imagens da NASA
+     (images-api.nasa.gov): sem chave, e o acervo e quase todo de dominio
+     publico. Devolve photos = [{ url, title, credit }], embaralhadas. -->
+<component name="PhotoTask" extends="Task">
+  <interface>
+    <field id="queries" type="array" />
+    <field id="photos" type="array" />
+    <field id="status" type="string" value="" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/PhotoTask.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Net.brs" />
+</component>

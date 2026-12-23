@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Cartao da escolha do tipo de servidor (Xtream ou Lista M3U). Tamanho
+     casa com o itemSize da typeGrid na MainScene: [360, 210]. -->
+<component name="TypeCard" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="onItemContentChanged" />
+    <field id="focusPercent" type="float" onChange="paint" />
+    <field id="gridHasFocus" type="boolean" value="false" onChange="paint" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/TypeCard.brs" />
+
+  <children>
+    <Group id="frame" scaleRotateCenter="[180,105]">
+      <Poster id="bar" width="360" height="210" uri="pkg:/images/glass.9.png">
+        <Poster id="icon" translation="[28,28]" width="56" height="56" loadDisplayMode="scaleToFit" />
+        <Label id="title"
+               translation="[28,94]"
+               width="304"
+               height="40"
+               font="font:LargeBoldSystemFont"
+               color="0xFFFFFFFF" />
+        <Label id="subtitle"
+               translation="[28,138]"
+               width="304"
+               height="62"
+               wrap="true"
+               maxLines="2"
+               font="font:SmallSystemFont"
+               color="0xAEAEB2FF" />
+      </Poster>
+    </Group>
+  </children>
+</component>

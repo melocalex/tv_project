@@ -1,0 +1,90 @@
+' Testes unitarios das funcoes puras em source/ via brs-cli.
+
+sub assertEq(actual as Dynamic, expected as Dynamic, label as String)
+    if actual <> expected
+        print "FAIL: " + label + " (esperado=" + expected.ToStr() + ", veio=" + actual.ToStr() + ")"
+        m.failed = m.failed + 1
+    else
+        m.passed = m.passed + 1
+    end if
+end sub
+
+sub assertTrue(cond as Boolean, label as String)
+    if not cond
+        print "FAIL: " + label
+        m.failed = m.failed + 1
+    else
+        m.passed = m.passed + 1
+    end if
+end sub
+
+sub Main()
+    m.passed = 0
+    m.failed = 0
+
+    ' 1. mediaKey: Xtream mantem id numerico; M3U generico nao colide
+    assertEq(mediaKey("http://host/movie/u/p/12345.mp4"), "12345", "mediaKey Xtream movie")
+    assertEq(mediaKey("http://host/series/u/p/998877.mkv"), "998877", "mediaKey Xtream series")
+    k1 = mediaKey("http://cdn.tv/ch1/playlist.m3u8")
+    k2 = mediaKey("http://cdn.tv/ch2/playlist.m3u8")
+    k3 = mediaKey("http://cdn.tv/ch2/index.m3u8")
+    assertTrue(k1.Left(2) = "u:", "mediaKey playlist.m3u8 usa hash")
+    assertTrue(k1 <> k2, "mediaKey playlist.m3u8 ch1 != ch2")
+    assertTrue(k2 <> k3, "mediaKey playlist.m3u8 != index.m3u8")
+    assertEq(k1, mediaKey("http://cdn.tv/ch1/playlist.m3u8"), "mediaKey hash deterministico")
+
+    ' 2. seriesFavoriteKey e favoriteKey
+    assertEq(seriesFavoriteKey("srv1", "42"), "serie:srv1:42", "seriesFavoriteKey")
+    assertEq(favoriteKey({ url: "", source: "srv1", seriesId: "42" }), "serie:srv1:42", "favoriteKey serie")
+    assertEq(favoriteKey({ url: "http://x/1.ts", source: "srv1" }), "http://x/1.ts", "favoriteKey canal")
+
+    ' 3. compactEntry remove vazios e preserva valores
+    c = compactEntry({ name: "Globo", url: "http://x", logo: "", parentSeriesId: "", position: 120 })
+    assertEq(c.name, "Globo", "compactEntry mantem name")
+    assertEq(c.position, 120, "compactEntry mantem int")
+    assertTrue(not c.DoesExist("logo"), "compactEntry tira string vazia")
+    assertTrue(not c.DoesExist("parentSeriesId"), "compactEntry tira parentSeriesId vazio")
+
+    ' 4. normalizeText e sectionFor
+    assertEq(normalizeText("SÉRIES AÇÃO"), "series acao", "normalizeText acentos")
+    assertEq(sectionFor("http://x/live/u/p/1.m3u8", "FILMES"), "canais", "sectionFor /live/ vence grupo")
+    assertEq(sectionFor("http://x/movie/u/p/1.mp4", "CANAIS"), "filmes", "sectionFor /movie/")
+    assertEq(sectionFor("http://x/series/u/p/1.mp4", "CANAIS"), "series", "sectionFor /series/")
+
+    ' 5. PIN lockout (3 erros -> 60s)
+    clearPinFailures()
+    assertEq(pinLockRemaining(), 0, "pin sem trava inicial")
+    assertEq(recordPinFailure(), 0, "pin 1o erro sem trava")
+    assertEq(recordPinFailure(), 0, "pin 2o erro sem trava")
+    assertEq(recordPinFailure(), 60, "pin 3o erro trava 60s")
+    assertTrue(pinLockRemaining() > 0, "pinLockRemaining ativo")
+    clearPinFailures()
+    assertEq(pinLockRemaining(), 0, "clearPinFailures limpa trava")
+
+    ' 6. Preferencias e Controle Parental no registry
+    prefWrite("tmdbToken", "tok-test")
+    assertEq(prefRead("tmdbToken"), "tok-test", "prefWrite/prefRead")
+    prefWrite("tmdbToken", "")
+    assertEq(prefRead("tmdbToken", "padrao"), "padrao", "prefWrite vazio apaga")
+
+    saveAdultKeywords("adult, +18, custom")
+    kws = adultKeywordsList()
+    assertEq(kws.Count(), 3, "adultKeywordsList conta 3")
+    assertEq(kws[2], "custom", "adultKeywordsList normaliza")
+    saveAdultKeywords("")
+    assertTrue(adultKeywordsList().Count() >= 5, "adultKeywordsDefault fallback")
+
+    ' 7. Localizacao trilingue (PT-BR, ES, EN)
+    setActiveLang("pt")
+    assertEq(loc("tab_movies"), "Filmes", "i18n PT Filmes")
+    assertTrue(loc("about_dedication").Instr("Jesus Cristo") >= 0, "i18n PT dedicatoria")
+    setActiveLang("es")
+    assertEq(loc("tab_movies"), "Películas", "i18n ES Peliculas")
+    assertTrue(loc("about_dedication").Instr("Jesucristo") >= 0, "i18n ES dedicatoria")
+    setActiveLang("en")
+    assertEq(loc("tab_movies"), "Movies", "i18n EN Movies")
+    assertTrue(loc("about_dedication").Instr("Jesus Christ") >= 0, "i18n EN dedicatoria")
+
+    print "TESTES BRS: " + m.passed.ToStr() + " ok, " + m.failed.ToStr() + " falhas"
+    if m.failed > 0 then stop
+end sub

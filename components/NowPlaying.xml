@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Faixa que aparece sobre o video ao tocar, ao zapear e ao reconectar. -->
+<component name="NowPlaying" extends="Group">
+  <interface>
+    <!-- { name, logo, group, position, count, epg, sleep } -->
+    <field id="info" type="assocarray" onChange="onInfoChanged" />
+    <field id="note" type="string" value="" onChange="onNoteChanged" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/NowPlaying.brs" />
+
+  <children>
+    <Rectangle width="1280" height="190" translation="[0,530]" color="0x000000D4" />
+
+    <!-- loadWidth/loadHeight: em filme o logo e a capa (600 x 900 ou mais), e
+         seria decodificada inteira a cada faixa e a cada zap. -->
+    <Poster id="logo"
+            translation="[60,564]"
+            width="150"
+            height="70"
+            loadWidth="150"
+            loadHeight="70"
+            loadDisplayMode="scaleToFit"
+            failedBitmapUri="pkg:/images/placeholder_logo.png" />
+
+    <Label id="name"
+           translation="[240,552]"
+           width="780"
+           height="42"
+           font="font:LargeBoldSystemFont"
+           color="0xFFFFFFFF" />
+
+    <Label id="sleepBadge"
+           translation="[1030,558]"
+           width="190"
+           height="30"
+           horizAlign="right"
+           font="font:SmallBoldSystemFont"
+           color="0xF5B342FF" />
+
+    <Label id="meta"
+           translation="[240,598]"
+           width="980"
+           height="28"
+           font="font:MediumSystemFont"
+           color="0xAEAEB2FF" />
+
+    <Label id="epgLine"
+           translation="[240,630]"
+           width="980"
+           height="26"
+           font="font:SmallSystemFont"
+           color="0xE5E5EAFF" />
+
+    <Label id="noteLabel"
+           translation="[240,662]"
+           width="980"
+           height="28"
+           font="font:SmallSystemFont"
+           color="0xF5B342FF" />
+  </children>
+</component>

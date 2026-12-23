@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Celula da grade. Tem duas formas, escolhidas pela secao do item:
+     - canais: tile largo 260x140, com o logo deitado sobre um cartao
+     - filmes e series: poster vertical 160x256, sem caixa nenhuma. O foco
+       fica no proprio poster (cresce, ganha borda branca e sombra) e o
+       titulo so aparece abaixo do poster em foco, rolando se nao couber.
+     Os tamanhos tem que bater com o rowItemSize que a MainScene aplica em
+     showSection(). Os valores do XML sao os do tile, que e o estado inicial. -->
+<component name="ChannelItem" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="onItemContentChanged" />
+    <!-- focusPercent sozinho nao serve: o RowList o marca no item corrente de
+         CADA linha, entao a grade inteira acenderia. Tem que casar com
+         rowHasFocus, que so e verdade na linha em foco. -->
+    <field id="focusPercent" type="float" onChange="onFocusChanged" />
+    <field id="rowHasFocus" type="boolean" value="false" onChange="onFocusChanged" />
+    <!-- rowHasFocus continua verdadeiro na linha corrente quando o foco sai do
+         RowList (para as abas de temporada, por exemplo): o RowList inteiro
+         tambem tem que estar com o foco. -->
+    <field id="rowListHasFocus" type="boolean" value="false" onChange="onFocusChanged" />
+    <!-- Mesmo papel, quando a celula esta numa MarkupGrid em vez do RowList. -->
+    <field id="gridHasFocus" type="boolean" value="false" onChange="onFocusChanged" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/ChannelItem.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Text.brs" />
+
+  <children>
+    <!-- Escala em volta do centro do poster: sombra, brilho e capa crescem
+         juntos. As translations de shadow e glow seguem as margens do
+         tools/gen_images.py (24 e 12 px em volta do poster 144x216). -->
+    <Group id="frame" scaleRotateCenter="[80,108]">
+      <Poster id="shadow"
+              uri="pkg:/images/poster_shadow.png"
+              translation="[-16,-14]"
+              width="192"
+              height="264"
+              opacity="0"
+              visible="false" />
+
+      <Poster id="glow"
+              uri="pkg:/images/poster_glow.png"
+              translation="[-4,-12]"
+              width="168"
+              height="240"
+              opacity="0"
+              visible="false" />
+
+      <!-- Tile: pele 9-patch glass, ou pill no foco. Poster: sem pele. -->
+      <Poster id="card" width="252" height="132" uri="pkg:/images/glass.9.png">
+        <Poster id="logo"
+                translation="[8,8]"
+                width="236"
+                height="88"
+                loadDisplayMode="scaleToFit"
+                failedBitmapUri="pkg:/images/placeholder_logo.png" />
+
+        <!-- Episodio com imagem do TMDB: faixa escura embaixo, sob o nome. -->
+        <Rectangle id="strip" translation="[4,92]" width="244" height="36" color="0x000000B3" visible="false" />
+
+        <!-- Selo de qualidade do fim do nome: HD/FHD/4K no tile de canal, so
+             4K no poster. -->
+        <Poster id="badge"
+                translation="[8,6]"
+                width="40"
+                height="22"
+                uri="pkg:/images/logo_box.9.png"
+                visible="false">
+          <Label id="badgeText"
+                 width="40"
+                 height="22"
+                 horizAlign="center"
+                 vertAlign="center"
+                 font="font:SmallestBoldSystemFont"
+                 color="0xE5E5EAFF" />
+        </Poster>
+
+        <Poster id="star"
+                translation="[222,6]"
+                width="24"
+                height="24"
+                uri="pkg:/images/star.png"
+                visible="false" />
+
+        <Label id="name"
+               translation="[8,100]"
+               width="236"
+               height="26"
+               horizAlign="center"
+               font="font:SmallestBoldSystemFont"
+               color="0xF2F2F7FF" />
+
+        <!-- Episodio: o provedor nao manda imagem por episodio, so a capa da
+             serie, que repetida em toda a linha nao diz nada. O numero diz. -->
+        <Label id="bigNumber"
+               translation="[16,12]"
+               width="220"
+               height="64"
+               font="font:LargeBoldSystemFont"
+               color="0xF2F2F7FF"
+               visible="false" />
+
+        <!-- Quanto do filme ou episodio ja foi visto. Posicao e largura vem da
+             forma, em applyProgress(). -->
+        <!-- Trilho escuro: o claro sumia sobre capa clara. -->
+        <Rectangle id="progressTrack" height="4" color="0x000000B3" visible="false">
+          <Rectangle id="progressFill" height="4" color="0xFFFFFFFF" />
+        </Rectangle>
+      </Poster>
+    </Group>
+
+    <ScrollingLabel id="title"
+                    translation="[-18,228]"
+                    maxWidth="196"
+                    height="26"
+                    horizAlign="center"
+                    font="font:SmallBoldSystemFont"
+                    color="0xFFFFFFFF"
+                    visible="false" />
+  </children>
+</component>

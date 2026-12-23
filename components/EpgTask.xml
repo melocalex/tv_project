@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Programacao dos canais, numa Task que fica de pe: cada parada de foco
+     em Canais criava uma Task nova, que relia a configuracao e a lista de
+     servidores. Aqui elas sao lidas uma vez (e de novo em reload) e os
+     pedidos chegam pela fila.
+       request = { id, sourceId, keys: [{ key, slice }], limit }
+                 key e o streamId no Xtream ou o tvg-id na M3U; slice e a URL
+                 da fatia de EPG, quando ha.
+       reply   = { id, limit, data: { key: [{ title, description, startAt,
+                 endAt }] } }; canal sem programacao volta com lista vazia. -->
+<component name="EpgTask" extends="Task">
+  <interface>
+    <field id="request" type="assocarray" alwaysNotify="true" />
+    <field id="reply" type="assocarray" />
+    <field id="reload" type="boolean" value="false" alwaysNotify="true" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/EpgTask.brs" />
+  <script type="text/brightscript" uri="pkg:/source/M3U.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Store.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Settings.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Xtream.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Net.brs" />
+</component>

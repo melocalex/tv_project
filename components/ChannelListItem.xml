@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Linha da lista de canais. Tamanho casa com o itemSize da channelList na
+     MainScene: [360, 56].
+
+     A caixa da esquerda mostra o logo quando ha; sem logo, o numero do canal,
+     que diz algo, em vez de um icone de play que nao diz nada. O nome quebra
+     em duas linhas em vez de cortar em "AGENDA ESPORTI...". -->
+<component name="ChannelListItem" extends="Group">
+  <interface>
+    <!-- O MarkupList marca focusPercent no item corrente mesmo quando a
+         lista nao tem foco; listHasFocus diz se ela tem. -->
+    <field id="itemContent" type="node" onChange="onItemContentChanged" />
+    <field id="focusPercent" type="float" onChange="onFocusChanged" />
+    <field id="listHasFocus" type="boolean" value="false" onChange="onFocusChanged" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/ChannelListItem.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Text.brs" />
+
+  <children>
+    <!-- card e logoBox sao peles 9-patch (cantos arredondados); o frame cresce
+         o cartao em foco em volta do centro. -->
+    <Group id="frame" scaleRotateCenter="[180,28]">
+    <Poster id="card" width="360" height="56" uri="pkg:/images/glass.9.png">
+      <Poster id="logoBox" translation="[8,8]" width="60" height="40" uri="pkg:/images/logo_box.9.png">
+        <!-- loadWidth/loadHeight: o logo do provedor vem com 500 px ou mais e
+             seria decodificado inteiro para caber em 54 x 34. -->
+        <Poster id="logo"
+                translation="[3,3]"
+                width="54"
+                height="34"
+                loadWidth="54"
+                loadHeight="34"
+                loadDisplayMode="scaleToFit"
+                visible="false" />
+        <Label id="number"
+               width="60"
+               height="40"
+               horizAlign="center"
+               vertAlign="center"
+               font="font:SmallBoldSystemFont"
+               color="0xAEAEB2FF" />
+      </Poster>
+
+      <Label id="name"
+             translation="[78,6]"
+             width="248"
+             height="44"
+             wrap="true"
+             maxLines="2"
+             vertAlign="center"
+             font="font:SmallestBoldSystemFont"
+             color="0xF2F2F7FF" />
+
+      <!-- Programa no ar, quando o canal tem guia: o nome sobe para uma
+           linha so e este entra embaixo. -->
+      <Label id="now"
+             translation="[78,29]"
+             width="248"
+             height="20"
+             font="font:SmallestSystemFont"
+             color="0x8E8E93FF"
+             visible="false" />
+
+      <!-- Selo de qualidade tirado do fim do nome (HD, FHD, 4K). -->
+      <Poster id="badge"
+              translation="[288,17]"
+              width="40"
+              height="22"
+              uri="pkg:/images/logo_box.9.png"
+              visible="false">
+        <Label id="badgeText"
+               width="40"
+               height="22"
+               horizAlign="center"
+               vertAlign="center"
+               font="font:SmallestBoldSystemFont"
+               color="0xE5E5EAFF" />
+      </Poster>
+
+      <Poster id="star"
+              translation="[332,17]"
+              width="20"
+              height="20"
+              uri="pkg:/images/star.png"
+              visible="false" />
+    </Poster>
+    </Group>
+  </children>
+</component>

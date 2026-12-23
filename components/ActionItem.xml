@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Botao da ficha de filme. Tamanho casa com o itemSize da movieActions na
+     MainScene: [240, 52]. -->
+<component name="ActionItem" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="onItemContentChanged" />
+    <field id="focusPercent" type="float" onChange="paint" />
+    <field id="gridHasFocus" type="boolean" value="false" onChange="paint" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/ActionItem.brs" />
+
+  <children>
+    <Group id="frame" scaleRotateCenter="[120,26]">
+      <Poster id="bar" width="240" height="52" uri="pkg:/images/glass.9.png">
+        <Label id="label"
+               width="240"
+               height="52"
+               horizAlign="center"
+               vertAlign="center"
+               font="font:SmallBoldSystemFont"
+               color="0xF2F2F7FF" />
+      </Poster>
+    </Group>
+  </children>
+</component>

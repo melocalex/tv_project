@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>MeloPlayer — simulador</title>
+<style>
+  html, body { margin: 0; background: #0d0f14; color: #d8e0ee; font: 14px system-ui, sans-serif; }
+  header { padding: 8px 12px; font-weight: 600; }
+  /* O canvas desenha sempre em 1280x720, a resolucao de UI desta TV; aqui
+     so a exibicao encolhe para caber na janela, sem cortar a direita. */
+  #stage { position: relative; width: min(1280px, 100vw); aspect-ratio: 16 / 9; margin: 0 auto; background: #000; }
+  #display, #player { position: absolute; inset: 0; width: 100%; height: 100%; }
+  /* O video fica ATRAS do canvas, como a Roku compoe. Na frente, o elemento
+     preto cobre a interface inteira e a tela parece morta. */
+  #player { z-index: 0; background: transparent; }
+  #display { z-index: 1; }
+  #log { padding: 10px 12px; font: 12px ui-monospace, monospace; white-space: pre-wrap; max-height: 28vh; overflow: auto; border-top: 1px solid #222; }
+</style>
+</head>
+<body>
+<header>MeloPlayer no brs-engine — setas e Enter controlam, Esc = Voltar</header>
+
+<div id="stage">
+  <canvas id="display" width="1280" height="720"></canvas>
+  <!-- O engine procura este id ao inicializar; sem ele a deteccao de codecs
+       estoura em canPlayType de null, antes de qualquer coisa rodar. -->
+  <video id="player" playsinline></video>
+</div>
+<div id="log"></div>
+
+<script src="lib/brs.api.js"></script>
+<script>
+const out = document.getElementById('log');
+function log() {
+  const line = Array.prototype.map.call(arguments, String).join(' ');
+  out.textContent += line + '\n';
+  out.scrollTop = out.scrollHeight;
+  console.log(line);
+}
+window.addEventListener('error', function (e) { log('ERRO JS:', e.message); });
+window.addEventListener('unhandledrejection', function (e) { log('REJEICAO:', e.reason); });
+
+(async function () {
+  try {
+    if (typeof brs === 'undefined') { log('FALHA: global brs ausente'); return; }
+    log('brs-engine', brs.getVersion());
+
+    // Sem registrar a extensao, roSGScreen nao existe e o canal morre na
+    // primeira linha do main.brs. O caminho e relativo ao worker, que mora
+    // em lib/ — passar 'lib/brs-sg.js' viraria lib/lib/brs-sg.js.
+    const extensions = new Map([['brs-scenegraph', 'brs-sg.js']]);
+    await brs.initialize({ extensions: extensions }, { debugToConsole: true, disableKeys: false });
+    log('initialize ok (SceneGraph registrado)');
+
+    brs.subscribe('harness', function (event, data) {
+      if (event === 'icon') return;
+      if (event === 'debug') {
+        const c = data && data.content ? String(data.content).trim() : '';
+        if (c) log('[' + (data.level || 'dbg') + ']', c);
+      } else {
+        log('[' + event + ']', typeof data === 'string' ? data : JSON.stringify(data || '').slice(0, 300));
+      }
+    });
+
+    // O engine busca assets/common.zip (fontes) sem que initialize espere por
+    // ele. Executar antes de terminar deixa o buffer vazio e o canal morre em
+    // common:/fonts/system-fonts.json.
+    await new Promise(function (r) { setTimeout(r, 2500); });
+    log('assets carregados');
+
+    const res = await fetch('MeloPlayer.zip', { cache: 'no-store' });
+    // Bytes crus: com Blob o engine responde "invalid zip data".
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    log('pacote', bytes.length, 'bytes');
+
+    // ?view=servers na URL do simulador vira o mesmo deep link que a ECP
+    // manda para a TV: abre direto numa tela, sem navegar ate ela.
+    const deepLink = new Map();
+    new URLSearchParams(location.search).forEach(function (value, key) { deepLink.set(key, value); });
+
+    brs.execute('MeloPlayer.zip', bytes, { clearDisplayOnExit: false, debugOnCrash: true }, deepLink);
+  } catch (e) {
+    log('FALHA:', (e && e.message) || e);
+  }
+})();
+</script>
+</body>
+</html>

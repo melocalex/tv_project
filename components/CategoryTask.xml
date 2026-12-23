@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Busca os itens de uma categoria, fora da thread de render. -->
+<component name="CategoryTask" extends="Task">
+  <interface>
+    <field id="sourceId" type="string" value="" />
+    <field id="kind" type="string" value="canais" />
+    <field id="categoryId" type="string" value="" />
+    <field id="categoryName" type="string" value="" />
+    <!-- "category": itens de uma categoria. "series": temporadas de uma serie. -->
+    <field id="mode" type="string" value="category" />
+    <!-- mode "category", filmes e series: "nome", "recentes" ou "nota"; vazio
+         mantem a ordem do provedor. -->
+    <field id="sortMode" type="string" value="" />
+    <!-- mode "purge": apaga cache e referencias do servidor sourceId;
+         purgePrefix e o comeco das URLs dele (Xtream), para entradas
+         antigas sem o servidor gravado. -->
+    <field id="purgePrefix" type="string" value="" />
+    <field id="seriesId" type="string" value="" />
+    <field id="seriesLogo" type="string" value="" />
+    <!-- Ficha da serie: saida do mode "series" (plot, year, genre, rating,
+         cast, backdrop, cover) e entrada do mode "tmdb". -->
+    <field id="seriesMeta" type="assocarray" />
+    <!-- mode "tmdb": nome e temporadas da serie entram; tmdb sai como
+         { temporada: { episodio: { name, overview, still, runtime } } }. -->
+    <field id="seriesName" type="string" value="" />
+    <field id="seasonList" type="array" />
+    <field id="tmdb" type="assocarray" />
+    <!-- mode "movie": a ficha do filme deste stream. -->
+    <field id="streamId" type="string" value="" />
+    <!-- mode "account": validade e telas da conta Xtream. -->
+    <field id="account" type="assocarray" />
+    <!-- mode "epgindex": le o indice de EPG fatiado (epgUrl) e devolve
+         epgIndex = { tvg-id: URL da fatia }. A programacao em si vem da
+         EpgTask. -->
+    <field id="epgUrl" type="string" value="" />
+    <field id="epgIndex" type="assocarray" />
+    <!-- No solto cujos filhos sao os itens; a cena os transplanta para a linha.
+         Usado pelos modos series. -->
+    <field id="items" type="node" />
+    <!-- Carga progressiva do modo category: outbox tem um filho por lote, e
+         chunkCount diz quantos estao completos. A cena consome pelo indice,
+         entao nenhum lote se perde se duas notificacoes chegarem juntas. -->
+    <field id="outbox" type="node" />
+    <field id="chunkCount" type="integer" value="0" />
+    <field id="status" type="string" value="" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/CategoryTask.brs" />
+  <script type="text/brightscript" uri="pkg:/source/M3U.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Store.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Settings.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Xtream.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Net.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Tmdb.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Text.brs" />
+</component>

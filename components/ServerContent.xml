@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Uma linha da tela de Servidores. action diz o que o OK faz:
+     "source" usa so este servidor, "all" junta todos, "add" abre o assistente. -->
+<component name="ServerContent" extends="ContentNode">
+  <interface>
+    <field id="action" type="string" value="source" />
+    <field id="sourceId" type="string" value="" />
+    <field id="active" type="boolean" value="false" />
+    <field id="badge" type="string" value="" />
+  </interface>
+</component>

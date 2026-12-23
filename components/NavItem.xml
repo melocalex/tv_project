@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Linha da barra lateral: icone + rotulo. Tamanho casa com o itemSize do
+     MarkupList da MainScene: [240, 56]. O fundo e uma pilula com margem dos
+     lados, flutuando na barra em vez de cortar de ponta a ponta. -->
+<component name="NavItem" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="onItemContentChanged" />
+    <!-- Sem listHasFocus, o item corrente parece focado mesmo com o foco no
+         conteudo ou num dialogo. -->
+    <field id="focusPercent" type="float" onChange="onFocusChanged" />
+    <field id="listHasFocus" type="boolean" value="false" onChange="onFocusChanged" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/NavItem.brs" />
+
+  <children>
+    <Group id="frame" scaleRotateCenter="[120,28]">
+      <!-- Pele 9-patch: pill (foco), glass_on (aberta) ou nenhuma. -->
+      <Poster id="bar" translation="[10,4]" width="220" height="48" uri="">
+        <Poster id="icon" translation="[12,10]" width="28" height="28" loadDisplayMode="scaleToFit" />
+        <Label id="label"
+               translation="[52,11]"
+               width="156"
+               height="26"
+               font="font:MediumSystemFont"
+               color="0xE5E5EAFF" />
+        <!-- So no item em foco: nome que nao cabe rola em vez de cortar em
+             "ESPORTES DO ...". Nos outros fica o Label, que nao se mexe. -->
+        <ScrollingLabel id="scroller"
+                        translation="[52,11]"
+                        maxWidth="156"
+                        height="26"
+                        font="font:MediumBoldSystemFont"
+                        color="0x000000FF"
+                        visible="false" />
+      </Poster>
+    </Group>
+  </children>
+</component>

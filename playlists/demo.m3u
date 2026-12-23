@@ -1,0 +1,30 @@
+#EXTM3U
+# Lista de validacao do MeloPlayer. So streams publicos de teste dos proprios
+# provedores, para provar que o canal instala, lista e toca. Os nomes de grupo
+# abaixo tambem exercitam a classificacao em Canais / Filmes / Series.
+# Troque por config/playlist.json assim que tiver a sua lista.
+
+#EXTINF:-1 tvg-id="akamai.live" tvg-name="Akamai Live Test" group-title="CANAIS | Teste",Stream ao vivo de teste (Akamai)
+https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8
+
+#EXTINF:-1 tvg-id="mux.test" tvg-name="Big Buck Bunny" tvg-logo="pkg:/images/placeholder_logo.png" group-title="FILMES | Teste",Big Buck Bunny (Mux)
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+
+#EXTINF:-1 tvg-id="us.tears" tvg-name="Tears of Steel" group-title="FILMES | Teste",Tears of Steel (Unified Streaming)
+https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8
+
+#EXTINF:-1 group-title="SERIES | Teste",Tears of Steel S01E01
+https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8
+
+#EXTINF:-1 group-title="SERIES | Teste",Big Buck Bunny S01E01
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+
+# Exercita o fallback: sem atributo nenhum, o nome vem depois da virgula e o
+# grupo vira "Sem grupo", que cai em Canais.
+#EXTINF:-1,Stream de teste sem metadados
+https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8
+
+# Exercita #EXTGRP, que algumas listas usam no lugar de group-title.
+#EXTGRP:CANAIS | Via EXTGRP
+#EXTINF:-1,Akamai via EXTGRP
+https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8

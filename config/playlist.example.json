@@ -1,0 +1,21 @@
+{
+  "_comentario": "Copie para config/playlist.json e edite. playlist.json nao entra no git.",
+
+  "_url": "URL da sua lista M3U/M3U8. Se a sua lista exige usuario e senha, eles ficam aqui dentro da URL (padrao Xtream Codes) e nunca no codigo.",
+  "url": "",
+
+  "_file": "Usado so quando url esta vazio. Caminho dentro do pacote do canal, por exemplo pkg:/playlists/minha-lista.m3u",
+  "file": "pkg:/playlists/demo.m3u",
+
+  "_headers": "Opcional. Cabecalhos enviados apenas ao baixar a lista.",
+  "headers": {},
+
+  "_cacheMinutes": "Idade maxima do cache em minutos. Se a rede falhar, um cache vencido ainda e usado.",
+  "cacheMinutes": 120,
+
+  "_timeoutSeconds": "Quanto esperar o servidor da lista antes de desistir.",
+  "timeoutSeconds": 20,
+
+  "_defaultStreamFormat": "Container usado quando a URL do canal nao tem extensao. hls serve para quase toda lista de IPTV. Use ts para gateway de tuner (Tvheadend sem o profile HLS). Valores: hls, ts, dash, mp4, mkv.",
+  "defaultStreamFormat": "hls"
+}

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="PlaylistTask" extends="Task">
+  <interface>
+    <!-- Uma arvore por secao, cada uma com uma linha por group-title. Sao
+         separadas porque um no do SceneGraph so pode ter um pai. -->
+    <field id="contentCanais" type="node" />
+    <field id="contentFilmes" type="node" />
+    <field id="contentSeries" type="node" />
+    <!-- { canais: {items, groups}, filmes: {...}, series: {...} } -->
+    <field id="counts" type="assocarray" />
+    <!-- "ok" ou a mensagem de erro ja em portugues. -->
+    <field id="status" type="string" value="" />
+    <field id="total" type="integer" value="0" />
+    <field id="groupCount" type="integer" value="0" />
+    <field id="sourceLabel" type="string" value="" />
+    <!-- Mensagem de andamento, para lista grande nao parecer travada. -->
+    <field id="progress" type="string" value="" />
+    <!-- Carregou em parte: diz qual lista falhou, sem bloquear a grade. -->
+    <field id="warning" type="string" value="" />
+    <!-- Quantas categorias ficam com itens na memoria ao mesmo tempo. -->
+    <field id="maxLoadedCategories" type="integer" value="8" />
+    <!-- O mesmo teto em itens: o que estourar primeiro. -->
+    <field id="maxLoadedItems" type="integer" value="6000" />
+    <!-- Limites de interface lidos do config. A cena nao pode ler o arquivo
+         ela mesma: roFileSystem so existe em Task. -->
+    <field id="uiConfig" type="assocarray" />
+    <!-- Servidores M3U com EPG fatiado: [{ sourceId, epgUrl }]. -->
+    <field id="epgSources" type="array" />
+    <!-- Indice de busca das listas M3U gravado (depois do status ok). -->
+    <field id="m3uIndexReady" type="boolean" value="false" alwaysNotify="true" />
+    <field id="fromCache" type="boolean" value="false" />
+    <!-- "Recarregar" tem que ir na rede, senao o cache mascara a lista nova. -->
+    <field id="forceRefresh" type="boolean" value="false" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/PlaylistTask.brs" />
+  <script type="text/brightscript" uri="pkg:/source/M3U.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Store.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Settings.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Net.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Xtream.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Text.brs" />
+</component>

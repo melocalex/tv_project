@@ -1,0 +1,727 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MainScene" extends="Scene">
+  <interface>
+    <!-- Deep link vindo do main.brs (launch & roInputEvent). -->
+    <field id="launchArgs" type="assocarray" />
+    <field id="inputArgs" type="assocarray" onChange="onInputArgs" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
+  <script type="text/brightscript" uri="pkg:/source/M3U.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Store.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Text.brs" />
+  <script type="text/brightscript" uri="pkg:/source/Settings.brs" />
+  <script type="text/brightscript" uri="pkg:/source/I18n.brs" />
+  <!-- Net.brs NAO entra aqui: ele cria roFileSystem e roUrlTransfer, que a
+       Roku so permite na thread principal ou em Task. Anexado na cena, derruba
+       o canal no init (EXIT_BRIGHTSCRIPT_CRASH, preso no splash). -->
+
+
+  <children>
+    <!-- Fundo da serie aberta (backdrop do provedor), escurecido atras de tudo.
+         Decodificado em 1280x720: o arquivo vem em 1280 de largura. -->
+    <Poster id="backdrop"
+            width="1280"
+            height="720"
+            loadWidth="1280"
+            loadHeight="720"
+            loadDisplayMode="scaleToZoom"
+            opacity="0.55"
+            visible="false" />
+    <!-- Sombra da esquerda e de baixo sobre o fundo: texto e episodios leem
+         bem sem apagar a imagem inteira. -->
+    <Poster id="heroShade"
+            width="1280"
+            height="720"
+            uri="pkg:/images/hero_shade.png"
+            visible="false" />
+
+    <!-- Sete abas no topo, no lugar do menu de doze itens na esquerda:
+         Inicio, Canais, Filmes, Series, Musica, Buscar, Ajustes. Mesma
+         pilula das abas de temporada. -->
+    <MarkupGrid id="tabBar"
+                translation="[48,18]"
+                itemComponentName="TabItem"
+                numRows="1"
+                numColumns="7"
+                itemSize="[120,46]"
+                itemSpacing="[8,0]"
+                drawFocusFeedback="false" />
+    <!-- Aba muda quando o foco para nela, sem OK: passar por Canais a
+         caminho de Series nao pode abrir Canais. -->
+    <Timer id="tabTimer" duration="0.35" repeat="false" />
+
+    <!-- So categorias, sobre o preto: o menu de secoes virou as abas e a
+         barra de vidro da esquerda saiu, como no Android. -->
+    <MarkupList id="navList"
+                translation="[0,88]"
+                itemComponentName="NavItem"
+                itemSize="[240,56]"
+                numRows="10"
+                vertFocusAnimationStyle="floatingFocus"
+                drawFocusFeedback="false" />
+
+    <!-- Sobrelinha: a categoria aberta ("LANCAMENTOS"). A secao ja esta
+         na aba. -->
+    <Label id="breadcrumb"
+           translation="[272,66]"
+           width="600"
+           height="26"
+           font="font:SmallestBoldSystemFont"
+           color="0x8E8E93FF" />
+
+    <Label id="countLabel"
+           translation="[736,66]"
+           width="520"
+           height="26"
+           horizAlign="right"
+           font="font:SmallestSystemFont"
+           color="0x8E8E93FF" />
+
+    <!-- Com EPG na tela, "AGORA" precisa da hora atual ao lado. -->
+    <Label id="clock"
+           translation="[1136,22]"
+           width="120"
+           height="38"
+           horizAlign="right"
+           font="font:LargeSystemFont"
+           color="0xFFFFFFFF" />
+    <Timer id="clockTimer" duration="20" repeat="true" />
+    <!-- Wi-Fi ou cabo: travou, e a rede ou o servidor? -->
+    <Label id="netLabel"
+           translation="[930,30]"
+           width="196"
+           height="22"
+           horizAlign="right"
+           font="font:SmallestSystemFont"
+           color="0x8E8E93FF" />
+
+    <!-- Ajustes: cartoes com titulo e uma linha do que fazem. -->
+    <MarkupList id="settingsList"
+                translation="[48,96]"
+                itemComponentName="SettingsItem"
+                itemSize="[720,72]"
+                itemSpacing="[0,10]"
+                numRows="7"
+                vertFocusAnimationStyle="floatingFocus"
+                drawFocusFeedback="false"
+                visible="false" />
+
+    <RowList id="rowList"
+             translation="[272,96]"
+             itemComponentName="ChannelItem"
+             numRows="3"
+             itemSize="[984,176]"
+             rowHeights="[176]"
+             rowItemSize="[[260,140]]"
+             rowSpacings="[8]"
+             rowItemSpacing="[[16,0]]"
+             rowLabelOffset="[[0,2]]"
+             showRowLabel="[true]"
+             rowFocusAnimationStyle="floatingFocus"
+             vertFocusAnimationStyle="floatingFocus"
+             drawFocusFeedback="false"
+             visible="false" />
+
+    <!-- Pagina da serie, sem barra lateral: ficha em cima (o provedor manda
+         sinopse, ano, genero, nota e elenco da serie, nao do episodio), abas
+         de temporada e uma linha so de episodios embaixo. -->
+    <Group id="seriesInfo" translation="[64,52]" visible="false">
+      <Label id="seriesTitle"
+             width="900"
+             height="52"
+             font="font:LargeBoldSystemFont"
+             color="0xFFFFFFFF" />
+      <Label id="seriesMetaLine"
+             translation="[0,58]"
+             width="820"
+             height="30"
+             font="font:SmallBoldSystemFont"
+             color="0xE5E5EAFF" />
+      <Label id="seriesPlot"
+             translation="[0,94]"
+             width="760"
+             height="96"
+             wrap="true"
+             maxLines="3"
+             font="font:SmallSystemFont"
+             color="0xC7C7CCFF" />
+      <Label id="seriesCast"
+             translation="[0,196]"
+             width="760"
+             height="26"
+             font="font:SmallestSystemFont"
+             color="0x8E8E93FF" />
+    </Group>
+
+    <!-- Ficha sem fundo (provedor e TMDB sem imagem larga): o poster, grande,
+         a direita, para a pagina nao ficar so com o titulo. -->
+    <Poster id="heroPoster"
+            translation="[900,60]"
+            width="300"
+            height="450"
+            loadWidth="300"
+            loadHeight="450"
+            loadDisplayMode="scaleToZoom"
+            visible="false" />
+
+    <!-- Episodio em foco, embaixo da linha: nome, duracao e sinopse (TMDB). -->
+    <Group id="episodeInfo" translation="[64,548]" visible="false">
+      <Label id="episodeTitle" width="1150" height="30"
+             font="font:SmallBoldSystemFont" color="0xFFFFFFFF" />
+      <Label id="episodeOverview" translation="[0,34]" width="1150" height="60"
+             wrap="true" maxLines="2" font="font:SmallSystemFont" color="0xC7C7CCFF" />
+    </Group>
+
+    <!-- Botoes da ficha de filme: Assistir / Continuar de 12:34 / Do comeco /
+         Favoritar. -->
+    <MarkupGrid id="movieActions"
+                translation="[64,300]"
+                itemComponentName="ActionItem"
+                numRows="1"
+                numColumns="3"
+                itemSize="[240,52]"
+                itemSpacing="[14,0]"
+                drawFocusFeedback="false"
+                visible="false" />
+
+    <!-- Grava a posicao do filme ou episodio enquanto toca. 30 s: parar e sair
+         ja gravam, e cada gravacao faz Flush do registry. -->
+    <Timer id="progressTimer" duration="30" repeat="true" />
+    <!-- Recente so depois de 5 s tocando: zap rapido nao vira recente. -->
+    <Timer id="recentTimer" duration="5" repeat="false" />
+
+    <MarkupGrid id="seasonTabs"
+                translation="[64,300]"
+                itemComponentName="TabItem"
+                numRows="1"
+                numColumns="6"
+                itemSize="[168,48]"
+                itemSpacing="[12,0]"
+                drawFocusFeedback="false"
+                visible="false" />
+
+    <!-- Navegacao por categoria, no estilo Stalker: a barra lateral passa a
+         listar as categorias da secao, e o meio mostra so a categoria aberta.
+         O content das duas listas abaixo e o proprio no da categoria: os
+         filhos dele sao os itens, entao nada e copiado. -->
+    <MarkupList id="channelList"
+                translation="[272,96]"
+                itemComponentName="ChannelListItem"
+                itemSize="[360,56]"
+                itemSpacing="[0,6]"
+                numRows="9"
+                vertFocusAnimationStyle="floatingFocus"
+                drawFocusFeedback="false"
+                visible="false" />
+
+    <MarkupGrid id="posterGrid"
+                translation="[272,96]"
+                itemComponentName="ChannelItem"
+                numColumns="5"
+                numRows="2"
+                itemSize="[160,256]"
+                itemSpacing="[16,6]"
+                vertFocusAnimationStyle="floatingFocus"
+                drawFocusFeedback="false"
+                visible="false" />
+
+    <!-- Tela de busca: titulo, o teclado padrao da Roku (criado na cena, em
+         searchKeyboardHolder) e a contagem; os resultados sao o rowList, a
+         direita. Sem barra lateral. -->
+    <!-- O titulo "Buscar" e a propria aba. -->
+    <Group id="searchScreen" visible="false">
+      <Label id="searchCount"
+             translation="[472,66]"
+             width="600"
+             height="26"
+             horizAlign="right"
+             font="font:SmallestSystemFont"
+             color="0x8E8E93FF" />
+      <Group id="searchKeyboardHolder" translation="[36,96]" />
+    </Group>
+
+    <!-- Esqueleto da categoria carregando: cartoes de vidro no desenho da
+         grade ou da lista, pulsando. A cena monta os filhos (buildSkeleton). -->
+    <Group id="skeleton" translation="[272,96]" visible="false" opacity="0.5" />
+    <Animation id="skeletonPulse" duration="1.4" repeat="true" easeFunction="inOutQuad">
+      <FloatFieldInterpolator key="[0.0, 0.5, 1.0]" keyValue="[0.35, 0.85, 0.35]" fieldToInterp="skeleton.opacity" />
+    </Animation>
+
+    <!-- Painel do canal em foco: previa e programacao. -->
+    <Group id="previewPanel" translation="[652,96]" visible="false">
+      <Rectangle id="previewBox" width="584" height="328" color="0x1C1C1EFF" />
+      <!-- Logo do canal em foco, ate o video da previa tocar de fato. -->
+      <Poster id="previewLogo"
+              translation="[182,84]"
+              width="220"
+              height="120"
+              loadWidth="220"
+              loadHeight="120"
+              loadDisplayMode="scaleToFit"
+              visible="false" />
+      <Label id="previewHint"
+             translation="[0,236]"
+             width="584"
+             height="32"
+             horizAlign="center"
+             font="font:SmallSystemFont"
+             color="0x8E8E93FF"
+             text="OK para assistir" />
+
+      <Label id="previewName"
+             translation="[0,342]"
+             width="584"
+             height="38"
+             font="font:LargeBoldSystemFont"
+             color="0xFFFFFFFF" />
+      <Label id="previewMeta"
+             translation="[0,382]"
+             width="584"
+             height="28"
+             font="font:SmallSystemFont"
+             color="0xAEAEB2FF" />
+
+      <!-- Programa no ar: titulo, faixa de horario, progresso e sinopse. -->
+      <Label id="epgNow"
+             translation="[0,414]"
+             width="430"
+             height="30"
+             font="font:MediumBoldSystemFont"
+             color="0xFFFFFFFF" />
+      <Label id="epgTime"
+             translation="[430,418]"
+             width="154"
+             height="26"
+             horizAlign="right"
+             font="font:SmallSystemFont"
+             color="0xAEAEB2FF" />
+      <Rectangle id="epgTrack" translation="[0,450]" width="584" height="4" color="0x1C1C1ECC">
+        <Rectangle id="epgProgress" width="0" height="4" color="0xF2F2F7FF" />
+      </Rectangle>
+      <Label id="epgDesc"
+             translation="[0,462]"
+             width="584"
+             height="44"
+             wrap="true"
+             maxLines="2"
+             font="font:SmallestSystemFont"
+             color="0xC7C7CCFF" />
+      <Label id="epgNext"
+             translation="[0,514]"
+             width="584"
+             height="56"
+             wrap="true"
+             font="font:SmallSystemFont"
+             color="0xAEAEB2FF" />
+    </Group>
+
+    <!-- Tela de Servidores, aberta pelos Ajustes: lista a esquerda, cartao
+         do servidor em foco a direita. Sem coluna de categorias. -->
+    <Group id="serverPanel" visible="false">
+      <MarkupList id="serverList"
+                  translation="[48,96]"
+                  itemComponentName="ServerItem"
+                  itemSize="[620,76]"
+                  itemSpacing="[0,10]"
+                  numRows="6"
+                  vertFocusAnimationStyle="floatingFocus"
+                  drawFocusFeedback="false" />
+      <!-- Cartao do servidor em foco: estado, validade e telas, em vez de um
+           paragrafo de instrucoes. -->
+      <Group id="serverCard" translation="[720,96]">
+        <Rectangle id="srvDot" translation="[0,12]" width="14" height="14" color="0x8E8E93FF" />
+        <Label id="srvStatus"
+               translation="[26,4]"
+               width="310"
+               height="30"
+               font="font:MediumBoldSystemFont"
+               color="0xFFFFFFFF" />
+
+        <Rectangle id="srvExpiryBox" translation="[0,48]" width="336" height="80" color="0x1C1C1ECC">
+          <Rectangle id="srvExpiryEdge" width="4" height="80" color="0x30D158FF" />
+          <Label id="srvExpiry"
+                 translation="[20,10]"
+                 width="300"
+                 height="32"
+                 font="font:MediumBoldSystemFont"
+                 color="0xFFFFFFFF" />
+          <Label id="srvExpiryDate"
+                 translation="[20,44]"
+                 width="300"
+                 height="24"
+                 font="font:SmallSystemFont"
+                 color="0xAEAEB2FF" />
+        </Rectangle>
+
+        <Rectangle id="srvScreensBox" translation="[0,140]" width="336" height="52" color="0x1C1C1ECC">
+          <Label id="srvScreens"
+                 translation="[20,12]"
+                 width="300"
+                 height="28"
+                 font="font:SmallBoldSystemFont"
+                 color="0xF2F2F7FF" />
+        </Rectangle>
+
+        <Label id="srvKeys"
+               translation="[0,216]"
+               width="336"
+               height="80"
+               wrap="true"
+               font="font:SmallSystemFont"
+               color="0xAEAEB2FF" />
+      </Group>
+    </Group>
+
+    <Timer id="epgTimer" duration="0.8" repeat="false" />
+    <!-- A previa abre stream de verdade: so depois que o foco para, senao cada
+         passada do direcional pela lista vira uma conexao nova no provedor. -->
+    <Timer id="previewTimer" duration="1.5" repeat="false" />
+
+    <!-- Centrados na tela inteira: sem a barra lateral, o meio e 640. -->
+    <Label id="statusLabel"
+           translation="[160,320]"
+           width="960"
+           height="120"
+           horizAlign="center"
+           wrap="true"
+           font="font:MediumBoldSystemFont"
+           color="0xFFFFFFFF" />
+
+    <Label id="hintLabel"
+           translation="[160,692]"
+           width="960"
+           height="28"
+           horizAlign="center"
+           font="font:SmallestSystemFont"
+           color="0x8E8E93FF" />
+
+    <!-- Letra da rolagem rapida: aparece quando o foco corre pela lista
+         (direcional segurado, << ou >>) e some meio segundo depois que para.
+         A cena posiciona sobre a lista ativa. -->
+    <Group id="scrollHint" opacity="0">
+      <Rectangle width="150" height="150" color="0x1C1C1EE6" />
+      <Rectangle width="150" height="3" translation="[0,147]" color="0xFFFFFF40" />
+      <Label id="scrollLetter"
+             width="150"
+             height="104"
+             translation="[0,10]"
+             horizAlign="center"
+             vertAlign="center"
+             color="0xFFFFFFFF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="72" />
+      </Label>
+      <Label id="scrollCount"
+             width="150"
+             height="28"
+             translation="[0,110]"
+             horizAlign="center"
+             font="font:SmallestSystemFont"
+             color="0xAEAEB2FF" />
+    </Group>
+    <Timer id="scrollHintTimer" duration="0.5" repeat="false" />
+    <!-- << >> nativo: o salto de letra espera a pagina acabar de animar. -->
+    <Timer id="letterJumpTimer" duration="0.3" repeat="false" />
+    <!-- Indice da busca global: comeca a montar 20 s depois da carga. -->
+    <Timer id="indexTimer" duration="20" repeat="false" />
+    <Animation id="scrollHintFade" duration="0.25" easeFunction="linear">
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[1.0, 0.0]" fieldToInterp="scrollHint.opacity" />
+    </Animation>
+
+    <!-- Salto direto para um grupo: lista com 100 grupos nao se navega
+         rolando linha por linha. -->
+    <Group id="groupPanel" visible="false">
+      <Rectangle width="560" height="720" color="0x1C1C1EF7" />
+      <Rectangle width="3" height="720" translation="[557,0]" color="0xFFFFFF26" />
+
+      <Label text="Grupos"
+             translation="[40,36]"
+             font="font:MediumBoldSystemFont"
+             color="0xFFFFFFFF" />
+
+      <LabelList id="groupList"
+                 translation="[40,90]"
+                 itemSize="[480,52]"
+                 numRows="11"
+                 color="0xF2F2F7FF"
+                 focusedColor="0x000000FF"
+                 font="font:MediumSystemFont"
+                 focusedFont="font:MediumBoldSystemFont"
+                 vertFocusAnimationStyle="floatingFocus" />
+    </Group>
+
+    <Video id="video"
+           translation="[0,0]"
+           width="1280"
+           height="720"
+           visible="false" />
+
+    <NowPlaying id="nowPlaying" visible="false" />
+
+    <!-- Fim de episodio: o seguinte comeca sozinho em 10 s. -->
+    <Group id="upNext" translation="[700,440]" visible="false">
+      <Rectangle translation="[8,8]" width="540" height="214" color="0x0B0B0CF2" />
+      <Poster width="556" height="230" uri="pkg:/images/glass.9.png" />
+      <Poster id="upNextStill"
+              translation="[24,24]"
+              width="240"
+              height="135"
+              loadWidth="240"
+              loadHeight="135"
+              loadDisplayMode="scaleToZoom" />
+      <Label translation="[284,24]"
+             width="250"
+             height="24"
+             font="font:SmallestBoldSystemFont"
+             color="0x8E8E93FF"
+             text="PRÓXIMO EPISÓDIO" />
+      <Label id="upNextTitle"
+             translation="[284,52]"
+             width="250"
+             height="76"
+             wrap="true"
+             maxLines="2"
+             font="font:MediumBoldSystemFont"
+             color="0xFFFFFFFF" />
+      <Label id="upNextCount"
+             translation="[284,132]"
+             width="250"
+             height="26"
+             font="font:SmallSystemFont"
+             color="0xE5E5EAFF" />
+      <Label translation="[24,180]"
+             width="510"
+             height="26"
+             font="font:SmallestSystemFont"
+             color="0x8E8E93FF"
+             text="OK assiste agora  ·  Voltar sai" />
+    </Group>
+    <Timer id="upNextTimer" duration="1" repeat="true" />
+
+
+    <Timer id="overlayTimer" duration="5" repeat="false" />
+    <Timer id="retryTimer" duration="3" repeat="false" />
+    <Timer id="sleepTimer" duration="60" repeat="true" />
+
+    <!-- Tela escura (modo radio / noite): cobre o video com preto puro e move
+         o relogio de canto a cada 60 s para nao marcar o painel. -->
+    <Group id="radioDim" visible="false">
+      <Rectangle width="1280" height="720" color="0x000000FF" />
+      <Group id="radioDimBox" translation="[80,520]">
+        <Label id="radioDimClock"
+               width="460"
+               height="68"
+               color="0x636366FF">
+          <Font role="font" uri="font:BoldSystemFontFile" size="54" />
+        </Label>
+        <Label id="radioDimTitle"
+               translation="[0,72]"
+               width="460"
+               height="30"
+               font="font:MediumSystemFont"
+               color="0x48484AFF" />
+        <Label id="radioDimHint"
+               translation="[0,106]"
+               width="460"
+               height="24"
+               font="font:SmallestSystemFont"
+               color="0x3A3A3CFF"
+               text="Qualquer tecla acende a tela" />
+      </Group>
+    </Group>
+    <Timer id="radioDimTimer" duration="60" repeat="true" />
+
+    <!-- Teclado de letras (# A..Z, 9 x 3): Play nas categorias, ou "Ir para
+         a letra" no * delas. -->
+    <Group id="letterPanel" translation="[262,190]" visible="false">
+      <!-- Fundo escuro recuado: os cantos arredondados do vidro ficam por fora. -->
+      <Rectangle translation="[8,8]" width="740" height="324" color="0x0B0B0CF2" />
+      <Poster width="756" height="340" uri="pkg:/images/glass.9.png" />
+      <Label id="letterTitle"
+             translation="[50,26]"
+             width="656"
+             height="40"
+             font="font:MediumBoldSystemFont"
+             color="0xFFFFFFFF" />
+      <MarkupGrid id="letterGrid"
+                  translation="[50,82]"
+                  itemComponentName="LetterItem"
+                  numColumns="9"
+                  numRows="3"
+                  itemSize="[64,64]"
+                  itemSpacing="[10,10]"
+                  drawFocusFeedback="false" />
+      <Label translation="[50,300]"
+             width="656"
+             height="24"
+             font="font:SmallestSystemFont"
+             color="0x8E8E93FF"
+             text="OK vai para a letra  ·  Voltar fecha" />
+    </Group>
+
+    <!-- Adicionar servidor: Xtream ou Lista M3U, em dois cartoes. -->
+    <Group id="typePanel" visible="false">
+      <Rectangle width="1280" height="720" color="0x000000D9" />
+      <Label translation="[262,190]"
+             width="756"
+             height="44"
+             font="font:LargeBoldSystemFont"
+             color="0xFFFFFFFF"
+             text="Que tipo de servidor?" />
+      <MarkupGrid id="typeGrid"
+                  translation="[262,262]"
+                  itemComponentName="TypeCard"
+                  numColumns="2"
+                  numRows="1"
+                  itemSize="[360,210]"
+                  itemSpacing="[36,0]"
+                  drawFocusFeedback="false" />
+      <Label translation="[262,508]"
+             width="756"
+             height="24"
+             font="font:SmallestSystemFont"
+             color="0x8E8E93FF"
+             text="OK escolhe  ·  Voltar cancela" />
+    </Group>
+
+    <!-- Boas-vindas (primeiro uso sem listas): aviso BYOC obrigatorio + atalhos -->
+    <Group id="welcomePanel" visible="false">
+      <Rectangle width="1280" height="720" color="0x000000FF" />
+      <Label id="welcomeTitle"
+             translation="[96,90]"
+             width="1088"
+             height="56"
+             font="font:LargeBoldSystemFont"
+             color="0xFFFFFFFF" />
+      <Label id="welcomeBody"
+             translation="[96,158]"
+             width="1020"
+             height="64"
+             wrap="true"
+             maxLines="2"
+             font="font:MediumSystemFont"
+             color="0xE5E5EAFF" />
+      <Rectangle translation="[96,236]" width="1088" height="2" color="0x2C2C2EFF" />
+      <MarkupList id="welcomeList"
+                  translation="[96,264]"
+                  itemComponentName="SettingsItem"
+                  itemSize="[720,72]"
+                  itemSpacing="[0,10]"
+                  numRows="5"
+                  vertFocusAnimationStyle="floatingFocus"
+                  drawFocusFeedback="false" />
+      <Label id="welcomeDisclaimer"
+             translation="[96,646]"
+             width="1088"
+             height="54"
+             wrap="true"
+             maxLines="2"
+             font="font:SmallestSystemFont"
+             color="0x8E8E93FF" />
+    </Group>
+
+    <!-- Pareamento pelo celular (codigo de 6 caracteres) -->
+    <Group id="pairPanel" visible="false">
+      <Rectangle width="1280" height="720" color="0x000000EB" />
+      <Rectangle translation="[210,106]" width="860" height="508" color="0x121214F8" />
+      <Poster translation="[202,98]" width="876" height="524" uri="pkg:/images/glass.9.png" />
+      <Label id="pairTitle"
+             translation="[250,136]"
+             width="780"
+             height="44"
+             horizAlign="center"
+             font="font:LargeBoldSystemFont"
+             color="0xFFFFFFFF" />
+      <Label id="pairStep"
+             translation="[250,194]"
+             width="780"
+             height="72"
+             horizAlign="center"
+             wrap="true"
+             maxLines="3"
+             font="font:MediumSystemFont"
+             color="0xE5E5EAFF" />
+      <Rectangle translation="[420,286]" width="440" height="106" color="0x000000CC" />
+      <Label id="pairCode"
+             translation="[420,294]"
+             width="440"
+             height="92"
+             horizAlign="center"
+             vertAlign="center"
+             color="0xF5B342FF">
+        <Font role="font" uri="font:BoldSystemFontFile" size="64" />
+      </Label>
+      <Label id="pairStatus"
+             translation="[250,418]"
+             width="780"
+             height="40"
+             horizAlign="center"
+             font="font:SmallBoldSystemFont"
+             color="0x30D158FF" />
+      <Label id="pairHint"
+             translation="[250,554]"
+             width="780"
+             height="28"
+             horizAlign="center"
+             font="font:SmallestSystemFont"
+             color="0x8E8E93FF" />
+    </Group>
+    <Timer id="pairTimer" duration="3" repeat="true" />
+
+    <!-- Sobre o LibreTV (ultimo item de Ajustes): missao, dedicatoria e codigo aberto -->
+    <Group id="aboutPanel" visible="false">
+      <Rectangle width="1280" height="720" color="0x000000EB" />
+      <Rectangle translation="[168,84]" width="944" height="552" color="0x121214F8" />
+      <Poster translation="[160,76]" width="960" height="568" uri="pkg:/images/glass.9.png" />
+      <Label id="aboutTitle"
+             translation="[216,118]"
+             width="848"
+             height="46"
+             font="font:LargeBoldSystemFont"
+             color="0xFFFFFFFF" />
+      <Label id="aboutMission"
+             translation="[216,180]"
+             width="848"
+             height="92"
+             wrap="true"
+             maxLines="3"
+             font="font:MediumSystemFont"
+             color="0xF2F2F7FF" />
+      <Rectangle translation="[216,288]" width="848" height="68" color="0x1C1C1EFF" />
+      <Rectangle translation="[216,288]" width="5" height="68" color="0xF5B342FF" />
+      <Label id="aboutDedication"
+             translation="[238,302]"
+             width="808"
+             height="40"
+             font="font:MediumBoldSystemFont"
+             color="0xF5B342FF" />
+      <Label id="aboutOss"
+             translation="[216,380]"
+             width="848"
+             height="76"
+             wrap="true"
+             maxLines="3"
+             font="font:SmallSystemFont"
+             color="0xE5E5EAFF" />
+      <Label id="aboutLegal"
+             translation="[216,474]"
+             width="848"
+             height="76"
+             wrap="true"
+             maxLines="3"
+             font="font:SmallestSystemFont"
+             color="0x8E8E93FF" />
+      <Label id="aboutHint"
+             translation="[216,580]"
+             width="848"
+             height="28"
+             horizAlign="center"
+             font="font:SmallestSystemFont"
+             color="0xAEAEB2FF" />
+    </Group>
+
+    <!-- Por ultimo: por cima de tudo quando aberto. -->
+    <PhotoMode id="photoMode" visible="false" />
+    <AmbientMode id="ambientMode" visible="false" />
+  </children>
+</component>

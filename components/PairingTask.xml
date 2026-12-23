@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Phone Pairing Task: polls a temporary one-time drop-box URL with a 6-char
+     code so users can paste M3U / Xtream playlists from their phone browser. -->
+<component name="PairingTask" extends="Task">
+  <interface>
+    <field id="server" type="string" value="" />
+    <field id="code" type="string" value="" />
+    <field id="status" type="string" value="" alwaysNotify="true" />
+    <field id="error" type="string" value="" />
+    <field id="payload" type="assocarray" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/source/Net.brs" />
+  <script type="text/brightscript" uri="pkg:/components/PairingTask.brs" />
+</component>

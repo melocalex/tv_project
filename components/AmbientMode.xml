@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Modo Ambiente: foto em tela cheia, hora, saudacao do horario e uma frase
+     curta. A frase troca a cada ambientPhraseSeconds e, junto, o bloco de
+     texto pula de canto (nunca o mesmo), contra marca no painel. A foto troca
+     a cada ambientPhotoMinutes em fade cruzado. Usado pelo protetor de tela
+     (AmbientScene) e pelo menu do app. -->
+<component name="AmbientMode" extends="Group">
+  <interface>
+    <field id="active" type="boolean" value="false" onChange="onActiveChanged" />
+    <field id="closed" type="boolean" value="false" alwaysNotify="true" />
+    <!-- No protetor de tela quem trata o controle e a Roku: qualquer tecla
+         encerra. Dentro do app, Voltar fecha. -->
+    <field id="handleKeys" type="boolean" value="true" />
+  </interface>
+
+  <script type="text/brightscript" uri="pkg:/components/AmbientMode.brs" />
+
+  <children>
+    <!-- Sem rede e sem cache: degrade, nunca tela preta nem erro. -->
+    <Poster width="1280" height="720" uri="pkg:/images/ambient_fallback.png" />
+
+    <Poster id="photoA" width="1280" height="720" loadWidth="1280" loadHeight="720"
+            loadDisplayMode="scaleToZoom" opacity="0" />
+    <Poster id="photoB" width="1280" height="720" loadWidth="1280" loadHeight="720"
+            loadDisplayMode="scaleToZoom" opacity="0" />
+
+    <!-- Degrade diagonal: escuro no canto do texto, nada no oposto. Duas
+         camadas que se cruzam ao trocar de canto: com uma so, ela sumia junto
+         com o texto e a foto inteira clareava por um instante. -->
+    <Poster id="scrimA" width="1280" height="720" opacity="0" />
+    <Poster id="scrimB" width="1280" height="720" opacity="0" />
+
+    <Group id="overlay" opacity="0">
+      <Group id="block">
+        <Label id="clock" width="640" height="108" color="0xFFFFFFFF">
+          <Font role="font" uri="font:SystemFontFile" size="96" />
+        </Label>
+        <Label id="greeting" translation="[0,108]" width="640" height="40"
+               font="font:MediumSystemFont" color="0xF2F2F7FF" />
+        <!-- Sem height: a altura acompanha o texto (1 a 3 linhas), e o credito
+             vai logo abaixo. -->
+        <Label id="phrase" translation="[0,154]" width="640"
+               wrap="true" maxLines="3" font="font:MediumSystemFont" color="0xFFFFFFFF" />
+        <Label id="credit" translation="[0,258]" width="640" height="24"
+               font="font:SmallestSystemFont" color="0xAEAEB2FF" />
+      </Group>
+    </Group>
+
+    <Timer id="phraseTimer" duration="30" repeat="false" />
+    <Timer id="photoTimer" duration="600" repeat="false" />
+    <Timer id="clockTimer" duration="10" repeat="true" />
+
+    <Animation id="fadeToA" duration="2.5" easeFunction="inOutQuad">
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="photoA.opacity" />
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[1.0, 0.0]" fieldToInterp="photoB.opacity" />
+    </Animation>
+    <Animation id="fadeToB" duration="2.5" easeFunction="inOutQuad">
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="photoB.opacity" />
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[1.0, 0.0]" fieldToInterp="photoA.opacity" />
+    </Animation>
+    <Animation id="scrimToA" duration="0.8" easeFunction="linear">
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="scrimA.opacity" />
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[1.0, 0.0]" fieldToInterp="scrimB.opacity" />
+    </Animation>
+    <Animation id="scrimToB" duration="0.8" easeFunction="linear">
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="scrimB.opacity" />
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[1.0, 0.0]" fieldToInterp="scrimA.opacity" />
+    </Animation>
+    <!-- So entrada: o texto sai na hora e entra no canto novo. -->
+    <Animation id="overlayIn" duration="0.8" easeFunction="linear">
+      <FloatFieldInterpolator key="[0.0, 1.0]" keyValue="[0.0, 1.0]" fieldToInterp="overlay.opacity" />
+    </Animation>
+  </children>
+</component>

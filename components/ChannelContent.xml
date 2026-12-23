@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- ContentNode de canal. Os campos extras evitam ter que chamar addFields
+     item a item, o que pesaria numa lista de milhares de canais. -->
+<component name="ChannelContent" extends="ContentNode">
+  <interface>
+    <field id="favorite" type="boolean" value="false" />
+    <field id="groupName" type="string" value="" />
+    <field id="sectionName" type="string" value="canais" />
+    <!-- So vem da API Xtream. seriesId preenchido = abrir temporadas, nao tocar. -->
+    <field id="seriesId" type="string" value="" />
+    <!-- Em episodio no Continuar: guarda a serie de origem para carregar o proximo episodio por tras. -->
+    <field id="parentSeriesId" type="string" value="" />
+    <field id="streamId" type="string" value="" />
+    <!-- Nota curta do curador de IA ("Por que combina"). -->
+    <field id="reasonText" type="string" value="" />
+    <field id="epgId" type="string" value="" />
+    <field id="sourceId" type="string" value="" />
+    <field id="channelNumber" type="string" value="" />
+    <!-- So em episodio: o cartao mostra o numero grande, ou a imagem do
+         episodio (stillUrl) quando o TMDB tem. durationText: "42 min". -->
+    <field id="episodeNumber" type="string" value="" />
+    <field id="stillUrl" type="string" value="" />
+    <!-- stillUrl e a imagem da serie, nao do episodio: vai escurecida, com o
+         numero por cima. -->
+    <field id="stillDim" type="boolean" value="false" />
+    <field id="durationText" type="string" value="" />
+    <!-- Filme ou episodio comecado: 0 a 1 do que ja foi visto (1 = visto). -->
+    <field id="progressPct" type="float" value="0" />
+    <!-- Canal: programa no ar, para a linha da lista ("" = sem guia). -->
+    <field id="nowText" type="string" value="" />
+  </interface>
+</component>
