@@ -44,7 +44,7 @@
   <img src="docs/images/pt-pairing.png" alt="Tela de pareamento pelo celular com código de 6 caracteres e QR Code" width="49%" />
 </p>
 
-<sub>Capturas feitas no simulador com nomes de canais inventados e filmes de domínio público / licença aberta (Blender Open Movies) — sem logos ou listas reais de provedores.</sub>
+<sub>Capturas feitas no simulador do OpenSofa. O OpenSofa não inclui canais, listas ou mídia — use sua própria lista M3U ou conta Xtream Codes legal.</sub>
 
 ---
 
