@@ -44,7 +44,7 @@
   <img src="docs/images/en-pairing.png" alt="OpenSofa Phone Pairing screen with 6-character code and QR code" width="49%" />
 </p>
 
-<sub>Screenshots were captured in the browser simulator using invented channel names and open-licensed / public-domain titles (Blender Open Movies) — zero real provider logos or playlists.</sub>
+<sub>Screenshots were captured in the OpenSofa simulator. OpenSofa includes no channels, playlists, or media — connect your own legal M3U or Xtream Codes source.</sub>
 
 ---
 
