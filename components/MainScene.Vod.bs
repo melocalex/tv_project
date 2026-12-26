@@ -184,8 +184,7 @@ sub showSeriesInfo(meta as Dynamic, seasonCount as Integer)
     if ratingVal <> "" and ratingVal <> "0" then parts.Push(`★ ${ratingVal.Replace(".", ",")}`)
     ' Serie conta temporadas; filme (seasonCount -1) mostra a duracao.
     if seasonCount >= 0
-        noun = seasonCount = 1 ? " temporada" : " temporadas"
-        parts.Push(`${seasonCount.ToStr()}${noun}`)
+        parts.Push(LibreTV.I18n.loc1(seasonCount = 1 ? "seasons_one" : "seasons_many", seasonCount.ToStr()))
     else
         duration = durationLabel(valueOrEmpty(meta.duration))
         if duration <> "" then parts.Push(duration)
@@ -203,9 +202,9 @@ sub showSeriesInfo(meta as Dynamic, seasonCount as Integer)
     m.seriesPlot.text = valueOrEmpty(meta.plot)
     people = []
     cast = valueOrEmpty(meta.cast)
-    if cast <> "" then people.Push(`Com ${cast}`)
+    if cast <> "" then people.Push(LibreTV.I18n.loc1("vod_cast", cast))
     director = valueOrEmpty(meta.director)
-    if director <> "" then people.Push(`Direção ${director}`)
+    if director <> "" then people.Push(LibreTV.I18n.loc1("vod_director", director))
     trailer = valueOrEmpty(meta.trailer)
     if trailer <> "" then people.Push(LibreTV.I18n.loc("vod_trailer"))
     m.seriesCast.text = joinParts(people, "  ·  ")
@@ -374,11 +373,16 @@ end sub
 ' Abas "Temporada 1", "Temporada 2"... e uma linha so de episodios: a da aba
 ' escolhida. A linha e uma copia da temporada, porque um no so tem um pai e
 ' a original fica guardada em m.seasonsRoot.
+' "Temporada N" e a chave interna gravada pela CategoryTask.
+function seasonLabel(title as String) as String
+    return LibreTV.I18n.loc1("season_n", title.Replace("Temporada ", ""))
+end function
+
 sub buildSeasonTabs()
     tabs = CreateObject("roSGNode", "ContentNode")
     for index = 0 to m.seasonsRoot.getChildCount() - 1
         seasonTab = tabs.CreateChild("ContentNode")
-        seasonTab.title = m.seasonsRoot.getChild(index).title
+        seasonTab.title = seasonLabel(m.seasonsRoot.getChild(index).title)
     end for
     m.seasonTabs.numColumns = tabs.getChildCount()
     if m.seasonTabs.numColumns > 6 then m.seasonTabs.numColumns = 6
@@ -499,7 +503,7 @@ sub onTmdbStatus(event as Object)
 end sub
 
 sub applyTmdbEpisode(item as Object, episode as Object)
-    label = "Episódio " + item.episodeNumber
+    label = LibreTV.I18n.loc1("episode_n", item.episodeNumber)
     if episode.name <> invalid and episode.name <> "" then label = label + " · " + episode.name
     item.title = label
     if episode.overview <> invalid then item.description = episode.overview
@@ -529,7 +533,7 @@ sub onSeriesStatus(event as Object)
     if status = "" then return
 
     if status <> "ok"
-        m.hintLabel.text = m.seriesTitle + ": nenhum episódio encontrado"
+        m.hintLabel.text = LibreTV.I18n.loc1("no_episodes", m.seriesTitle)
         ' A pagina nao abriu: a busca, escondida para ela, volta.
         if m.searchLive = true and m.view = "rows" then m.searchScreen.visible = true
         return
@@ -568,8 +572,8 @@ sub onSeriesStatus(event as Object)
         m.rowList.jumpToRowItem = [0, target.index]
         m.currentRow = 0
         m.currentItem = target.index
-        season = m.seasonsRoot.getChild(target.season).title.Replace("Temporada ", "T")
-        m.hintLabel.text = "Continuar: " + season + " · " + target.item.title + "  ·  OK assiste  ·  Cima: temporadas"
+        season = m.seasonsRoot.getChild(target.season).title.Replace("Temporada ", LibreTV.I18n.loc("season_short"))
+        m.hintLabel.text = LibreTV.I18n.loc1("hint_series_resume", season + " · " + target.item.title)
     end if
 
     updateEpisodeInfo()
@@ -660,7 +664,7 @@ function popView() as Boolean
         else
             m.rowList.content = previous.content
             m.rowList.visible = true
-            m.hintLabel.text = "OK abre a ficha  ·  Voltar sai"
+            m.hintLabel.text = LibreTV.I18n.loc("hint_details")
         end if
         m.currentRow = previous.row
         m.currentItem = previous.item

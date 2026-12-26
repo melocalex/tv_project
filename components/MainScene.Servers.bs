@@ -64,13 +64,13 @@ sub updateServerCard()
     if item = invalid then return
 
     if item.action = "add"
-        fillCard("muted", "Novo servidor", "Xtream ou lista M3U", "Uma pergunta por vez", "", "OK  começa o cadastro")
+        fillCard("muted", LibreTV.I18n.loc("srv_new"), LibreTV.I18n.loc("srv_new_types"), LibreTV.I18n.loc("srv_new_steps"), "", LibreTV.I18n.loc("srv_new_ok"))
         return
     end if
 
     if item.action = "combine"
-        state = item.active ? "Ligado" : "Desligado"
-        fillCard("muted", `Combinar catálogos: ${state}`, "Todos numa grade só", "Cada conta abre a sua própria conexão", "", "OK  liga ou desliga")
+        state = LibreTV.I18n.loc(item.active ? "srv_on" : "srv_off")
+        fillCard("muted", `${LibreTV.I18n.loc("ui_combine")}: ${state}`, LibreTV.I18n.loc("srv_combine_all"), LibreTV.I18n.loc("srv_combine_note"), "", LibreTV.I18n.loc("srv_combine_ok"))
         return
     end if
 
@@ -78,21 +78,21 @@ sub updateServerCard()
     if source = invalid then return
     srcModel = new LibreTV.Models.SourceEntry(source)
 
-    keys = `OK  usar só este${chr(10)}*  editar, desligar ou remover`
+    keys = LibreTV.I18n.loc("srv_key_solo") + chr(10) + LibreTV.I18n.loc("srv_key_more")
 
     if not srcModel.isXtream()
-        fillCard("muted", "Lista M3U", "Sem validade informada", srcModel.shortLabel(), "", keys)
+        fillCard("muted", LibreTV.I18n.loc("srv_m3u"), LibreTV.I18n.loc("srv_no_expiry_info"), shortHost(source.url), "", keys)
         return
     end if
 
     account = m.accounts[source.id]
     if account = invalid
-        fillCard("muted", "Verificando...", "", "", "", keys)
+        fillCard("muted", LibreTV.I18n.loc("srv_checking"), "", "", "", keys)
         return
     end if
 
     if not account.reachable
-        fillCard("alert", "Offline", "Sem resposta do servidor", "", "", keys)
+        fillCard("alert", "Offline", LibreTV.I18n.loc("srv_no_answer"), "", "", keys)
         return
     end if
 
@@ -106,9 +106,9 @@ sub updateServerCard()
 
     screens = ""
     if account.maxConnections = "1"
-        screens = "1 tela simultânea"
+        screens = LibreTV.I18n.loc("srv_screens_one")
     else if account.maxConnections <> ""
-        screens = account.maxConnections + " telas simultâneas"
+        screens = LibreTV.I18n.loc1("srv_screens_many", account.maxConnections)
     end if
 
     expiry = expiryInfo(account.expDate, m.config)
@@ -141,14 +141,14 @@ end function
 
 ' Dias ate vencer, com nivel de cor pelos limites do config.
 function expiryInfo(expDate as Integer, config as Object) as Object
-    if expDate <= 0 then return { text: "Sem data de validade", date: "", level: "muted" }
+    if expDate <= 0 then return { text: LibreTV.I18n.loc("srv_no_expiry"), date: "", level: "muted" }
 
     now = CreateObject("roDateTime").AsSeconds()
     days = Int((expDate - now) / 86400)
     date = dateOf(expDate)
 
-    if days < 0 then return { text: "Venceu há " + Str(-days).Trim() + " dias", date: date, level: "alert" }
-    if days = 0 then return { text: "Vence hoje", date: date, level: "alert" }
+    if days < 0 then return { text: LibreTV.I18n.loc1("srv_expired", (-days).ToStr()), date: date, level: "alert" }
+    if days = 0 then return { text: LibreTV.I18n.loc("srv_expires_today"), date: date, level: "alert" }
 
     level = "ok"
     if days <= config.expiryAlertDays
@@ -157,9 +157,8 @@ function expiryInfo(expDate as Integer, config as Object) as Object
         level = "warn"
     end if
 
-    noun = " dias"
-    if days = 1 then noun = " dia"
-    return { text: "Vence em " + Str(days).Trim() + noun, date: date, level: level }
+    text = LibreTV.I18n.loc1(days = 1 ? "srv_expires_one" : "srv_expires_in", days.ToStr())
+    return { text: text, date: date, level: level }
 end function
 
 ' Sai sem ter mudado nada: volta para a secao que estava aberta.
@@ -179,12 +178,12 @@ sub refreshServerList()
         combine = content.CreateChild("ServerContent")
         combine.action = "combine"
         combine.title = LibreTV.I18n.loc("ui_combine")
-        combine.description = "Os canais de todos os servidores numa grade só"
+        combine.description = LibreTV.I18n.loc("srv_combine_d")
         combine.active = LibreTV.Settings.allSourcesEnabled(list)
         if combine.active
-            combine.badge = "LIGADO"
+            combine.badge = LibreTV.I18n.loc("srv_badge_on")
         else
-            combine.badge = "DESLIGADO"
+            combine.badge = LibreTV.I18n.loc("srv_badge_off")
         end if
     end if
 
@@ -195,7 +194,7 @@ sub refreshServerList()
         item.title = source.name
         item.description = serverDetail(source)
         item.active = source.enabled
-        if source.enabled then item.badge = "EM USO"
+        if source.enabled then item.badge = LibreTV.I18n.loc("srv_badge_use")
     end for
 
     pairRow = content.CreateChild("ServerContent")
@@ -222,7 +221,7 @@ function serverDetail(source as Object) as String
         account = accountText(m.accounts[source.id])
         if account <> "" then parts.Push(account)
     else
-        parts.Push("Lista M3U · " + shortHost(source.url))
+        parts.Push(LibreTV.I18n.loc("srv_m3u") + " · " + shortHost(source.url))
     end if
     return joinParts(parts, "  ·  ")
 end function
@@ -239,12 +238,12 @@ end function
 function accountText(account as Dynamic) as String
     if account = invalid then return ""
     parts = []
-    if account.status <> "" and account.status <> "Active" then parts.Push("conta " + LCase(account.status))
-    if account.expDate > 0 then parts.Push("vence " + dateOf(account.expDate))
+    if account.status <> "" and account.status <> "Active" then parts.Push(LibreTV.I18n.loc1("srv_account", LCase(account.status)))
+    if account.expDate > 0 then parts.Push(LibreTV.I18n.loc1("srv_expires_on", dateOf(account.expDate)))
     if account.maxConnections = "1"
-        parts.Push("1 tela")
+        parts.Push(LibreTV.I18n.loc("srv_screen_one"))
     else if account.maxConnections <> ""
-        parts.Push(account.maxConnections + " telas")
+        parts.Push(LibreTV.I18n.loc1("srv_screen_many", account.maxConnections))
     end if
     return joinParts(parts, "  ·  ")
 end function
@@ -334,13 +333,13 @@ sub openServerOptions()
     source = LibreTV.Settings.findSource(item.sourceId)
     if source = invalid then return
 
-    toggle = "Juntar com os outros"
-    if source.enabled then toggle = "Desligar este"
+    toggle = LibreTV.I18n.loc("srv_join")
+    if source.enabled then toggle = LibreTV.I18n.loc("srv_turn_off")
 
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
     dialog.title = source.name
     dialog.message = [serverDetail(source)]
-    dialog.buttons = ["Editar", toggle, "Remover", "Cancelar"]
+    dialog.buttons = [LibreTV.I18n.loc("btn_edit"), toggle, LibreTV.I18n.loc("btn_remove"), LibreTV.I18n.loc("btn_cancel")]
     dialog.observeField("buttonSelected", "onServerOption")
     m.optionsFor = source.id
     m.top.dialog = dialog
@@ -365,9 +364,9 @@ end sub
 
 sub confirmRemove(source as Object)
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
-    dialog.title = "Remover " + source.name + "?"
-    dialog.message = ["O servidor e a senha dele saem desta TV. Para voltar, cadastre de novo."]
-    dialog.buttons = ["Remover", "Cancelar"]
+    dialog.title = LibreTV.I18n.loc1("srv_remove_q", source.name)
+    dialog.message = [LibreTV.I18n.loc("srv_remove_msg")]
+    dialog.buttons = [LibreTV.I18n.loc("btn_remove"), LibreTV.I18n.loc("btn_cancel")]
     dialog.observeField("buttonSelected", "onRemoveConfirmed")
     m.removeFor = source.id
     m.top.dialog = dialog
@@ -416,11 +415,11 @@ sub startServerWizard(existing as Dynamic)
     cards = CreateObject("roSGNode", "ContentNode")
     xtream = cards.CreateChild("ContentNode")
     xtream.title = "Xtream"
-    xtream.description = "Servidor, usuário e senha, como no IPTV Smarters"
+    xtream.description = LibreTV.I18n.loc("srv_xtream_d")
     xtream.HDPOSTERURL = "pkg:/images/icon_servidores.png"
     m3u = cards.CreateChild("ContentNode")
-    m3u.title = "Lista M3U"
-    m3u.description = "Um link pronto para a lista, de qualquer lugar"
+    m3u.title = LibreTV.I18n.loc("srv_m3u")
+    m3u.description = LibreTV.I18n.loc("srv_m3u_d")
     m3u.HDPOSTERURL = "pkg:/images/icon_lista.png"
     m.typeGrid.content = cards
     if m.draft.mode = "m3u" then m.typeGrid.jumpToItem = 1 else m.typeGrid.jumpToItem = 0
@@ -457,12 +456,12 @@ end sub
 
 function wizardLabels() as Object
     return {
-        host: "Endereço do servidor (ex.: http://servidor.com:8080)",
-        user: "Usuário",
-        pass: "Senha",
-        url: "Link da lista M3U",
+        host: LibreTV.I18n.loc("wiz_host"),
+        user: LibreTV.I18n.loc("wiz_user"),
+        pass: LibreTV.I18n.loc("wiz_pass"),
+        url: LibreTV.I18n.loc("wiz_url"),
         epgUrl: LibreTV.I18n.loc("wiz_epg"),
-        name: "Nome para este servidor"
+        name: LibreTV.I18n.loc("wiz_name")
     }
 end function
 
@@ -483,7 +482,7 @@ sub askNextField()
     dialog.text = value
     ' Mascara a senha na tela: a TV pode estar sendo vista por outros.
     if field = "pass" then dialog.keyboardDomain = "password"
-    dialog.buttons = ["OK", "Cancelar"]
+    dialog.buttons = ["OK", LibreTV.I18n.loc("btn_cancel")]
     dialog.observeField("buttonSelected", "onWizardField")
     m.fieldDialog = dialog
     m.top.dialog = dialog
@@ -512,12 +511,12 @@ sub saveDraft()
 
     if draft.mode = "xtream"
         if draft.host = "" or draft.host = "http://" or draft.user = ""
-            showNotice("Faltou o endereço ou o usuário. Nada foi salvo.")
+            showNotice(LibreTV.I18n.loc("wiz_missing"))
             return
         end if
         if draft.host.Left(4) <> "http" then draft.host = "http://" + draft.host
     else if draft.url.Left(4) <> "http"
-        showNotice("O link da lista precisa começar com http:// ou https://. Nada foi salvo.")
+        showNotice(LibreTV.I18n.loc("wiz_bad_link"))
         return
     end if
 

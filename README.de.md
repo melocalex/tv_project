@@ -32,7 +32,7 @@ Entwickelt in **BrighterScript + SceneGraph**, optimiert für 512-MB-Roku-TVs un
 - 🛟 **Stabile Wiedergabe:** verständliche Fehler in 5 Sprachen, `.m3u8` ↔ `.ts` Fallback (max. 4 Versuche), Neustart bei hängendem Stream (25 s), 3-s-Debounce, Reset nach 2 Min.
 - 📺 **EPG-Suche:** `url-tvg` / `x-tvg-url` (4-MB-Limit, gzip übersprungen), Suche in geladenen Sendungen (vorbei/live/demnächst, Jugendschutz-Filter).
 - 🌙 **Komfort:** Overscan-Ränder, bis zu 4 Profile, Jugendschutz-PIN, Sleep-Timer, Nachtmodus, NASA-Fotos & Ambiente.
-- 🧑‍💻 **BrighterScript + MIT:** `libretv-guard`-Plugin, **1,1 MB** Paketgröße und **225 Unit-Tests**.
+- 🧑‍💻 **BrighterScript + MIT:** `libretv-guard`-Plugin, **1,1 MB** Paketgröße und **249 Unit-Tests**.
 
 ```bash
 ./tests/run.sh && ./scripts/package.sh && ./scripts/simulator.sh

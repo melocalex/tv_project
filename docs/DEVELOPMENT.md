@@ -12,7 +12,7 @@ Build, test, simulate, sideload, and self-host OpenSofa's optional Cloudflare Wo
 ## Common Commands
 
 ```bash
-# 1. Compile BrighterScript + run libretv-guard plugin + 225 unit tests
+# 1. Compile BrighterScript + run libretv-guard plugin + 249 unit tests
 ./tests/run.sh
 
 # 2. Run only the BrighterScript compiler & guard plugin

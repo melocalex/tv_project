@@ -7,6 +7,7 @@ import "pkg:/source/Tmdb.bs"
 import "pkg:/source/Text.bs"
 import "pkg:/source/Xmltv.bs"
 import "pkg:/source/Types.bs"
+import "pkg:/source/I18n.bs"
 
 ' CategoryTask.brs
 ' Busca sob demanda na API Xtream, fora da thread de render:
@@ -135,7 +136,6 @@ function fetchEpgWithLimit(url as String, headers as Object, timeoutSeconds as I
     transfer.SetUrl(url)
     transfer.SetRequest("GET")
     transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
-    transfer.InitClientCertificates()
     transfer.EnableEncodings(true)
     if headers <> invalid
         for each name in headers
@@ -291,7 +291,7 @@ sub loadCategory(source as Object, config as Object)
             outbox.appendChild(holder)
             published = published + 1
             if published = 1 then firstMs = clock.TotalMilliseconds()
-            m.top.progress = `Carregando ${count.ToStr()} / ${entries.Count().ToStr()}...`
+            m.top.progress = `${LibreTV.I18n.loc("ui_loading_short")} ${count.ToStr()} / ${entries.Count().ToStr()}`
             m.top.chunkCount = published
             holder = CreateObject("roSGNode", "ContentNode")
         end if

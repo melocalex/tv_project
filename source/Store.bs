@@ -141,7 +141,7 @@ namespace LibreTV.Store
         for each prof in list
             if prof.id <> id then kept.Push(prof)
         end for
-        for each k in ["favorites", "watchlist", "progress", "recents", "watched"]
+        for each k in ["favorites", "watchlist", "progress", "progressOld", "recents", "watched"]
             storeDelete(id + "-" + k)
         end for
         if kept.Count() <= 1
@@ -319,8 +319,13 @@ namespace LibreTV.Store
     end sub
 
     ' ------------------------------------------------- continuar assistindo
-    ' O registry da Roku tem 16 KB por canal: progresso de 15 titulos e ids de
-    ' ate 400 episodios vistos cabem em ~8 KB.
+    ' O registry da Roku tem 16 KB por canal. "progress" guarda os titulos do
+    ' "Continuar" com nome e capa (ate PROGRESS_MAX_CHARS, nunca menos de 15);
+    ' quem sai dali deixa so chave, posicao e duracao em "progressOld", para o
+    ' titulo ainda retomar de onde parou (regra 4.10: 30 dias).
+    const PROGRESS_MIN_TITLES = 15
+    const PROGRESS_MAX_CHARS = 6144
+    const PROGRESS_OLD_MAX = 100
 
     ' Hash deterministico 32 bits em hex (DJB2) para diferenciar URLs M3U que
     ' terminam com o mesmo arquivo generico (playlist.m3u8, index.m3u8).
@@ -372,42 +377,110 @@ namespace LibreTV.Store
         return "u:" + fnvUrlHash(url)
     end function
 
+    ' Entrada Xtream e gravada sem a URL (ver slimProgress): volta com ela aqui.
+    ' Servidor apagado nao tem mais como tocar: a entrada sai da lista.
     function progressList() as Object
-        return storeReadList(profileKey("progress"))
+        out = []
+        sources = invalid
+        for each entry in storeReadList(profileKey("progress"))
+            if (entry.url ?? "") = ""
+                sources = sources ?? storeReadList("sources")
+                entry.url = progressUrl(entry, sources)
+                entry.Delete("ext")
+            end if
+            if entry.url <> "" then out.Push(entry)
+        end for
+        return out
     end function
 
+    function progressUrl(entry as Object, sources as Object) as String
+        return resolveFavoriteUrl({ source: entry.source, section: entry.section, streamId: entry.key, ext: entry.ext }, sources)
+    end function
+
+    ' A URL Xtream repete host, usuario e senha em cada titulo. So sai quando a
+    ' remontada e identica: nada se perde na volta.
+    function slimProgress(entry as Object, sources as Object) as Object
+        out = compactEntry(entry)
+        ext = urlExtOf(out.url)
+        if ext = "" then return out
+        out.ext = ext
+        if progressUrl(out, sources) = out.url
+            out.Delete("url")
+        else
+            out.Delete("ext")
+        end if
+        return out
+    end function
+
+    ' "chave<tab>posicao<tab>duracao", mais recente primeiro.
+    function oldProgress(key as String) as Dynamic
+        for each line in storeReadList(profileKey("progressOld"))
+            parts = line.Split(chr(9))
+            if parts[0] = key then return { key: key, position: parts[1].ToInt(), duration: parts[2].ToInt() }
+        end for
+        return invalid
+    end function
+
+    ' Tira key (voltou a "progress", ou foi vista) e poe na frente os que sairam.
+    sub updateOldProgress(key as String, evicted as Object)
+        lines = []
+        for each entry in evicted
+            lines.Push(`${entry.key}${chr(9)}${entry.position.ToStr()}${chr(9)}${entry.duration.ToStr()}`)
+        end for
+        current = storeReadList(profileKey("progressOld"))
+        removed = false
+        for each line in current
+            if line.Split(chr(9))[0] = key then removed = true else lines.Push(line)
+        end for
+        if evicted.Count() = 0 and not removed then return
+        while lines.Count() > PROGRESS_OLD_MAX
+            lines.Pop()
+        end while
+        storeWriteTrimmed(profileKey("progressOld"), lines)
+    end sub
+
+    ' Titulo que ja saiu do "Continuar" volta so com key, position e duration.
     function progressFor(key as String) as Dynamic
         for each entry in progressList()
             if entry.key = key then return entry
         end for
-        return invalid
+        return oldProgress(key)
     end function
 
     ' entry: { key, url, name, logo, section, group, streamFormat, position, duration, seriesId, season, episode }
     sub saveProgress(entry as Object)
         if entry = invalid or entry.key = invalid or entry.key = "" then return
         list = progressList()
-        prevPos = 0
-        foundIdx = -1
         for index = 0 to list.Count() - 1
             if list[index].key = entry.key
-                foundIdx = index
-                if list[index].position <> invalid then prevPos = list[index].position
+                ' Nunca sobrescreve progresso salvo positivo com zero.
+                if (entry.position ?? 0) <= 0 and (list[index].position ?? 0) > 0 then return
+                list.Delete(index)
                 exit for
             end if
         end for
-        ' Nunca sobrescreve progresso salvo positivo com zero.
-        if (entry.position = invalid or entry.position <= 0) and prevPos > 0 then return
-        if foundIdx >= 0 then list.Delete(foundIdx)
-        list.Unshift(compactEntry(entry))
-        while list.Count() > 15
-            list.Pop()
-        end while
-        storeWriteTrimmed(profileKey("progress"), list)
+        list.Unshift(entry)
+
+        sources = storeReadList("sources")
+        slim = []
+        evicted = []
+        used = 0
+        for each item in list
+            compact = slimProgress(item, sources)
+            used = used + FormatJson(compact).Len()
+            if slim.Count() < PROGRESS_MIN_TITLES or used <= PROGRESS_MAX_CHARS
+                slim.Push(compact)
+            else if item.position <> invalid and item.duration <> invalid
+                evicted.Push(item)
+            end if
+        end for
+        updateOldProgress(entry.key, evicted)
+        storeWriteTrimmed(profileKey("progress"), slim)
     end sub
 
     sub clearProgress(key as String)
-        list = progressList()
+        updateOldProgress(key, [])
+        list = storeReadList(profileKey("progress"))
         for index = 0 to list.Count() - 1
             if list[index].key = key
                 list.Delete(index)
@@ -441,6 +514,10 @@ namespace LibreTV.Store
         found = {}
         for each key in storeReadList(profileKey("watched"))
             found[key] = 1.0
+        end for
+        for each line in storeReadList(profileKey("progressOld"))
+            parts = line.Split(chr(9))
+            if parts[2].ToInt() > 0 then found[parts[0]] = parts[1].ToInt() / parts[2].ToInt()
         end for
         for each entry in progressList()
             if entry.duration > 0 then found[entry.key] = entry.position / entry.duration

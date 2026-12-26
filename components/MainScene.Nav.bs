@@ -378,7 +378,7 @@ function settingsEntries() as Object
     ovMargin = LibreTV.Store.overscanMargin()
     ovDetail = ovMargin = 0 ? LibreTV.I18n.loc("overscan_off") : LibreTV.I18n.loc1("overscan_px", ovMargin.ToStr())
     entries.Push({ id: "overscan", title: LibreTV.I18n.loc("set_overscan"), detail: ovDetail })
-    entries.Push({ id: "perfis", title: LibreTV.I18n.loc("set_profiles"), detail: LibreTV.I18n.loc1("set_profiles_d", LibreTV.Store.activeProfileName()) })
+    entries.Push({ id: "perfis", title: LibreTV.I18n.loc("set_profiles"), detail: LibreTV.I18n.loc1("set_profiles_d", profileLabel(LibreTV.Store.activeProfileName())) })
     entries.Push({ id: "fotos", title: LibreTV.I18n.loc("set_photos"), detail: LibreTV.I18n.loc("set_photos_d") })
     entries.Push({ id: "ambiente", title: LibreTV.I18n.loc("set_ambient"), detail: LibreTV.I18n.loc("set_ambient_d") })
     anaDetail = LibreTV.I18n.loc("set_analytics_off")
@@ -386,6 +386,12 @@ function settingsEntries() as Object
     entries.Push({ id: "analytics", title: LibreTV.I18n.loc("set_analytics"), detail: anaDetail })
     entries.Push({ id: "sobre", title: LibreTV.I18n.loc("set_about"), detail: LibreTV.I18n.loc("set_about_d") })
     return entries
+end function
+
+' O perfil inicial e gravado como "Principal"; na tela, no idioma escolhido.
+function profileLabel(name as String) as String
+    if name = "Principal" then return LibreTV.I18n.loc("prof_main")
+    return name
 end function
 
 sub showSettings()
@@ -534,7 +540,7 @@ sub openProfilesDialog()
     buttons = []
     curId = LibreTV.Store.activeProfileId()
     for each prof in LibreTV.Store.profilesList()
-        lbl = prof.name
+        lbl = profileLabel(prof.name)
         if prof.id = curId then lbl = "• " + lbl
         buttons.Push(lbl)
         m.profileActions.Push("use:" + prof.id)
@@ -560,7 +566,7 @@ sub onProfileChosen(event as Object)
     if action = "new"
         kd = CreateObject("roSGNode", "StandardKeyboardDialog")
         kd.title = LibreTV.I18n.loc("prof_name_prompt")
-        kd.buttons = ["OK", "Cancel"]
+        kd.buttons = ["OK", LibreTV.I18n.loc("btn_cancel")]
         kd.observeField("buttonSelected", "onProfileNameDone")
         m.fieldDialog = kd
         m.top.dialog = kd
@@ -622,7 +628,7 @@ sub showSection(index as Integer)
         m.previewPanel.visible = false
         m.vodPreviewPanel.visible = false
         m.vodPreviewTimer.control = "stop"
-        m.statusLabel.text = "Esta lista não tem nada em " + section.label + "."
+        m.statusLabel.text = LibreTV.I18n.loc1("tab_empty", sectionLabel(section.key))
         return
     end if
 
@@ -677,7 +683,7 @@ end function
 
 function summaryText() as String
     ' Na aba Musica, a fatia: as 50 categorias de Canais nao estao na tela.
-    if m.navFilter <> "" and m.navOrder <> invalid then return m.navOrder.Count().ToStr() + " categorias de rádio e música"
+    if m.navFilter <> "" and m.navOrder <> invalid then return LibreTV.I18n.loc1("cat_music_many", m.navOrder.Count().ToStr())
     section = m.sectionList[m.sectionIndex]
     items = 0
     groups = 0
@@ -691,11 +697,11 @@ function summaryText() as String
     ' Xtream nao diz quantos itens tem antes de abrir cada categoria: ali so
     ' vale o numero de categorias.
     if items > 0
-        text = Str(items).Trim() + " " + section.noun + "  ·  " + Str(groups).Trim() + " categorias"
+        text = LibreTV.I18n.loc1("count_" + section.key, items.ToStr()) + "  ·  " + LibreTV.I18n.loc1("cat_many", groups.ToStr())
     else
-        text = Str(groups).Trim() + " categorias"
+        text = LibreTV.I18n.loc1("cat_many", groups.ToStr())
     end if
-    if m.task.fromCache then text = text + "  ·  do cache"
+    if m.task.fromCache then text = text + "  ·  " + LibreTV.I18n.loc("from_cache")
     return text
 end function
 
@@ -807,7 +813,7 @@ sub onItemFocused(event as Object)
     if m.view = "series" then updateEpisodeInfo()
     curNode = currentNode()
     if curNode <> invalid and valueOrEmpty(curNode.reasonText) <> ""
-        m.hintLabel.text = curNode.reasonText + "  ·  OK abre  ·  Voltar sai"
+        m.hintLabel.text = curNode.reasonText + "  ·  " + LibreTV.I18n.loc("hint_open")
     end if
 
     ' A linha em foco e a de baixo: quando o usuario desce, a proxima ja esta
@@ -957,8 +963,8 @@ sub onCategoryStatus(event as Object)
 end sub
 
 function placeholderFor(status as String) as String
-    if status = "vazio" then return "Categoria vazia"
-    return "Falhou · passe de novo"
+    if status = "vazio" then return LibreTV.I18n.loc("cat_empty")
+    return LibreTV.I18n.loc("cat_failed")
 end function
 
 sub setPlaceholderText(row as Object, text as String)
@@ -983,7 +989,7 @@ sub unloadRow(row as Object)
     m.loadedItems = m.loadedItems - row.getChildCount()
     if m.loadedItems < 0 then m.loadedItems = 0
     row.removeChildrenIndex(row.getChildCount(), 0)
-    LibreTV.M3U.addPlaceholder(row, row.kind, "Carregando...")
+    LibreTV.M3U.addPlaceholder(row, row.kind, LibreTV.I18n.loc("ui_loading_short"))
     row.loaded = false
 end sub
 

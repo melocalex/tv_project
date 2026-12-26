@@ -87,7 +87,7 @@ sub buildKind(source as Object, kind as String, path as String, config as Object
     categories = LibreTV.Xtream.xtreamCategories(source, kind, config)
     if categories.Count() = 0 then return
 
-    labels = { filmes: "Filmes", series: "Séries", canais: "Canais" }
+    labels = { filmes: LibreTV.I18n.loc("tab_movies"), series: LibreTV.I18n.loc("tab_series"), canais: LibreTV.I18n.loc("tab_live") }
     chunks = []
     done = 0
     catTotal = categories.Count()
@@ -276,9 +276,10 @@ end sub
 sub answer(query as String)
     term = LibreTV.Text.sortKeyOf(query.Trim())
     root = CreateObject("roSGNode", "ContentNode")
+    LibreTV.I18n.refreshLang()
     if term.Len() >= 2
         favSet = LibreTV.Store.favoritesSet()
-        labels = { filmes: "Filmes", series: "Séries", canais: "Canais" }
+        labels = { filmes: LibreTV.I18n.loc("tab_movies"), series: LibreTV.I18n.loc("tab_series"), canais: LibreTV.I18n.loc("tab_live") }
         order = [m.top.firstKind]
         for each kind in searchKinds()
             if kind <> m.top.firstKind then order.Push(kind)

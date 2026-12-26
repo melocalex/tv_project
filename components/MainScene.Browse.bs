@@ -629,6 +629,12 @@ end sub
 ' "CANAIS | ESPORTES DO DIA" vira "Esportes do Dia": o tipo ja esta no titulo
 ' da tela, e caixa alta ocupa largura que a barra lateral nao tem.
 function displayCategory(title as String) as String
+    ' Nomes que o proprio app grava (chave interna em portugues).
+    if title = "Continuar" then return LibreTV.I18n.loc("row_continue")
+    if title = "Favoritos" then return LibreTV.I18n.loc("row_favorites")
+    if title = "Recentes" then return LibreTV.I18n.loc("row_recents")
+    if title = "Sem grupo" then return LibreTV.I18n.loc("cat_none")
+    if title.Left(10) = "Temporada " and title.Mid(10).ToInt() > 0 then return seasonLabel(title)
     return LibreTV.Text.prettyCategory(title)
 end function
 
@@ -816,9 +822,8 @@ sub jumpNavTo(letter as String, positions as Object)
     navJumpTo(position)
     count = m.navLetterCount[letter]
     count = count ?? 0
-    noun = " categorias"
-    if count = 1 then noun = " categoria"
-    showLetterHint(letter, count.ToStr() + noun, [272 + (984 - 150) / 2, 246])
+    label = LibreTV.I18n.loc1(count = 1 ? "cat_one" : "cat_many", count.ToStr())
+    showLetterHint(letter, label, [272 + (984 - 150) / 2, 246])
 end sub
 
 ' Letra -> primeira posicao da barra com ela, so das categorias comuns.
@@ -941,7 +946,7 @@ sub onLetterChosen(event as Object)
         m.currentItem = target
         updateCount()
         updatePreview()
-        showLetterHint(letter, (target + 1).ToStr() + " de " + list.content.getChildCount().ToStr(), scrollHintPlace(list))
+        showLetterHint(letter, LibreTV.I18n.loc2("player_progress_of", (target + 1).ToStr(), list.content.getChildCount().ToStr()), scrollHintPlace(list))
     end if
 end sub
 
@@ -1011,7 +1016,7 @@ sub openCategoryOptions()
     end if
 
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
-    title = "Categorias"
+    title = LibreTV.I18n.loc("cat_title")
     if m.optionRow >= 0 then title = displayCategory(m.browseRoot.getChild(m.optionRow).title)
     dialog.title = title
     dialog.buttons = buttons
@@ -1057,7 +1062,7 @@ sub openRenameItemDialog()
     kd = CreateObject("roSGNode", "StandardKeyboardDialog")
     kd.title = LibreTV.I18n.loc("opt_rename_prompt")
     kd.text = item.title
-    kd.buttons = ["OK", "Cancel"]
+    kd.buttons = ["OK", LibreTV.I18n.loc("btn_cancel")]
     kd.observeField("buttonSelected", "onRenameItemDone")
     m.fieldDialog = kd
     m.top.dialog = kd
@@ -1085,7 +1090,7 @@ end sub
 sub openJumpNumberDialog()
     kd = CreateObject("roSGNode", "StandardKeyboardDialog")
     kd.title = LibreTV.I18n.loc("opt_jump_num_prompt")
-    kd.buttons = ["OK", "Cancel"]
+    kd.buttons = ["OK", LibreTV.I18n.loc("btn_cancel")]
     kd.observeField("buttonSelected", "onJumpNumberDone")
     m.fieldDialog = kd
     m.top.dialog = kd
@@ -1602,7 +1607,7 @@ sub noteScroll(index as Integer)
     name = LibreTV.Text.stripLeadingSymbols(item.title)
     if name = "" then return
     m.scrollLetter.text = LibreTV.Text.upperPt(name.Left(1))
-    m.scrollCount.text = (index + 1).ToStr() + " de " + list.content.getChildCount().ToStr()
+    m.scrollCount.text = LibreTV.I18n.loc2("player_progress_of", (index + 1).ToStr(), list.content.getChildCount().ToStr())
 
     ' Centro da lista ativa, no alto: nao cobre a previa do canal.
     width = list.itemSize[0]

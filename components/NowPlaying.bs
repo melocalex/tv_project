@@ -21,7 +21,7 @@ sub onInfoChanged()
     position = valueOr(info.position, "")
     count = valueOr(info.count, "")
     if position <> "" and count <> ""
-        m.meta.text = group + "  ·  " + position + " de " + count
+        m.meta.text = group + "  ·  " + position + " / " + count
     else
         m.meta.text = group
     end if

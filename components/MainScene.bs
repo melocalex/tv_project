@@ -331,7 +331,7 @@ sub init()
     ' PlaylistTask le e entrega pronto em uiConfig; ate la, invalid.
     m.config = invalid
 
-    ' Dialogos nativos (teclado, confirmacoes) com a paleta do MeloPlayer em
+    ' Dialogos nativos (teclado, confirmacoes) com a paleta do OpenSofa em
     ' vez do tema do sistema. O teclado continua o da Roku: e ele que aceita
     ' digitacao pelo app Roku do celular, muito mais rapida que o controle.
     m.top.palette = dialogPalette()
@@ -404,6 +404,7 @@ sub init()
     m.lastRow = -1
     m.lastItem = -1
 
+    localizeLabels()
     m.hintLabel.text = gridHint()
     applyOverscan(false)
     m.top.setFocus(true)
@@ -494,11 +495,29 @@ end sub
 ' em sectionFor() de M3U.brs.
 function sectionDefs() as Object
     return [
-        { key: "canais", label: "Canais", noun: "canais" },
-        { key: "filmes", label: "Filmes", noun: "filmes" },
-        { key: "series", label: "Séries", noun: "séries" }
+        { key: "canais" },
+        { key: "filmes" },
+        { key: "series" }
     ]
 end function
+
+function sectionLabel(key as String) as String
+    if key = "filmes" then return LibreTV.I18n.loc("tab_movies")
+    if key = "series" then return LibreTV.I18n.loc("tab_series")
+    return LibreTV.I18n.loc("tab_live")
+end function
+
+' Textos fixos do XML. Chamado na abertura e ao trocar de idioma.
+sub localizeLabels()
+    m.previewHint.text = LibreTV.I18n.loc("ok_watch")
+    m.radioDimHint.text = LibreTV.I18n.loc("dim_hint")
+    m.top.findNode("groupTitle").text = LibreTV.I18n.loc("groups_title")
+    m.top.findNode("upNextHead").text = LibreTV.I18n.loc("upnext_title")
+    m.top.findNode("upNextHint").text = LibreTV.I18n.loc("hint_upnext")
+    m.top.findNode("letterHint").text = LibreTV.I18n.loc("hint_letter")
+    m.top.findNode("typeTitle").text = LibreTV.I18n.loc("srv_type_q")
+    m.top.findNode("typeHint").text = LibreTV.I18n.loc("hint_type")
+end sub
 
 ' Com o foco nas abas a dica e a delas, mesmo quando uma categoria aberta por
 ' tras termina de carregar e pede a dica da grade.
@@ -522,9 +541,9 @@ end function
 ' O favorito da serie fica escrito: um * sem resposta na tela e um recurso
 ' que ninguem descobre.
 function seriesHint() as String
-    star = "* favorita a série"
-    if m.seriesNode <> invalid and m.seriesNode.favorite = true then star = "★ nos favoritos (* tira)"
-    return "OK toca o episódio  ·  " + star + "  ·  Cima: temporadas  ·  Voltar sai"
+    star = LibreTV.I18n.loc("series_star_add")
+    if m.seriesNode <> invalid and m.seriesNode.favorite = true then star = LibreTV.I18n.loc("series_star_on")
+    return LibreTV.I18n.loc1("hint_series", star)
 end function
 
 function playerHint() as String
@@ -533,7 +552,7 @@ function playerHint() as String
 end function
 
 function groupsHint() as String
-    return "OK pula para o grupo  ·  Voltar sai"
+    return LibreTV.I18n.loc("hint_groups")
 end function
 
 ' ----------------------------------------------------------------- carga
@@ -546,6 +565,14 @@ sub loadPlaylist(forceRefresh = false as Boolean)
     m.searchActive = false
     showLoadingPanel()
 
+    ' A carga anterior pode ainda estar baixando por tras, no mesmo arquivo.
+    if m.task <> invalid
+        m.task.unobserveField("status")
+        m.task.unobserveField("progress")
+        m.task.unobserveField("progressInfo")
+        m.task.unobserveField("m3uIndexReady")
+        m.task.control = "STOP"
+    end if
     m.task = CreateObject("roSGNode", "PlaylistTask")
     m.task.forceRefresh = forceRefresh
     m.task.observeField("status", "onPlaylistStatus")
@@ -556,6 +583,7 @@ sub loadPlaylist(forceRefresh = false as Boolean)
 end sub
 
 sub showLoadingPanel()
+    m.loadingReleased = false
     m.loadingElapsedSec = 0
     m.loadingPct = -1
     m.loadingSource = ""
@@ -579,6 +607,10 @@ end sub
 sub onLoadingElapsedTick()
     if not m.loadingPanel.visible then return
     m.loadingElapsedSec = m.loadingElapsedSec + 1
+    if m.launchSignaled <> true and m.loadingElapsedSec >= 10
+        releaseLaunch()
+        return
+    end if
     if m.loadingPct < 0 and m.loadingSource <> ""
         if m.loadingElapsedSec >= 4
             m.loadingStage.text = LibreTV.I18n.loc2("load_downloading_slow", m.loadingSource, m.loadingElapsedSec.ToStr())
@@ -587,6 +619,18 @@ sub onLoadingElapsedTick()
         end if
     end if
     m.loadingMeta.text = m.loadingElapsedSec.ToStr() + " s  ·  " + LibreTV.I18n.loc("load_hint")
+end sub
+
+' Primeira abertura com lista grande ou servidor lento, sem nada em cache: em
+' vez de prender a TV no painel, libera as abas e Ajustes (a mesma tela de
+' quando a lista falha) enquanto a carga segue por tras.
+sub releaseLaunch()
+    hideLoadingPanel()
+    m.loadingReleased = true
+    if m.task.uiConfig <> invalid then m.config = m.task.uiConfig
+    m.statusLabel.text = LibreTV.I18n.loc("load_background") + Chr(10) + LibreTV.I18n.loc("load_err_hint")
+    signalLaunchDone()
+    focusTabs()
 end sub
 
 ' Progresso estruturado da PlaylistTask: etapa, contagem e barra real.
@@ -636,7 +680,7 @@ end sub
 ' Lista grande demora. Mantem texto de fallback mesmo durante recargas.
 sub onPlaylistProgress(event as Object)
     text = event.getData()
-    if text = "" then return
+    if text = "" or m.loadingReleased = true then return
     if m.loadingPanel.visible
         if m.loadingSource = "" then m.loadingStage.text = text
     else if not m.rowList.visible
@@ -655,6 +699,10 @@ sub onPlaylistStatus(event as Object)
     status = event.getData()
     if status = "" then return
     hideLoadingPanel()
+    ' Chegou depois de releaseLaunch e o usuario ja esta em Ajustes: a lista
+    ' entra, mas o foco (ou um dialogo aberto) fica onde esta.
+    inSettings = (m.loadingReleased = true and m.tabId = "ajustes")
+    m.loadingReleased = false
 
     if status = "onboarding"
         if m.task.uiConfig <> invalid then m.config = m.task.uiConfig
@@ -665,6 +713,11 @@ sub onPlaylistStatus(event as Object)
         signalLaunchDone()
         showWelcome()
         applyLaunchArgs()
+        return
+    end if
+
+    if status <> "ok" and inSettings
+        m.hintLabel.text = status
         return
     end if
 
@@ -702,6 +755,13 @@ sub onPlaylistStatus(event as Object)
     startEpgWorker()
     m.sectionIndex = firstFilledSection()
     m.sectionCategory = {}
+    if inSettings
+        m.pendingDeepLink = invalid
+        m.launchApplied = true
+        m.autoStarted = true
+        m.hintLabel.text = LibreTV.I18n.loc("load_ready")
+        return
+    end if
     ' Le as 3 listas do registry uma unica vez no boot (antes lia e fazia
     ' ParseJson duas vezes seguidas ao abrir na aba Inicio).
     seedProgress = LibreTV.Store.progressList()
@@ -1240,7 +1300,7 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         else if key = "right" and isLivePlayback()
             openPlayerOptions()
             return true
-        else if key = "instantreplay"
+        else if key = "replay"
             if not isLivePlayback()
                 targetPos = m.video.position - 15
                 if targetPos < 0 then targetPos = 0
@@ -1411,7 +1471,7 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
     if key = "options"
         toggleFavoriteForCurrent()
         return true
-    else if key = "instantreplay"
+    else if key = "replay"
         loadPlaylist(true)
         return true
     else if key = "play"

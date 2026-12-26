@@ -1,5 +1,6 @@
 import "pkg:/source/Net.bs"
 import "pkg:/source/Types.bs"
+import "pkg:/source/I18n.bs"
 
 ' AmbientTask.brs
 ' Conteudo e imagens do modo Ambiente. Cada camada cai de um jeito diferente,
@@ -178,7 +179,6 @@ function fetchToFile(url as String, name as String, fs as Object, config as Obje
     transfer.SetMessagePort(port)
     transfer.SetUrl(url)
     transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
-    transfer.InitClientCertificates()
     transfer.AddHeader("User-Agent", userAgent())
     if not transfer.AsyncGetToFile(partPath) then return false
 
@@ -267,11 +267,11 @@ end function
 ' "Foto: Fulano · CC BY · Wikimedia Commons": CC BY exige o credito na tela.
 function creditOf(choice as Object) as String
     license = LCase(valueText(choice.license))
-    names = { cc0: "CC0", pdm: "Domínio público", by: "CC BY" }
+    names = { cc0: "CC0", pdm: LibreTV.I18n.loc("public_domain"), by: "CC BY" }
     label = names[license] ?? UCase(license)
     m.htmlTagRe = m.htmlTagRe ?? CreateObject("roRegex", "<[^>]*>", "")
     creator = m.htmlTagRe.ReplaceAll(valueText(choice.creator), "").Trim()
-    return creator <> "" ? `Foto: ${creator}  ·  ${label}  ·  Wikimedia Commons` : `${label}  ·  Wikimedia Commons`
+    return creator <> "" ? `${LibreTV.I18n.loc1("photo_credit", creator)}  ·  ${label}  ·  Wikimedia Commons` : `${label}  ·  Wikimedia Commons`
 end function
 
 function shuffled(list as Object) as Object

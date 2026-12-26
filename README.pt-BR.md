@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><b>Baixar</b></a> &nbsp;·&nbsp;
+  <a href="../../releases"><b>Baixar</b></a> &nbsp;·&nbsp;
   <a href="#instalar-em-3-passos"><b>Guia de instalação</b></a>
 </p>
 
@@ -53,7 +53,7 @@
 Para rodar IPTV na Roku TV hoje, o OpenSofa usa o [Modo Desenvolvedor oficial da Roku](https://developer.roku.com/dev/docs/developer-setup). Leva cerca de 10 minutos no mesmo Wi-Fi.
 
 1. **Ative o Modo Desenvolvedor na Roku:** no controle remoto, aperte `Home` × 3, `Cima` × 2, `Direita`, `Esquerda`, `Direita`, `Esquerda`, `Direita`. Anote o endereço IP que aparece na tela, ative o instalador de desenvolvimento, aceite o termo e crie uma senha **que diferencia maiúsculas de minúsculas** (a TV vai reiniciar).
-2. **Baixe o `OpenSofa.zip`:** abra [**Releases → Latest**](../../releases/latest) e baixe o arquivo `OpenSofa.zip`. **Não descompacte.**
+2. **Baixe o `OpenSofa.zip`:** abra [**Releases**](../../releases) e baixe o arquivo `OpenSofa.zip`. **Não descompacte.**
 3. **Envie e instale:** em um computador no mesmo Wi-Fi, abra `http://<ip-da-tv>` no navegador, entre com o usuário `rokudev` e a senha do passo 1, envie `OpenSofa.zip` e clique em **Install**.
 
 Fique ligado nesses detalhes antes de instalar:
@@ -80,21 +80,19 @@ Ele foi feito para Roku OS atual (com `rsg_version=1.3` e interface 720p pensada
 Por padrão, a TV fala só com o servidor da sua lista (mais NASA/Wikimedia se você abrir Fotos/Modo Ambiente, ou TMDB se você colocar seu próprio token). Contadores anônimos ficam **desligados por padrão** (opt-in em Ajustes). Se você usar o **Pareamento pelo Celular**, os dados enviados ficam guardados temporariamente no Cloudflare KV por até **5 minutos** e são apagados imediatamente na primeira leitura. Veja [`docs/PRIVACY_POLICY.md`](docs/PRIVACY_POLICY.md).
 
 **Como atualizar ou remover?**  
-Para **atualizar**, baixe o `OpenSofa.zip` mais novo em [Releases](../../releases/latest) e envie novamente em `http://<ip-da-tv>` (apague o antigo se a versão for igual). Para **remover**, aperte `*` em cima do ícone do OpenSofa na tela inicial da Roku e escolha **Remover canal** (ou clique em **Delete** na página `http://<ip-da-tv>`).
+Para **atualizar**, baixe o `OpenSofa.zip` mais novo em [Releases](../../releases) e envie novamente em `http://<ip-da-tv>` (apague o antigo se a versão for igual). Para **remover**, aperte `*` em cima do ícone do OpenSofa na tela inicial da Roku e escolha **Remover canal** (ou clique em **Delete** na página `http://<ip-da-tv>`).
 
 ---
 
 ## Limites conhecidos
 
-O OpenSofa `v1.0.0-beta.1` passa na checagem estática (`bsc`), em 225 testes unitários (`brs-cli`) e roda no simulador no navegador, **mas os itens abaixo ainda não foram testados em uma Roku física**:
+O OpenSofa `v1.0.0-beta.1` passa na checagem estática (`bsc`), em 249 testes unitários (`brs-cli`) e roda no simulador no navegador, **mas os itens abaixo ainda não foram testados em uma Roku física**:
 - Decodificação real de vídeo (incluindo streams `.ts`, 4K e sessões longas de 2 horas)
 - Uso de memória em TVs Roku de 512 MB e nos modelos `3810X` / `3921X`
 - Comportamento real de `rsg_version=1.3` e `roAppMemoryMonitor` no firmware oficial
 - Upload local HTTP (`LOCAL_SETUP=true`, desativado no pacote padrão via `bs_const=LOCAL_SETUP=false`)
 - Static Analysis, App Behavior Analysis e aprovação na loja da Roku
 - Verificação TLS ponta a ponta do Worker padrão de pareamento
-
-Alguns textos menores ainda aparecem em português quando o idioma está em inglês (ex.: contagem de resultados na busca e crédito de elenco/direção nos detalhes do filme).
 
 ---
 

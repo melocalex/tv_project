@@ -78,14 +78,14 @@ sub toggleAdult()
     if m.adultUnlocked
         setAdultVisible(false)
     else if LibreTV.Store.storeRead("adultPin") = ""
-        askPin("Crie um PIN para o conteúdo adulto (4 dígitos ou mais)", "create")
+        askPin(LibreTV.I18n.loc("pin_create"), "create")
     else
         waitSec = LibreTV.Store.pinLockRemaining()
         if waitSec > 0
-            showSimpleMessage("Conteúdo adulto bloqueado", "Muitas tentativas erradas. Aguarde " + waitSec.ToStr() + " s.")
+            showSimpleMessage(LibreTV.I18n.loc("pin_locked"), LibreTV.I18n.loc1("par_locked_msg", waitSec.ToStr()))
             return
         end if
-        askPin("PIN do conteúdo adulto", "check")
+        askPin(LibreTV.I18n.loc("pin_enter"), "check")
     end if
 end sub
 
@@ -95,7 +95,7 @@ sub askPin(title as String, stage as String)
     dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
     dialog.title = title
     dialog.keyboardDomain = "password"
-    dialog.buttons = ["OK", "Cancelar"]
+    dialog.buttons = ["OK", LibreTV.I18n.loc("btn_cancel")]
     dialog.observeField("buttonSelected", "onPinEntered")
     m.pinStage = stage
     m.fieldDialog = dialog
@@ -110,14 +110,14 @@ sub onPinEntered(event as Object)
 
     if m.pinStage = "create"
         if pin.Len() < 4
-            askPin("O PIN precisa de 4 dígitos ou mais", "create")
+            askPin(LibreTV.I18n.loc("pin_short"), "create")
             return
         end if
         m.pinDraft = pin
-        askPin("Repita o PIN", "confirm")
+        askPin(LibreTV.I18n.loc("pin_repeat"), "confirm")
     else if m.pinStage = "confirm"
         if pin <> m.pinDraft
-            askPin("Os dois não bateram. Crie o PIN de novo", "create")
+            askPin(LibreTV.I18n.loc("pin_mismatch"), "create")
             return
         end if
         salt = Rnd(2147483647).ToStr()
@@ -128,9 +128,9 @@ sub onPinEntered(event as Object)
         if pinHash(LibreTV.Store.storeRead("adultPinSalt"), pin) <> LibreTV.Store.storeRead("adultPin")
             lockSec = LibreTV.Store.recordPinFailure()
             if lockSec > 0
-                showSimpleMessage("Conteúdo adulto bloqueado", "3 erros seguidos. Tente de novo em " + lockSec.ToStr() + " s.")
+                showSimpleMessage(LibreTV.I18n.loc("pin_locked"), LibreTV.I18n.loc1("pin_wait", lockSec.ToStr()))
             else
-                askPin("PIN errado. Tente de novo", "check")
+                askPin(LibreTV.I18n.loc("pin_wrong"), "check")
             end if
             return
         end if
@@ -272,7 +272,7 @@ sub openSleepTimerDialog(fromPlayer as Boolean)
     end for
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
     dialog.title = LibreTV.I18n.loc("ui_sleep_title")
-    dialog.message = ["Para a reprodução automaticamente após o tempo escolhido."]
+    dialog.message = [LibreTV.I18n.loc("sleep_desc")]
     dialog.buttons = labels
     dialog.observeField("buttonSelected", "onSleepTimerChosen")
     if fromPlayer then dialog.observeField("wasClosed", "onPlayerDialogClosed")
@@ -287,19 +287,19 @@ sub onSleepTimerChosen(event as Object)
     if mins > 0
         m.sleepTimer.control = "start"
         if m.sleepFromPlayer = true
-            showOverlay("Temporizador: encerra em " + mins.ToStr() + " min", false)
+            showOverlay(LibreTV.I18n.loc1("sleep_set", mins.ToStr()), false)
         else
             showSettings()
             m.settingsList.setFocus(true)
-            m.hintLabel.text = "Temporizador ligado: encerra em " + mins.ToStr() + " min"
+            m.hintLabel.text = LibreTV.I18n.loc1("sleep_set", mins.ToStr())
         end if
     else
         if m.sleepFromPlayer = true
-            showOverlay("Temporizador desligado", false)
+            showOverlay(LibreTV.I18n.loc("sleep_cleared"), false)
         else
             showSettings()
             m.settingsList.setFocus(true)
-            m.hintLabel.text = "Temporizador desligado"
+            m.hintLabel.text = LibreTV.I18n.loc("sleep_cleared")
         end if
     end if
 end sub
@@ -311,12 +311,12 @@ sub onSleepTimer()
     end if
     m.sleepMinutes = m.sleepMinutes - 1
     if m.sleepMinutes = 1 and m.videoMode = "full"
-        showOverlay("Temporizador: encerra em 1 min  ·  Direita/Baixo cancela", true)
+        showOverlay(LibreTV.I18n.loc("sleep_warn"), true)
     else if m.sleepMinutes <= 0
         m.sleepTimer.control = "stop"
         if m.videoMode = "full"
             stopPlayback()
-            m.hintLabel.text = "Reprodução encerrada pelo temporizador"
+            m.hintLabel.text = LibreTV.I18n.loc("sleep_done")
         else if m.view = "settings"
             showSettings()
         end if
@@ -328,7 +328,7 @@ end sub
 sub pickRandomTitle(autoPlay = false as Boolean)
     list = activeBrowseList()
     if list = invalid or list.content = invalid or not hasRealItems(list.content)
-        m.hintLabel.text = "Abra a categoria antes de sortear"
+        m.hintLabel.text = LibreTV.I18n.loc("random_need_cat")
         return
     end if
     container = list.content
@@ -362,7 +362,7 @@ sub pickRandomTitle(autoPlay = false as Boolean)
         openMovie(picked)
     else
         list.setFocus(true)
-        m.hintLabel.text = "Sorteado: " + LibreTV.Text.titleCase(picked.title) + "  ·  OK assiste"
+        m.hintLabel.text = LibreTV.I18n.loc1("random_picked", LibreTV.Text.titleCase(picked.title))
     end if
 end sub
 
@@ -382,7 +382,7 @@ sub showWelcome()
         { id: "pair", title: LibreTV.I18n.loc("welcome_pair"), desc: LibreTV.I18n.loc("welcome_pair_d") },
         { id: "add", title: LibreTV.I18n.loc("welcome_add"), desc: "Xtream Codes / M3U / M3U8" },
         { id: "demo", title: LibreTV.I18n.loc("welcome_demo"), desc: "Public Domain HLS (Mux Test Stream)" },
-        { id: "lang", title: LibreTV.I18n.loc("welcome_lang"), desc: "Português (BR) · Español · English" },
+        { id: "lang", title: LibreTV.I18n.loc("welcome_lang"), desc: "Português (BR) · Español · English · Français · Deutsch" },
         { id: "about", title: LibreTV.I18n.loc("welcome_about"), desc: LibreTV.I18n.loc("set_about_d") }
     ]
     for each entry in rows
@@ -497,7 +497,7 @@ sub playPublicDemoStream(contentId as String)
     hideWelcome()
     node = CreateObject("roSGNode", "ChannelContent")
     node.setFields({
-        title: "LibreTV Public Demo (" + contentId + ")",
+        title: "OpenSofa Public Demo (" + contentId + ")",
         url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
         groupName: "Demo",
         sectionName: "canais",
@@ -589,7 +589,7 @@ sub onParentalOption(event as Object)
         dialog = CreateObject("roSGNode", "StandardMessageDialog")
         dialog.title = LibreTV.I18n.loc("par_reset_pin")
         dialog.message = [LibreTV.I18n.loc("par_msg")]
-        dialog.buttons = ["OK", "Cancel"]
+        dialog.buttons = ["OK", LibreTV.I18n.loc("btn_cancel")]
         dialog.observeField("buttonSelected", "onResetPinConfirm")
         m.top.dialog = dialog
     end if
@@ -614,7 +614,7 @@ sub askParentalKeywords()
     dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
     dialog.title = LibreTV.I18n.loc("par_kw_title")
     dialog.text = cur
-    dialog.buttons = ["OK", "Cancel"]
+    dialog.buttons = ["OK", LibreTV.I18n.loc("btn_cancel")]
     dialog.observeField("buttonSelected", "onParentalKeywordsDone")
     m.fieldDialog = dialog
     m.top.dialog = dialog
@@ -652,6 +652,7 @@ sub onLanguageChosen(event as Object)
     code = m.langCodes[event.getData()]
     closeDialog()
     LibreTV.I18n.setActiveLang(code)
+    localizeLabels()
     buildTabs()
     tickClock()
     if m.langFromWelcome = true
@@ -668,7 +669,7 @@ sub openTmdbDialog()
     dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
     dialog.title = LibreTV.I18n.loc("set_tmdb")
     dialog.keyboardDomain = "password"
-    dialog.buttons = ["OK", "Cancel"]
+    dialog.buttons = ["OK", LibreTV.I18n.loc("btn_cancel")]
     dialog.observeField("buttonSelected", "onTmdbDone")
     m.fieldDialog = dialog
     m.top.dialog = dialog
@@ -750,7 +751,7 @@ sub askPairServerUrl()
     dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
     dialog.title = LibreTV.I18n.loc("pair_srv_title")
     dialog.text = defaultPairServer()
-    dialog.buttons = ["OK", "Cancel"]
+    dialog.buttons = ["OK", LibreTV.I18n.loc("btn_cancel")]
     dialog.observeField("buttonSelected", "onPairServerDone")
     m.fieldDialog = dialog
     m.top.dialog = dialog

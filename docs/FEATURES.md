@@ -75,4 +75,4 @@ OpenSofa is a free, open-source, bring-your-own-playlist (BYOC) **M3U/M3U8 & Xtr
 - **BrighterScript (`.bs`) + SceneGraph:** Namespaces, classes, inheritance, enums, interfaces, constants, null coalescing (`??`), optional chaining (`?.`), ternary expressions, and template strings.
 - **Custom compiler plugin (`libretv-guard`):** Enforces render-thread isolation (`LTV001`/`LTV002`, preventing `Net.bs` imports in render-safe code) and checks for accidental private playlists (`LTV003`).
 - **Low-memory tuning:** `ui_resolutions=hd`, lazy category loading, disk caching in `cachefs:/`, background search index, and `roAppMemoryMonitor` registration (with fallback for older OS/models).
-- **Unit tested:** 225 `brs-cli` unit tests covering parsing, URL building, error classification, format fallback, EPG headers, M3U catch-up, programme search, and local HTTP setup parsing.
+- **Unit tested:** 249 `brs-cli` unit tests covering parsing, URL building, error classification, format fallback, EPG headers, M3U catch-up, programme search, and local HTTP setup parsing.
